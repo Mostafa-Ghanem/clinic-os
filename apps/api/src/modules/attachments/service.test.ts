@@ -9,9 +9,16 @@ import {
   findActivePatientId,
   findAttachment,
   insertAttachment,
+  insertAttachmentAudit,
   listAttachments,
+  lockActivePatientId,
 } from "./repo.ts"
-import { createAttachmentsService } from "./service.ts"
+import {
+  type AttachmentsRepo,
+  createAttachmentsService,
+  createPendingRemovals,
+  type StorageCleanupEvent,
+} from "./service.ts"
 import {
   createFakePrivateStorage,
   type PrivateStorage,
@@ -35,6 +42,7 @@ const PATIENT_B1 = "018f0f0f-0000-7000-8000-00000000f301"
 const PATIENT_ISO_1 = "018f0f0f-0000-7000-8000-00000000e303"
 const PATIENT_ISO_2 = "018f0f0f-0000-7000-8000-00000000e304"
 const PATIENT_ORDER = "018f0f0f-0000-7000-8000-00000000e305"
+const PATIENT_GONE = "018f0f0f-0000-7000-8000-00000000e306"
 
 const MAX_BYTES = 20_971_520
 const T1 = new Date("2026-12-23T10:00:00.000Z")
@@ -206,6 +214,13 @@ describe("attachments service", () => {
           clinicId: CLINIC_A,
           fullName: "ترتيب",
           fullNameNormalized: "ترتيب",
+          sex: "unknown",
+        },
+        {
+          id: PATIENT_GONE,
+          clinicId: CLINIC_A,
+          fullName: "محذوف",
+          fullNameNormalized: "محذوف",
           sex: "unknown",
         },
       ])
@@ -420,6 +435,7 @@ describe("attachments service", () => {
       prefix: "0000a006",
       repo: {
         findActivePatientId,
+        lockActivePatientId,
         insertAttachment,
         insertAttachmentAudit: async () => {
           throw new Error("forced audit failure")
@@ -442,6 +458,109 @@ describe("attachments service", () => {
 
     expect(await countRows(PATIENT_A2)).toBe(before)
     expect(storage.usedBytes()).toBe(0)
+  })
+
+  it("does not attach a file to a patient deleted after the first check", async () => {
+    const inner = createFakePrivateStorage()
+    // The soft delete lands between staging and the metadata transaction.
+    const deletingStorage: PrivateStorage = {
+      put: async (key, bytes) => {
+        await inner.put(key, bytes)
+        await testDb.admin.query(
+          "UPDATE patients SET deleted_at = now() WHERE id = $1",
+          [PATIENT_GONE],
+        )
+      },
+      get: (key) => inner.get(key),
+      remove: (key) => inner.remove(key),
+    }
+    const svc = makeService(deletingStorage, { prefix: "0000a0e1" })
+
+    const before = await countRows(PATIENT_GONE)
+    await expect(
+      svc.upload(
+        actorA,
+        PATIENT_GONE,
+        { kind: "other", mime: "application/pdf" },
+        pdfOfSize(64),
+      ),
+    ).rejects.toMatchObject(expectAppError("NOT_FOUND", 404))
+
+    expect(await countRows(PATIENT_GONE)).toBe(before)
+    expect(inner.usedBytes()).toBe(0)
+  })
+
+  it("keeps a failed removal, retries it before the next write, and logs only a count", async () => {
+    const inner = createFakePrivateStorage()
+    let failingRemovals = 1
+    const flaky: PrivateStorage = {
+      put: (key, bytes) => inner.put(key, bytes),
+      get: (key) => inner.get(key),
+      remove: async (key) => {
+        if (failingRemovals > 0) {
+          failingRemovals -= 1
+          throw new Error("disk busy")
+        }
+        await inner.remove(key)
+      },
+    }
+    const pending = createPendingRemovals()
+    const events: StorageCleanupEvent[] = []
+    const logger = (event: StorageCleanupEvent) => {
+      events.push(event)
+    }
+    const failingInsert: AttachmentsRepo = {
+      findActivePatientId,
+      lockActivePatientId,
+      insertAttachment: async () => {
+        throw new Error("insert failed")
+      },
+      insertAttachmentAudit,
+      findAttachment,
+      countAttachments,
+      listAttachments,
+    }
+    const failing = createAttachmentsService({
+      database: testDb.database,
+      storage: flaky,
+      clock: () => T1,
+      newId: makeIdGenerator("0000a0e2"),
+      repo: failingInsert,
+      pendingRemovals: pending,
+      logger,
+    })
+
+    await expect(
+      failing.upload(
+        actorA,
+        PATIENT_A2,
+        { kind: "other", mime: "application/pdf" },
+        pdfOfSize(64),
+      ),
+    ).rejects.toThrow("insert failed")
+    expect(pending.keys.size).toBe(1)
+    expect(inner.usedBytes()).toBe(64)
+    // Only the event name and the count are logged: no keys, names or patients.
+    expect(events).toEqual([{ event: "attachment_cleanup_failed", pending: 1 }])
+
+    const working = createAttachmentsService({
+      database: testDb.database,
+      storage: flaky,
+      clock: () => T2,
+      newId: makeIdGenerator("0000a0e3"),
+      pendingRemovals: pending,
+      logger,
+    })
+    await working.upload(
+      actorA,
+      PATIENT_A2,
+      { kind: "other", mime: "application/pdf" },
+      pdfOfSize(64),
+    )
+    expect(pending.keys.size).toBe(0)
+    expect(events).toHaveLength(1)
+    // The retried removal freed the orphan; only the new object remains.
+    expect(inner.usedBytes()).toBe(64)
   })
 
   it("does not write a patient from another clinic and checks membership first", async () => {
