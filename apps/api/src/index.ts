@@ -1,37 +1,111 @@
-import { resolve } from "node:path"
-import { pathToFileURL } from "node:url"
-import { serve } from "@hono/node-server"
+import { mkdir } from "node:fs/promises"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { createDatabase, type Database, openPglite } from "@clinic-os/db/db"
+import { runMigrations } from "@clinic-os/db/migrate"
+import { type ServerType, serve } from "@hono/node-server"
 import { createApp } from "./app.ts"
+import { readRuntimeConfig } from "./runtime-config.ts"
 
-function resolvePort(value: string | undefined): number {
-  if (value === undefined) return 3000
-  if (!/^[0-9]+$/.test(value)) {
-    throw new Error("PORT must be a decimal integer from 1 to 65535")
-  }
-  const port = Number(value)
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) {
-    throw new Error("PORT must be a decimal integer from 1 to 65535")
-  }
-  return port
+function closeServer(server: ServerType): Promise<void> {
+  return new Promise((resolveClose, rejectClose) => {
+    server.close((error) => {
+      if (error === undefined) resolveClose()
+      else rejectClose(error)
+    })
+  })
 }
 
-function startServer(): void {
-  const app = createApp({
-    logger: (record) => console.log(JSON.stringify(record)),
-  })
-  const server = serve({
-    fetch: app.fetch,
-    hostname: "127.0.0.1",
-    port: resolvePort(process.env.PORT),
-  })
-  let closing = false
-  const shutdown = () => {
-    if (closing) return
-    closing = true
-    server.close()
+async function closeResources(
+  server: ServerType | undefined,
+  database: Database,
+): Promise<void> {
+  if (server !== undefined) {
+    try {
+      await closeServer(server)
+    } catch {
+      // The server may already be stopped after an asynchronous listen error.
+    }
   }
-  process.once("SIGINT", shutdown)
-  process.once("SIGTERM", shutdown)
+  await database.close()
+}
+
+async function startServer(): Promise<void> {
+  const config = readRuntimeConfig(process.env)
+  let client: Awaited<ReturnType<typeof openPglite>> | undefined
+  let database: Database | undefined
+  let server: ServerType | undefined
+
+  try {
+    if (config.database.mode === "pglite") {
+      const dataDir = fileURLToPath(
+        new URL("../../../.turbo/clinic-pg", import.meta.url),
+      )
+      await mkdir(dirname(dataDir), { recursive: true })
+      client = await openPglite(dataDir)
+      await runMigrations({ mode: "pglite", client })
+      database = createDatabase({ mode: "pglite", client })
+      client = undefined
+    } else {
+      database = createDatabase({ mode: "postgres", url: config.database.url })
+    }
+
+    if (database === undefined) {
+      throw new Error("Database initialization failed")
+    }
+    const app = createApp({
+      logger: (record) => console.log(JSON.stringify(record)),
+      auth: {
+        database,
+        config: {
+          trustedOrigin: config.trustedOrigin,
+          secret: config.authSecret,
+          ...(config.bootstrapToken === undefined
+            ? {}
+            : { bootstrapToken: config.bootstrapToken }),
+        },
+      },
+    })
+    server = serve({
+      fetch: app.fetch,
+      hostname: "127.0.0.1",
+      port: config.port,
+    })
+
+    const activeServer = server
+    const activeDatabase = database
+    if (activeServer === undefined || activeDatabase === undefined) {
+      throw new Error("API startup did not create its resources")
+    }
+    let shutdownPromise: Promise<void> | undefined
+    const shutdown = (): Promise<void> => {
+      shutdownPromise ??= closeResources(activeServer, activeDatabase)
+      return shutdownPromise
+    }
+    const stop = () => {
+      void shutdown().catch(() => {
+        process.exitCode = 1
+      })
+    }
+    process.once("SIGINT", stop)
+    process.once("SIGTERM", stop)
+    activeServer.once("error", stop)
+  } catch (error) {
+    if (database !== undefined) {
+      try {
+        await closeResources(server, database)
+      } catch {
+        // Preserve the original startup failure.
+      }
+    } else if (client !== undefined) {
+      try {
+        await client.close()
+      } catch {
+        // Preserve the original startup failure.
+      }
+    }
+    throw error
+  }
 }
 
 const entry = process.argv[1]
@@ -39,5 +113,8 @@ if (
   entry !== undefined &&
   pathToFileURL(resolve(entry)).href === import.meta.url
 ) {
-  startServer()
+  startServer().catch(() => {
+    console.error("API startup failed")
+    process.exitCode = 1
+  })
 }

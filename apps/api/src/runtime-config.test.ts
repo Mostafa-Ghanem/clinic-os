@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest"
+import { readRuntimeConfig } from "./runtime-config.ts"
+
+const secret = "synthetic-runtime-secret-with-at-least-32-characters"
+const postgresUrl = "postgresql://clinic_runtime@127.0.0.1:5432/clinic_os"
+
+describe("readRuntimeConfig", () => {
+  it("uses safe local defaults and disables registration without a token", () => {
+    const config = readRuntimeConfig({ CLINIC_AUTH_SECRET: secret })
+
+    expect(config).toMatchObject({
+      port: 3000,
+      trustedOrigin: "http://127.0.0.1:5173",
+      database: { mode: "pglite" },
+    })
+    expect(config.bootstrapToken).toBeUndefined()
+  })
+
+  it("accepts a valid port, origin, secret, and optional bootstrap token", () => {
+    const config = readRuntimeConfig({
+      PORT: "4321",
+      CLINIC_ORIGIN: "https://clinic.example.test",
+      CLINIC_AUTH_SECRET: secret,
+      CLINIC_BOOTSTRAP_TOKEN: "synthetic-bootstrap-token-with-32-chars",
+    })
+
+    expect(config.port).toBe(4321)
+    expect(config.trustedOrigin).toBe("https://clinic.example.test")
+    expect(config.bootstrapToken).toBe(
+      "synthetic-bootstrap-token-with-32-chars",
+    )
+  })
+
+  it.each([
+    ["missing", undefined],
+    ["short", "short-secret"],
+  ])("rejects a %s auth secret without echoing its value", (_name, value) => {
+    expect(() =>
+      readRuntimeConfig({
+        ...(value === undefined ? {} : { CLINIC_AUTH_SECRET: value }),
+      }),
+    ).toThrow("CLINIC_AUTH_SECRET")
+  })
+
+  it("rejects a short bootstrap token without echoing its value", () => {
+    expect(() =>
+      readRuntimeConfig({
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_BOOTSTRAP_TOKEN: "short-bootstrap",
+      }),
+    ).toThrow("CLINIC_BOOTSTRAP_TOKEN")
+  })
+
+  it.each(["0", "65536"])("rejects port %s", (port) => {
+    expect(() =>
+      readRuntimeConfig({ CLINIC_AUTH_SECRET: secret, PORT: port }),
+    ).toThrow("PORT")
+  })
+
+  it.each([
+    "https://clinic.example.test/clinic",
+    "https://user@clinic.example.test",
+    "https://clinic.example.test?",
+    "https://clinic.example.test#",
+  ])("rejects a non-origin CLINIC_ORIGIN", (origin) => {
+    expect(() =>
+      readRuntimeConfig({ CLINIC_AUTH_SECRET: secret, CLINIC_ORIGIN: origin }),
+    ).toThrow("CLINIC_ORIGIN")
+  })
+
+  it("requires PostgreSQL and HTTPS in production", () => {
+    expect(() =>
+      readRuntimeConfig({
+        NODE_ENV: "production",
+        CLINIC_DB_MODE: "pglite",
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_ORIGIN: "https://clinic.example.test",
+      }),
+    ).toThrow("Production requires PostgreSQL mode")
+    expect(() =>
+      readRuntimeConfig({
+        NODE_ENV: "production",
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_DATABASE_URL: postgresUrl,
+        CLINIC_ORIGIN: "http://clinic.example.test",
+      }),
+    ).toThrow("HTTPS")
+  })
+
+  it("accepts explicit PostgreSQL production configuration", () => {
+    const config = readRuntimeConfig({
+      NODE_ENV: "production",
+      CLINIC_AUTH_SECRET: secret,
+      CLINIC_DATABASE_URL: postgresUrl,
+      CLINIC_ORIGIN: "https://clinic.example.test",
+    })
+
+    expect(config.database).toEqual({ mode: "postgres", url: postgresUrl })
+  })
+
+  it("requires a database URL in PostgreSQL mode", () => {
+    expect(() =>
+      readRuntimeConfig({
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_DB_MODE: "postgres",
+      }),
+    ).toThrow("CLINIC_DATABASE_URL")
+  })
+})
