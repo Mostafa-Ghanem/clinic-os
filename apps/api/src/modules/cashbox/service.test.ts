@@ -697,6 +697,20 @@ describe("cashbox service", () => {
     ).rejects.toMatchObject(expectAppError("NOT_FOUND", 404))
   })
 
+  it("closes at the opening instant when the clock has stepped back", async () => {
+    now = new Date("2026-02-13T10:00:00.000Z")
+    const drawer = await run(ctxA(SEC2_A), (scope) =>
+      svc.open(scope, { branchId: BR_A1, openingPiastres: 500 }),
+    )
+    now = new Date("2026-02-13T09:30:00.000Z")
+    const closed = await run(ctxA(SEC2_A), (scope) =>
+      svc.close(scope, drawer.id, { countedPiastres: 500 }),
+    )
+    expect(closed.cashbox.closedAt).toBe("2026-02-13T10:00:00.000Z")
+    expect(closed.cashbox.expectedPiastres).toBe(500)
+    expect(closed.cashbox.differencePiastres).toBe(0)
+  })
+
   it("PostgreSQL: two competing opens for one actor and branch yield one success", async (ctx) => {
     if (testDb.mode !== "postgres") {
       ctx.skip()
@@ -722,9 +736,16 @@ describe("cashbox service", () => {
       ctx.skip()
       return
     }
+    // Its own drawer, opened before the close time. The shared clock may sit
+    // before the rollback drawer's opening time, which the table refuses.
+    now = new Date("2026-02-12T10:00:00.000Z")
+    const raceDrawer = await run(ctxA(SEC_A), (scope) =>
+      svc.open(scope, { branchId: BR_A1, openingPiastres: 3000 }),
+    )
+    now = new Date("2026-02-12T11:00:00.000Z")
     const [expense, close] = await Promise.allSettled([
       run(ctxA(SEC_A), (scope) =>
-        svc.addExpense(scope, rollbackDrawerId, {
+        svc.addExpense(scope, raceDrawer.id, {
           category: "other",
           amountPiastres: 200,
           note: null,
@@ -732,7 +753,7 @@ describe("cashbox service", () => {
         }),
       ),
       run(ctxA(SEC_A), (scope) =>
-        svc.close(scope, rollbackDrawerId, { countedPiastres: 2800 }),
+        svc.close(scope, raceDrawer.id, { countedPiastres: 2800 }),
       ),
     ])
     const closeOutcome =

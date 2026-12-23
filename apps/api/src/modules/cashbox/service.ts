@@ -161,6 +161,16 @@ async function currentExpected(
   })
 }
 
+// The table requires closed_at >= opened_at. A server clock that steps back
+// after the drawer opened must not refuse the close, so the later instant wins.
+function closingInstant(clock: Date, openedAt: string): string {
+  const openedMs = Date.parse(openedAt)
+  if (Number.isNaN(openedMs)) throw new Error("Drawer has an invalid open time")
+  return clock.getTime() >= openedMs
+    ? clock.toISOString()
+    : new Date(openedMs).toISOString()
+}
+
 function storedExpected(drawer: DrawerRow): number {
   if (drawer.expectedPiastres === null) {
     throw new Error("Closed drawer is missing its expected cash")
@@ -354,7 +364,7 @@ export function createCashboxService(deps: CashboxServiceDeps): CashboxService {
       // Read in a later statement, so every payment committed before the
       // lock is included and later ones wait for the close to finish.
       const expected = await currentExpected(repo, scope, drawer)
-      const closedAt = deps.clock().toISOString()
+      const closedAt = closingInstant(deps.clock(), drawer.openedAt)
       await repo.closeDrawer(
         scope,
         {
