@@ -37,6 +37,18 @@ jobs:
         with:
           version: 11.17.0
       - run: pnpm install --frozen-lockfile
+      - name: Check PostgreSQL 16 client tools for backup and restore
+        run: |
+          for tool in pg_dump pg_restore psql; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "$tool is missing; backup and restore need PostgreSQL 16 client tools"
+              exit 1
+            fi
+            if ! "$tool" --version | grep -Eq 'PostgreSQL\) 16\.'; then
+              echo "$tool must be PostgreSQL 16"
+              exit 1
+            fi
+          done
       - name: Verify with PostgreSQL 16
         run: pnpm verify --all
         env:
