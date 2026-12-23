@@ -409,11 +409,67 @@ describe("appointment queries and responses", () => {
     ).toBe(false)
   })
 
+  it("requires isSelf on every booking option provider", () => {
+    const options = {
+      data: {
+        branches: [{ id: branchId, name: "الفرع الرئيسي" }],
+        providers: [{ id: providerId, name: "د. تجريبي", isSelf: true }],
+        services: [],
+        rooms: [],
+      },
+    }
+    expect(appointmentBookingOptionsSchema.parse(options)).toEqual(options)
+    expect(
+      appointmentBookingOptionsSchema.parse({
+        data: {
+          ...options.data,
+          providers: [{ id: providerId, name: "د. تجريبي", isSelf: false }],
+        },
+      }).data.providers,
+    ).toEqual([{ id: providerId, name: "د. تجريبي", isSelf: false }])
+    expect(
+      appointmentBookingOptionsSchema.safeParse({
+        data: {
+          ...options.data,
+          providers: [{ id: providerId, name: "د. تجريبي" }],
+        },
+      }).success,
+    ).toBe(false)
+    expect(
+      appointmentBookingOptionsSchema.safeParse({
+        data: {
+          ...options.data,
+          providers: [{ id: providerId, name: "د. تجريبي", isSelf: "yes" }],
+        },
+      }).success,
+    ).toBe(false)
+  })
+
+  it("rejects a booking option provider that carries a user ID", () => {
+    expect(
+      appointmentBookingOptionsSchema.safeParse({
+        data: {
+          branches: [],
+          providers: [
+            {
+              id: providerId,
+              name: "د. تجريبي",
+              isSelf: true,
+              userId: patientId,
+            },
+          ],
+          services: [],
+          rooms: [],
+        },
+      }).success,
+    ).toBe(false)
+  })
+
   it("exposes booking options without contact, price or medical fields", () => {
     const options = {
       data: {
         branches: [{ id: branchId, name: "الفرع الرئيسي" }],
-        providers: [{ id: providerId, name: "د. تجريبي" }],
+        providers: [{ id: providerId, name: "د. تجريبي", isSelf: true }],
         services: [
           { id: serviceId, nameAr: "كشف", nameEn: null, durationMin: 30 },
         ],
@@ -442,7 +498,12 @@ describe("appointment queries and responses", () => {
         data: {
           ...options.data,
           providers: [
-            { id: providerId, name: "د. تجريبي", phoneE164: "+201000000000" },
+            {
+              id: providerId,
+              name: "د. تجريبي",
+              isSelf: true,
+              phoneE164: "+201000000000",
+            },
           ],
         },
       }).success,

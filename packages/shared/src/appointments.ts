@@ -164,6 +164,7 @@ export const appointmentBookingOptionsSchema = z.strictObject({
       z.strictObject({
         id: idSchema,
         name: optionNameSchema,
+        isSelf: z.boolean(),
       }),
     ),
     services: z.array(
