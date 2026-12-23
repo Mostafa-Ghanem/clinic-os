@@ -418,22 +418,29 @@ export async function findPaymentByRequestKey(
 export async function insertPayment(
   scope: TenantContext,
   row: NewPaymentRow,
-): Promise<void> {
-  await scope.orm.insert(payments).values({
-    id: row.id,
-    clinicId: scope.clinicId,
-    patientId: row.patientId,
-    branchId: row.branchId,
-    chargeId: row.chargeId,
-    cashboxSessionId: row.cashboxId,
-    amountPiastres: row.amountPiastres,
-    method: row.method,
-    reference: row.reference,
-    receiptNo: row.receiptNo,
-    receivedBy: row.receivedBy,
-    requestKey: row.requestKey,
-    createdAt: row.createdAt,
-  })
+): Promise<boolean> {
+  const inserted = await scope.orm
+    .insert(payments)
+    .values({
+      id: row.id,
+      clinicId: scope.clinicId,
+      patientId: row.patientId,
+      branchId: row.branchId,
+      chargeId: row.chargeId,
+      cashboxSessionId: row.cashboxId,
+      amountPiastres: row.amountPiastres,
+      method: row.method,
+      reference: row.reference,
+      receiptNo: row.receiptNo,
+      receivedBy: row.receivedBy,
+      requestKey: row.requestKey,
+      createdAt: row.createdAt,
+    })
+    .onConflictDoNothing({
+      target: [payments.clinicId, payments.receiptNo],
+    })
+    .returning({ id: payments.id })
+  return inserted.length > 0
 }
 
 // Outstanding money on a charge: linked payments minus their refunds.

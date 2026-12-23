@@ -334,23 +334,32 @@ export function createBillingService(deps: BillingServiceDeps): BillingService {
         if (input.amountPiastres > outstanding) throw new AppError("CONFLICT")
       }
 
+      const MAX_RECEIPT_ATTEMPTS = 5
       const createdAt = now()
       const id = deps.newId()
-      const receiptNo = deps.receiptNumber()
-      await r.insertPayment(scope, {
-        id,
-        patientId,
-        branchId: input.branchId,
-        chargeId: input.chargeId,
-        cashboxId,
-        amountPiastres: input.amountPiastres,
-        method: input.method,
-        reference: input.reference,
-        receiptNo,
-        receivedBy: scope.userId,
-        requestKey: input.requestKey,
-        createdAt,
-      })
+      let receiptNo = ""
+      let inserted = false
+      for (let attempt = 0; attempt < MAX_RECEIPT_ATTEMPTS; attempt += 1) {
+        receiptNo = deps.receiptNumber()
+        inserted = await r.insertPayment(scope, {
+          id,
+          patientId,
+          branchId: input.branchId,
+          chargeId: input.chargeId,
+          cashboxId,
+          amountPiastres: input.amountPiastres,
+          method: input.method,
+          reference: input.reference,
+          receiptNo,
+          receivedBy: scope.userId,
+          requestKey: input.requestKey,
+          createdAt,
+        })
+        if (inserted) break
+      }
+      if (!inserted) {
+        throw new AppError("INTERNAL_ERROR")
+      }
       await r.insertAudit(scope, {
         id: deps.newId(),
         entity: "payment",

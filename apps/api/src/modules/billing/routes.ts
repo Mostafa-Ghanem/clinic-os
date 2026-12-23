@@ -33,8 +33,15 @@ export interface BillingSetup {
   readonly receiptNumber?: () => string
 }
 
-function defaultReceiptNumber(): string {
-  return `REC-${String(randomInt(1_000_000, 10_000_000))}`
+const RECEIPT_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const RECEIPT_RANDOM_LEN = 12
+
+export function defaultReceiptNumber(): string {
+  let suffix = ""
+  for (let i = 0; i < RECEIPT_RANDOM_LEN; i += 1) {
+    suffix += RECEIPT_ALPHABET[randomInt(0, RECEIPT_ALPHABET.length)]
+  }
+  return `R-${suffix}`
 }
 
 function requireOrigin(

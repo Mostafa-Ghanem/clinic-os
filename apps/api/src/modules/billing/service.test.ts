@@ -15,6 +15,7 @@ import { normalizePatientName } from "@clinic-os/shared/patients"
 import { sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type TenantContext, withTenant } from "../../lib/tenancy.ts"
+import { defaultReceiptNumber } from "./routes.ts"
 import {
   type BillingRepo,
   type BillingService,
@@ -871,4 +872,75 @@ describe("billing charges, payments, receipts and balances", () => {
       expect((await asA((s) => ledger(s, p9))).balancePiastres).toBe(4000)
     },
   )
+
+  it("generates R- plus 12 uppercase alphanumerics, retries receipt collisions without duplicate rows, and replays same receipt", async () => {
+    for (let i = 0; i < 20; i += 1) {
+      expect(defaultReceiptNumber()).toMatch(/^R-[0-9A-Z]{12}$/)
+    }
+
+    const r1 = "R-0000000000A1"
+    const r2 = "R-0000000000A2"
+    const queue = [r1, r1, r2]
+    const svc = createBillingService({
+      clock: () => new Date(T0),
+      newId: nextId,
+      receiptNumber: () => {
+        const next = queue.shift()
+        if (next === undefined) throw new Error("Exhausted test receipt queue")
+        return next
+      },
+    })
+
+    const p1 = PATIENT[0] ?? ""
+    const first = await asA((s) =>
+      svc.createPayment(s, p1, {
+        branchId: BRANCH_A1,
+        chargeId: null,
+        amountPiastres: 500,
+        method: "card",
+        reference: null,
+        cashboxId: null,
+        requestKey: key(41),
+      }),
+    )
+    expect(first.receiptNo).toBe(r1)
+
+    const second = await asA((s) =>
+      svc.createPayment(s, p1, {
+        branchId: BRANCH_A1,
+        chargeId: null,
+        amountPiastres: 700,
+        method: "card",
+        reference: null,
+        cashboxId: null,
+        requestKey: key(42),
+      }),
+    )
+    expect(second.receiptNo).toBe(r2)
+
+    const paymentCount = await sum(
+      "SELECT COUNT(*)::text AS total FROM payments WHERE clinic_id = $1 AND id = $2",
+      [CLINIC_A, second.id],
+    )
+    const auditCount = await sum(
+      "SELECT COUNT(*)::text AS total FROM audit_log WHERE clinic_id = $1 AND entity = 'payment' AND entity_id = $2",
+      [CLINIC_A, second.id],
+    )
+    expect(paymentCount).toBe(1)
+    expect(auditCount).toBe(1)
+
+    const replay = await asA((s) =>
+      svc.createPayment(s, p1, {
+        branchId: BRANCH_A1,
+        chargeId: null,
+        amountPiastres: 700,
+        method: "card",
+        reference: null,
+        cashboxId: null,
+        requestKey: key(42),
+      }),
+    )
+    expect(replay.id).toBe(second.id)
+    expect(replay.receiptNo).toBe(r2)
+  })
 })
