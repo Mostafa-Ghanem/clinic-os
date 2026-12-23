@@ -161,7 +161,10 @@ function createPostgresDatabase(pool: Pool): Database {
           }
         }
         const result = await run(createTransaction(query, orm))
-        await client.query("COMMIT")
+        const commitResult = await client.query("COMMIT")
+        if (commitResult.command !== "COMMIT") {
+          throw new Error("PostgreSQL transaction did not commit")
+        }
         return result
       } catch (error) {
         if (began) {
