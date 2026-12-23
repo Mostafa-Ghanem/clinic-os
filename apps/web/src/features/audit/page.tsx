@@ -122,6 +122,7 @@ const ENTITY_KEYS: Readonly<Record<AuditEntity, AuditKey>> = {
   expense: "entity_expense",
   medical_file_view: "entity_medical_file_view",
   previsit_form: "entity_previsit_form",
+  waitlist_entry: "entity_waitlist_entry",
 }
 
 const ACTION_KEYS: Readonly<Record<AuditAction, AuditKey>> = {

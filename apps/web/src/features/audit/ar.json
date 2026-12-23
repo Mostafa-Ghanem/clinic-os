@@ -41,6 +41,7 @@
   "entity_expense": "المصروف",
   "entity_medical_file_view": "الاطلاع على الملف الطبي",
   "entity_previsit_form": "نموذج ما قبل الزيارة",
+  "entity_waitlist_entry": "قائمة الانتظار",
   "action_create": "إضافة",
   "action_update": "تعديل",
   "action_delete": "حذف",

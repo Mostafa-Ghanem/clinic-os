@@ -2,6 +2,7 @@ import type { Hono } from "hono"
 import type { HttpEnv } from "../lib/http.ts"
 import type { AuthSetup } from "../modules/auth/routes.ts"
 import { registerPrevisitRoutes } from "../modules/previsit/routes.ts"
+import { registerWaitlistRoutes } from "../modules/waitlist/routes.ts"
 
 export interface EngagementDependencies {
   readonly auth?: AuthSetup | undefined
@@ -23,4 +24,5 @@ export function registerEngagement(
       : { trustedRelays: auth.trustedRelays }),
   }
   registerPrevisitRoutes(app, shared)
+  registerWaitlistRoutes(app, shared)
 }

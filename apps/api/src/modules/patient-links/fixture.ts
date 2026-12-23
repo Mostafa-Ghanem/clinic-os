@@ -1,3 +1,4 @@
+import type { Transaction } from "@clinic-os/db/db"
 import { branches, clinics } from "@clinic-os/db/schema/locations"
 import { patients } from "@clinic-os/db/schema/patients"
 import { appointments, schedules } from "@clinic-os/db/schema/scheduling"
@@ -63,16 +64,16 @@ export interface Fixture {
   ): Promise<Response>
 }
 
-export async function inClinic<T>(
+export function inClinic<T>(
   db: TestDatabase,
   clinicId: Id,
-  run: Parameters<TestDatabase["database"]["transaction"]>[0],
+  run: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
-  return (await db.database.transaction(async (tx) => {
+  return db.database.transaction(async (tx) => {
     await tx.setRole("clinic_app")
     await tx.setLocal("app.clinic_id", clinicId)
     return run(tx)
-  })) as T
+  })
 }
 
 export async function createFixture(

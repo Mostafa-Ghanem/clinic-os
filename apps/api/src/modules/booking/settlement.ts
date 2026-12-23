@@ -8,6 +8,7 @@ import {
   appendSystemEvent,
   updateAppointment,
 } from "../appointments/mutation-repo.ts"
+import { offerCancelledAppointment } from "../waitlist/offers.ts"
 import { FAKE_DEPOSIT_PROVIDER } from "./deposits.ts"
 import type { PublishedClinicContext } from "./scope.ts"
 import {
@@ -206,6 +207,7 @@ export function createFakeSettlementService(
           createdAt: now,
         })
         await options.reconcile?.(scope, ctx.appointmentId, now)
+        await offerCancelledAppointment(scope, ctx.appointmentId, now, newId)
         return {
           outcome: "failed",
           depositStatus: "failed",

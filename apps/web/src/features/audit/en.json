@@ -41,6 +41,7 @@
   "entity_expense": "Expense",
   "entity_medical_file_view": "Medical file view",
   "entity_previsit_form": "Pre-visit form",
+  "entity_waitlist_entry": "Waiting list",
   "action_create": "Create",
   "action_update": "Update",
   "action_delete": "Delete",

@@ -20,6 +20,7 @@ import {
   createMessagingWorker,
   type MessagingWorker,
 } from "./modules/messaging/queue.ts"
+import { createWaitlistDispatcher } from "./modules/waitlist/dispatcher.ts"
 import { readRuntimeConfig } from "./runtime-config.ts"
 
 function closeServer(server: ServerType): Promise<void> {
@@ -51,6 +52,36 @@ async function closeResources(
     }
   }
   await database.close()
+}
+
+// Runs waiting-list sending beside the messaging worker and stops with it.
+function withOfferSender(
+  worker: MessagingWorker,
+  clinicIds: readonly string[],
+  sendOffers: (clinicId: string) => Promise<unknown>,
+): MessagingWorker {
+  let active: Promise<void> | undefined
+  const timer = setInterval(() => {
+    active ??= (async () => {
+      for (const clinicId of clinicIds) {
+        // One clinic's failure waits for the next tick without blocking others.
+        await sendOffers(clinicId).catch(() => {
+          console.error("Waiting list tick failed")
+        })
+      }
+    })().finally(() => {
+      active = undefined
+    })
+  }, 60_000)
+  timer.unref()
+  return {
+    ...worker,
+    async stop() {
+      clearInterval(timer)
+      await active
+      await worker.stop()
+    },
+  }
 }
 
 export async function assertNonPrivilegedDbRole(
@@ -165,6 +196,20 @@ async function startServer(): Promise<void> {
           newId: uuidv7,
         })
         await worker.start()
+
+        const sendOffers = createWaitlistDispatcher({
+          runInClinic: (clinicId, fn) =>
+            activeDb.transaction(async (tx) => {
+              await tx.setRole("clinic_app")
+              await tx.setLocal("app.clinic_id", clinicId)
+              return fn({ clinicId, orm: tx.orm })
+            }),
+          channels: fakeChannels,
+          secret: config.authSecret,
+          publicOrigin: config.trustedOrigin,
+          now: () => new Date().toISOString(),
+        })
+        worker = withOfferSender(worker, bookingConfig.clinicIds, sendOffers)
       }
     }
 

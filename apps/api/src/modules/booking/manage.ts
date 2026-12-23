@@ -13,6 +13,7 @@ import {
   updateAppointment,
 } from "../appointments/mutation-repo.ts"
 import { slotInputs } from "../appointments/repo.ts"
+import { offerFreedSlot } from "../waitlist/offers.ts"
 import { requireOnlineService } from "./catalog-repo.ts"
 import { bookingPolicy, stopOnlineReminders } from "./patient-repo.ts"
 import { type PublishedClinicContext, withPublished } from "./scope.ts"
@@ -170,6 +171,10 @@ export function createManageService(
                 newId,
               )
         await ports.reconcile?.(scope, appointment.id, now)
+        if (input.action === "cancel" || input.action === "reschedule") {
+          // The appointment as it was: that is the time now free.
+          await offerFreedSlot(scope, appointment, now, newId)
+        }
         return {
           bookingCode: appointment.bookingCode,
           startsAt,
