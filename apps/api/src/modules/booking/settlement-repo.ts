@@ -4,7 +4,7 @@ import { branches, clinics } from "@clinic-os/db/schema/locations"
 import { patients } from "@clinic-os/db/schema/patients"
 import { appointments } from "@clinic-os/db/schema/scheduling"
 import type { Id, Instant } from "@clinic-os/shared/base"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 import type { PublishedClinicContext } from "./scope.ts"
 
 export interface SettlementContext {
@@ -180,6 +180,7 @@ export async function insertDepositCardPayment(
   })
 }
 
+// Captured money wins over a failed or cancelled deposit, but is stored once.
 export async function markDepositPaid(
   scope: PublishedClinicContext,
   depositId: Id,
@@ -193,7 +194,7 @@ export async function markDepositPaid(
       and(
         eq(bookingDeposits.clinicId, scope.clinicId),
         eq(bookingDeposits.id, depositId),
-        eq(bookingDeposits.status, "pending"),
+        ne(bookingDeposits.status, "paid"),
         isNull(bookingDeposits.deletedAt),
       ),
     )

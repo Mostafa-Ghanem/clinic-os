@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto"
 import type { Id, Instant } from "@clinic-os/shared/base"
 import { v7 as uuidv7 } from "uuid"
 import { AppError } from "../../lib/http.ts"
+import type { AppointmentDepositPort } from "../appointments/service.ts"
 import {
   cancelPendingDepositRow,
   type DepositRow,
@@ -63,6 +64,20 @@ export function assertDepositAllowsChange(
   status: "none" | "pending" | "paid",
 ): void {
   if (status === "paid") throw new AppError("CONFLICT")
+}
+
+// What staff appointment changes must respect. It reads the stored deposit, so
+// it needs no payment provider. The caller holds the appointment lock, which
+// settlement also takes before it touches the deposit.
+export const appointmentDepositPort: AppointmentDepositPort = {
+  async getState(scope, appointmentId) {
+    const row = await findDepositByAppointment(scope, appointmentId)
+    if (row === undefined || row.status === "failed") return "none"
+    return row.status
+  },
+  async cancelPending(scope, appointmentId, now) {
+    await cancelPendingDepositRow(scope, appointmentId, now)
+  },
 }
 
 export function createFakeDepositPort(options: {

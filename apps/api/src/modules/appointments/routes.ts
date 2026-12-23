@@ -11,7 +11,10 @@ import type { Handler, Hono } from "hono"
 import { type GuardedHandler, requirePermission } from "../../lib/guard.ts"
 import { AppError, type HttpEnv, jsonBody, parseInput } from "../../lib/http.ts"
 import type { AuthConfig } from "../auth/instance.ts"
-import { createAppointmentsService } from "./service.ts"
+import {
+  type AppointmentDepositPort,
+  createAppointmentsService,
+} from "./service.ts"
 
 export interface AppointmentsSetup {
   readonly database: Database
@@ -19,6 +22,7 @@ export interface AppointmentsSetup {
   readonly clock?: () => Date
   readonly newId?: () => Id
   readonly bookingCode?: () => string
+  readonly deposits?: AppointmentDepositPort
 }
 
 function requireOrigin(
@@ -53,6 +57,7 @@ export function registerAppointmentRoutes(
     ...(deps.bookingCode === undefined
       ? {}
       : { bookingCode: deps.bookingCode }),
+    ...(deps.deposits === undefined ? {} : { deposits: deps.deposits }),
   })
   const base = "/v1/clinics/:clinicId"
 
