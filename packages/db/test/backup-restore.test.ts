@@ -137,13 +137,15 @@ describe.skipIf(!postgresMode)(
       )
       createdRoles.push(plainRole)
       for (const role of [backupRole, plainRole]) {
-        await testDb.admin.query(`GRANT USAGE ON SCHEMA public TO ${role}`)
-        await testDb.admin.query(
-          `GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${role}`,
-        )
-        await testDb.admin.query(
-          `GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO ${role}`,
-        )
+        for (const schema of ["public", "drizzle"]) {
+          await testDb.admin.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
+          await testDb.admin.query(
+            `GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO ${role}`,
+          )
+          await testDb.admin.query(
+            `GRANT SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role}`,
+          )
+        }
       }
       await testDb.admin.query(`CREATE DATABASE ${restoreDb}`)
     })
@@ -212,8 +214,8 @@ describe.skipIf(!postgresMode)(
     it("aborts when an active attachment's blob is missing", async () => {
       await testDb?.admin.query(
         `INSERT INTO attachments (id, clinic_id, patient_id, kind, storage_key, mime, size)
-       VALUES ($1, $2, $3, 'lab', $1, 'application/pdf', 8)`,
-        [BLOB_MISSING, CLINIC_A, PATIENT_A],
+       VALUES ($1, $2, $3, 'lab', $4, 'application/pdf', 8)`,
+        [BLOB_MISSING, CLINIC_A, PATIENT_A, BLOB_MISSING],
       )
       try {
         await expect(
