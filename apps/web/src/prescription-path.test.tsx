@@ -63,4 +63,33 @@ describe("visit to prescription to print", () => {
     expect(markup).not.toContain('id="staff-clinic"')
     expect(hrefsOf(markup)).toContain(`${visit}/prescription`)
   })
+
+  // Forced left to right, "2.5 مل" reads as "مل 2.5" while it is typed.
+  it("lets typed doses follow their own language", async () => {
+    const client = seededClient()
+    client.setQueryData(prescriptionKey(APP_CLINIC, PATIENT, VISIT), {
+      updatedAt: "2026-12-24T08:00:00.000Z",
+      items: [
+        {
+          id: "018f0f0f-0000-7000-8000-00000000a009",
+          position: 1,
+          drugId: null,
+          drugLabel: null,
+          freeText: "دواء تجريبي",
+          dose: "2.5 مل",
+          frequency: "3 مرات يوميًا",
+          duration: "5 أيام",
+          route: null,
+        },
+      ],
+      checks: [],
+      advice: null,
+      nextVisitDate: null,
+    })
+    const markup = await renderApp(`${visit}/prescription`, client)
+    for (const text of ["2.5 مل", "3 مرات يوميًا", "5 أيام"]) {
+      const input = markup.match(new RegExp(`<input[^>]*value="${text}"[^>]*>`))
+      expect(input?.[0]).toContain('dir="auto"')
+    }
+  })
 })

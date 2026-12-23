@@ -777,7 +777,7 @@ function PrescriptionForm({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <Input
                   label={rxT(locale, "dose")}
-                  dir="ltr"
+                  dir="auto"
                   value={item.dose}
                   onChange={(event) => {
                     const value = event.currentTarget.value
@@ -791,7 +791,7 @@ function PrescriptionForm({
                 />
                 <Input
                   label={rxT(locale, "frequency")}
-                  dir="ltr"
+                  dir="auto"
                   value={item.frequency}
                   onChange={(event) => {
                     const value = event.currentTarget.value
@@ -805,7 +805,7 @@ function PrescriptionForm({
                 />
                 <Input
                   label={rxT(locale, "duration")}
-                  dir="ltr"
+                  dir="auto"
                   value={item.duration}
                   onChange={(event) => {
                     const value = event.currentTarget.value

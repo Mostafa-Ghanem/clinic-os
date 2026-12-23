@@ -488,7 +488,7 @@ export function PrescriptionPrintView({
                     className="rounded border border-slate-200 p-3 text-sm"
                   >
                     <div className="font-semibold">
-                      <span dir="ltr">{item.position}.</span> {label}
+                      {item.position}. {label}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-3 text-slate-700">
                       <span dir="auto">{item.dose}</span>
