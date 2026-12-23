@@ -12,11 +12,11 @@ files_allowed:
   - "apps/api/src/index.ts"
   - "apps/api/src/runtime-config.ts"
   - "apps/api/src/runtime-config.test.ts"
+  - "packages/db/src/db.ts"
 files_readonly:
   - "AGENTS.md"
   - "docs/architecture.md"
   - "apps/api/src/app.ts"
-  - "packages/db/src/db.ts"
   - "packages/db/src/migrate.ts"
   - "docs/decisions/ADR-005.md"
 context: |-
@@ -26,6 +26,8 @@ spec:
     readRuntimeConfig(env) validates PORT 1..65535, CLINIC_AUTH_SECRET at least 32 chars and optional CLINIC_BOOTSTRAP_TOKEN at least 32. CLINIC_ORIGIN is an absolute HTTP(S) origin with no credentials/path/query/hash. Require HTTPS origin when NODE_ENV=production and require postgres mode with explicit restricted CLINIC_DATABASE_URL. Never include secret input values in error messages. Accept an omitted bootstrap token to disable owner registration.
   - |-
     Initialize one file-backed PGlite instance under worktree .turbo/clinic-pg; migrate through the same PGlite instance before serving. In postgres mode do not open a migration/admin URL. Pass auth deps into createApp. Close network listener then DB on SIGINT/SIGTERM and on startup failure. Keep parsing testable without importing the server entry. No plaintext credentials included in repo.
+  - |-
+    In db.ts change only createDatabase for postgres mode. Attach an error listener to the Pool so that losing an idle connection cannot crash the process; it discards the error object and never logs the URL. Set connectionTimeoutMillis 5000, statement_timeout 15000, lock_timeout 5000 and idle_in_transaction_session_timeout 30000 on the Pool. The migration pool in migrate.ts keeps no statement timeout. CI-only: terminate the idle runtime backend from admin, then prove the next transaction succeeds and the process is alive.
   - |-
     Cases default port 3000 pglite/origin allowed with synthetic secret, secret missing/short error, bootstrap omitted disables registration, origin path or userinfo denied, bad port 0 or 65536 denied, production mode with PGlite or HTTP denied, production HTTPS with explicit postgres URL passes, PG without URL denied. Also run app and auth integration suites including registration against the database helper.
 acceptance:
