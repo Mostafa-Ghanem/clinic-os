@@ -14,6 +14,7 @@ import type { CallbackRoutesSetup } from "./modules/messaging/callback-routes.ts
 import {
   createFakeCallbackVerifier,
   createFakeChannels,
+  type MessageChannels,
 } from "./modules/messaging/channels.ts"
 import {
   createMemoryQueue,
@@ -21,7 +22,7 @@ import {
   type MessagingWorker,
 } from "./modules/messaging/queue.ts"
 import { createWaitlistDispatcher } from "./modules/waitlist/dispatcher.ts"
-import { readRuntimeConfig } from "./runtime-config.ts"
+import { type RuntimeEnvironment, readRuntimeConfig } from "./runtime-config.ts"
 
 function closeServer(server: ServerType): Promise<void> {
   return new Promise((resolveClose, rejectClose) => {
@@ -100,21 +101,37 @@ export async function assertNonPrivilegedDbRole(
   }
 }
 
-async function startServer(): Promise<void> {
-  const config = readRuntimeConfig(process.env)
+export interface StartOptions {
+  readonly env?: RuntimeEnvironment
+  // Test seams. Production uses the configured database and the fake channels.
+  readonly database?: Database
+  readonly channels?: MessageChannels
+}
+
+export interface RunningServer {
+  stop(): Promise<void>
+}
+
+export async function startServer(
+  options: StartOptions = {},
+): Promise<RunningServer> {
+  const env = options.env ?? process.env
+  const config = readRuntimeConfig(env)
   if (config.nodeEnv === "unset") {
     console.error(
       "Warning: NODE_ENV is unset; set NODE_ENV=production in live deployments",
     )
   }
-  const trustedRelays = readTrustedRelays(process.env)
+  const trustedRelays = readTrustedRelays(env)
   let client: Awaited<ReturnType<typeof openPglite>> | undefined
   let database: Database | undefined
   let server: ServerType | undefined
   let worker: MessagingWorker | undefined
 
   try {
-    if (config.database.mode === "pglite") {
+    if (options.database !== undefined) {
+      database = options.database
+    } else if (config.database.mode === "pglite") {
       const dataDir = fileURLToPath(
         new URL("../../../.turbo/clinic-pg", import.meta.url),
       )
@@ -151,7 +168,7 @@ async function startServer(): Promise<void> {
         syntheticMode: true,
         depositEnabled: bookingConfig.depositEnabled,
       })
-      const fakeChannels = createFakeChannels()
+      const fakeChannels = options.channels ?? createFakeChannels()
       booking = {
         database,
         secret: bookingConfig.secret,
@@ -246,6 +263,8 @@ async function startServer(): Promise<void> {
     }
     let shutdownPromise: Promise<void> | undefined
     const shutdown = (): Promise<void> => {
+      process.removeListener("SIGINT", stop)
+      process.removeListener("SIGTERM", stop)
       shutdownPromise ??= closeResources(
         activeServer,
         activeDatabase,
@@ -261,6 +280,7 @@ async function startServer(): Promise<void> {
     process.once("SIGINT", stop)
     process.once("SIGTERM", stop)
     activeServer.once("error", stop)
+    return { stop: shutdown }
   } catch (error) {
     if (database !== undefined) {
       try {

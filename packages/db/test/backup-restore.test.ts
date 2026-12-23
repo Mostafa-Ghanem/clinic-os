@@ -124,6 +124,63 @@ describe.skipIf(!postgresMode)(
        VALUES ($1, $2, $3, 'other', $4, 'application/pdf', $5, now())`,
         [BLOB_DELETED, CLINIC_A, PATIENT_A, BLOB_DELETED, size],
       )
+      // One row in each M3 table, in both clinics, so restore has data to keep.
+      for (const [clinic, patient, n] of [
+        [CLINIC_A, PATIENT_A, "a"],
+        [CLINIC_B, PATIENT_B, "b"],
+      ] as const) {
+        const row = (i: number) =>
+          `0196f0a0-0000-7000-8000-0000000${n}0${i}0${i}`
+        await testDb.admin.query(
+          "INSERT INTO users (id, name, email) VALUES ($1, 'Synthetic', $2)",
+          [row(1), `restore-${n}@example.test`],
+        )
+        await testDb.admin.query(
+          "INSERT INTO memberships (id, clinic_id, user_id, role) VALUES ($1, $2, $3, 'owner')",
+          [row(2), clinic, row(1)],
+        )
+        await testDb.admin.query(
+          "INSERT INTO branches (id, clinic_id, name) VALUES ($1, $2, 'Main')",
+          [row(3), clinic],
+        )
+        await testDb.admin.query(
+          "INSERT INTO providers (id, clinic_id, user_id, display_name) VALUES ($1, $2, $3, 'Dr')",
+          [row(4), clinic, row(1)],
+        )
+        await testDb.admin.query(
+          "INSERT INTO services (id, clinic_id, name_ar, kind, duration_min, price_piastres) VALUES ($1, $2, 'كشف', 'consultation', 30, 10000)",
+          [row(5), clinic],
+        )
+        await testDb.admin.query(
+          `INSERT INTO appointments (id, clinic_id, patient_id, provider_id, service_id, branch_id, starts_at, ends_at, status, source, booking_code)
+           VALUES ($1, $2, $3, $4, $5, $6, '2030-02-03T08:00:00Z', '2030-02-03T08:30:00Z', 'booked', 'phone', $7)`,
+          [
+            row(6),
+            clinic,
+            patient,
+            row(4),
+            row(5),
+            row(3),
+            `REST0000000${n.toUpperCase()}`,
+          ],
+        )
+        await testDb.admin.query(
+          `INSERT INTO previsit_forms (id, clinic_id, appointment_id, patient_id, token_digest, expires_at, created_by, status, answers, submitted_at)
+           VALUES ($1, $2, $3, $4, $5, '2030-02-03T08:00:00Z', $6, 'submitted', '{"details":{},"medical":{"complaint":"synthetic"}}', now())`,
+          [row(7), clinic, row(6), patient, randomBytes(32), row(1)],
+        )
+        await testDb.admin.query(
+          `INSERT INTO waitlist_entries (id, clinic_id, patient_id, provider_id, branch_id, service_id, date_from, date_to, status, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, '2030-02-01', '2030-02-05', 'offered', $7)`,
+          [row(8), clinic, patient, row(4), row(3), row(5), row(1)],
+        )
+        await testDb.admin.query(
+          `INSERT INTO waitlist_offers (id, clinic_id, entry_id, provider_id, branch_id, starts_at, expires_at, next_send_at)
+           VALUES ($1, $2, $3, $4, $5, '2030-02-04T08:00:00Z', '2030-02-04T07:00:00Z', now())`,
+          [row(9), clinic, row(8), row(4), row(3)],
+        )
+      }
+
       await writeFile(join(attachmentRoot, BLOB_A), PDF_FIXTURE)
       await writeFile(join(attachmentRoot, BLOB_B), PDF_FIXTURE)
 
@@ -183,6 +240,9 @@ describe.skipIf(!postgresMode)(
       expect(manifest.rowCounts.clinics).toBeGreaterThanOrEqual(2)
       expect(manifest.rowCounts.callback_events).toBe(0)
       expect(manifest.rowCounts.booking_phone_matches).toBe(0)
+      expect(manifest.rowCounts.previsit_forms).toBe(2)
+      expect(manifest.rowCounts.waitlist_entries).toBe(2)
+      expect(manifest.rowCounts.waitlist_offers).toBe(2)
       expect(manifest.pgServerMajor).toBe(16)
       expect(manifest.blobs.map((blob) => blob.key).sort()).toEqual(
         [BLOB_A, BLOB_B].sort(),
@@ -284,6 +344,38 @@ describe.skipIf(!postgresMode)(
           )
           expect(tableFlags.rows[0]).toEqual({ rls: true, forced: true })
         }
+        // Rows, policies and grants all survive: each clinic reads only its own.
+        for (const table of [
+          "previsit_forms",
+          "waitlist_entries",
+          "waitlist_offers",
+        ]) {
+          for (const clinic of [CLINIC_A, CLINIC_B]) {
+            const client = await pool.connect()
+            try {
+              await client.query("BEGIN")
+              await client.query("SET LOCAL ROLE clinic_app")
+              await client.query(
+                "SELECT set_config('app.clinic_id', $1, true)",
+                [clinic],
+              )
+              const seen = await client.query<{ clinic_id: string }>(
+                `SELECT clinic_id FROM public.${table}`,
+              )
+              expect(seen.rows).toEqual([{ clinic_id: clinic }])
+            } finally {
+              await client.query("ROLLBACK")
+              client.release()
+            }
+          }
+        }
+        const restoredAnswers = await pool.query<{ complaint: string }>(
+          "SELECT answers->'medical'->>'complaint' AS complaint FROM previsit_forms",
+        )
+        expect(restoredAnswers.rows).toEqual([
+          { complaint: "synthetic" },
+          { complaint: "synthetic" },
+        ])
         const active = await pool.query<{ count: string }>(
           "SELECT count(*)::text AS count FROM attachments WHERE deleted_at IS NULL",
         )

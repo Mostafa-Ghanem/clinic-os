@@ -67,11 +67,20 @@ Clinic numbers
 - Busy hours count non-cancelled appointments by Cairo weekday and hour.
 - Range up to 366 days.
 
+## Tests that need PostgreSQL 16
+
+Skipped locally, run by the Clinic CI workflow:
+`apps/api/src/modules/waitlist/races.test.ts` (two connections) and
+`packages/db/test/backup-restore.test.ts` (includes the 0026 and 0027 tables).
+
+## Quotas
+
+The public link routes count one quota, per caller address. Nothing is keyed by
+clinic, link or phone, so a stranger cannot spend a patient's or a clinic's
+allowance. Callers behind one shared address (carrier NAT) share that counter.
+The booking phone-quota fix on `task/security-fixes-2` (0129962) is not part of
+this branch; both edit `booking/limits.ts` and `booking/routes.ts`.
+
 ## Still needed
 
-- The `verify` workflow on PostgreSQL 16: migrations 0026 and 0027, isolation
-  tests, backup and restore, and the row locks. Local runs use PGlite, which has
-  one connection.
-- A two-connection test for concurrent accept against reception booking, and two
-  concurrent cancellations feeding one queue.
 - Screens for both public links and the staff views.
