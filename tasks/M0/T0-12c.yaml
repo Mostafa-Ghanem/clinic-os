@@ -6,6 +6,7 @@ kind: ui
 depends_on:
   - "T0-12b"
   - "T0-10c"
+  - "T0-12d"
 branch: task/T0-12c
 objective: >-
   Let the staff demo use its real same-origin cookie without developer tools.
@@ -16,6 +17,7 @@ files_allowed:
 files_readonly:
   - "AGENTS.md"
   - "apps/web/src/shell.tsx"
+  - "apps/web/src/lib/client.ts"
   - "apps/api/src/modules/auth/routes.ts"
   - "packages/i18n/src/ar.json"
   - "docs/conventions.md"
@@ -23,11 +25,11 @@ context: |-
   Use POST /v1/auth/sign-in, GET /v1/auth/session, POST /v1/auth/sign-out. Wire the panel into /app. No M0 registration and invitation UI; use the API demonstration in the runbook.
 spec:
   - |-
-    Fetch relative URLs with credentials same-origin. Use controlled email and password, localized labels and status, never persist credentials. Handle session 401 as signed out; localize common error codes via i18n, clear sensitive fields at submission. Validate the strict session fields userId, clinicIds and memberships [{clinicId,role}], then render clinicIds from exact API list, select first when available and show identifiers LTR. Expose selected clinic to an optional render callback for the later services link. Do not introduce shared UI package dependencies in this packet.
+    Call the API only through apiRequest from lib/client.ts. Use controlled email and password, localized labels and status, never persist credentials. Handle session 401 as signed out; localize common error codes via i18n, clear sensitive fields at submission. Validate the strict session fields userId, clinicIds and memberships [{clinicId,clinicName,role}], then render the clinics by clinicName from the exact API list. Select automatically only when there is exactly one membership. With several, nothing is selected until the user chooses. Always show the selected clinic name in the header. Do not display raw clinic IDs. Expose selected clinic to an optional render callback for the later services link. Do not introduce shared UI package dependencies in this packet.
   - |-
     Use TanStack Query for the session and mutations. Clear query cache on sign-out and switch clinic before retrieving fresh clinic data. Never cache response in localStorage. Handle 0 memberships as disabled clinic selection. Expose reusable useStaffSession for later protected screen.
   - |-
-    Mock fetch in tests: 401 returns signed-out state; sign-in sends exact relative POST and JSON, then session includes known A UUID and A role owner; sign-out sends relative POST and clears session; SSR sign-in form has localized email and password labels and a password field. Retain RTL shell route tests.
+    Mock fetch in tests: 401 returns signed-out state; sign-in sends exact relative POST and JSON, then session includes known A UUID, clinic name عيادة تجريبية and A role owner, and the name is visible; two memberships render two names and no selection; sign-out sends relative POST and clears session; SSR sign-in form has localized email and password labels and a password field. Retain RTL shell route tests.
 acceptance:
   - "pnpm test apps/web/src/clinic-session.test.tsx apps/web/src/shell.test.tsx"
   - "pnpm --filter @clinic-os/web build"

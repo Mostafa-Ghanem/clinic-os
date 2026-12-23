@@ -6,6 +6,7 @@ kind: ui
 depends_on:
   - "T0-14a"
   - "T0-13c"
+  - "T0-12d"
 branch: task/T0-14e
 objective: >-
   Build the typed service client and form for the reference list page.
@@ -13,21 +14,25 @@ files_allowed:
   - "apps/web/src/features/services/api.ts"
   - "apps/web/src/features/services/form.tsx"
   - "apps/web/src/features/services/form.test.tsx"
+  - "apps/web/src/lanes/reference-services.tsx"
 files_readonly:
   - "AGENTS.md"
   - "packages/shared/src/services.ts"
+  - "apps/web/src/lib/client.ts"
   - "packages/ui/src/controls.tsx"
   - "packages/i18n/src/ar.json"
   - "docs/conventions.md"
 context: |-
-  Same-origin fetch JSON typed by shared Zod. Form fields nameAr, nameEn, kind, durationMin, price input in Egyptian pounds, and onlineVisible. Provider assignment control is absent in M0: create defaults to all providers and patch omits providerIds to preserve existing links.
+  Same-origin fetch JSON typed by shared Zod. Form fields nameAr, nameEn, kind, durationMin, price input in Egyptian pounds, and onlineVisible. Provider assignment control is absent in M0: create defaults to all providers and patch omits providerIds to preserve existing links. T1-A3a adds that control.
 spec:
   - |-
-    api.ts exports getServices(clinicId,page,signal?), createService(clinicId,input), updateService(clinicId,id,input), deleteService(clinicId,id). Validate success using shared DTO/list schemas and failures via base errorEnvelopeSchema. Error exception carries approved i18n messageKey or errors.internal. Relative encoded path. On normal browser fetch the Origin header is browser-controlled; do not manually set it. DELETE 204 expects no JSON.
+    api.ts exports getServices(clinicId,page,signal?), createService(clinicId,input), updateService(clinicId,id,input), deleteService(clinicId,id). Each is a thin call to apiRequest with the shared DTO or list schema and an encoded path. DELETE passes schema null.
   - |-
-    ServiceForm takes locale, current DTO or null, onSave, onCancel and pending. Translate all visible labels and errors. In edit prefill, retain field edits on server failure, no reset until success. Use an integer parser for pounds by splitting decimal text; trim, map Arabic-Indic/Eastern Arabic-Indic digits and Arabic decimal mark, allow 0–2 decimals after a dot with at least one digit if dot supplied, reject negative/scientific/grouping/empty and out-of-range MoneySchema; no floating arithmetic. Render prices through Intl using locale and currency EGP, with LTR numeric controls.
+    ServiceForm takes locale, current DTO or null, onSave, onCancel and pending. Translate all visible labels and errors. In edit prefill, retain field edits on server failure, no reset until success. Read the price with parseEgp, where null is a field error, and show prices with formatEgp. Numeric controls are LTR.
   - |-
-    Test parse 1250.50 -> 125050; ١٢٥٠٫٥ -> 125050; 0 -> 0; 21474836.47 -> 2147483647; .5, 1e2, 10.001, -1, 21474836.48 and 1,000 -> invalid. SSR create form localized label السعر بالجنيه and edit shows nameAr كشف and exact editable value 1250.50. Mock POST yields validated service and wire pricePiastres=125050; mock error 409 maps errors.conflict; DELETE 204 succeeds with no parse.
+    Create lanes/reference-services.tsx as an empty slot with the web lane contract that T1-04b composes. It exports buildReferenceRoutes(root:AnyRoute):readonly AnyRoute[] returning [] and laneNav(locale,membership):readonly LaneLink[] returning [], with LaneLink = {shell:'app'|'reception', href:string, label:string} and membership = {clinicId,role}. T0-14f fills it.
+  - |-
+    Test that price ١٢٥٠٫٥ submits 125050 and 1,000 shows a field error with zero requests. SSR create form localized label السعر بالجنيه and edit shows nameAr كشف and exact editable value 1250.50. Mock POST yields validated service and wire pricePiastres=125050; mock error 409 maps errors.conflict; DELETE 204 succeeds with no parse.
 acceptance:
   - "pnpm test apps/web/src/features/services/form.test.tsx"
   - "pnpm --filter @clinic-os/web build"
