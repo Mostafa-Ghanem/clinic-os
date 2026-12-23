@@ -1,0 +1,584 @@
+import { branches, rooms } from "@clinic-os/db/schema/locations"
+import { patients } from "@clinic-os/db/schema/patients"
+import {
+  appointments,
+  scheduleExceptions,
+  schedules,
+} from "@clinic-os/db/schema/scheduling"
+import { serviceProviders, services } from "@clinic-os/db/schema/services"
+import { memberships, providers } from "@clinic-os/db/schema/staff"
+import type {
+  Appointment,
+  AppointmentBookingOptions,
+  AppointmentCalendarQuery,
+  AppointmentList,
+  AppointmentSource,
+  AppointmentStatus,
+} from "@clinic-os/shared/appointments"
+import type { CalendarDate, Id, Instant } from "@clinic-os/shared/base"
+import {
+  type BusyInterval,
+  cairoDayBounds,
+  type ScheduleException,
+  type WeeklyWindow,
+} from "@clinic-os/shared/free-slots"
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm"
+import { AppError } from "../../lib/http.ts"
+import type { TenantContext } from "../../lib/tenancy.ts"
+
+const BLOCKING_STATUSES: readonly AppointmentStatus[] = [
+  "booked",
+  "confirmed",
+  "arrived",
+  "in_room",
+]
+
+const ELIGIBLE_PROVIDER_ROLES = ["owner", "doctor"] as const
+
+export interface SlotInputsQuery {
+  readonly date: CalendarDate
+  readonly branchId: Id
+  readonly providerId: Id
+  readonly serviceId: Id
+  readonly roomId?: Id | null | undefined
+  readonly excludeAppointmentId?: Id | undefined
+}
+
+export interface SlotInputsOptions {
+  readonly lockProvider?: boolean | undefined
+  readonly providerPath?: "body.providerId" | "query.providerId" | undefined
+}
+
+export interface SlotInputs {
+  readonly date: CalendarDate
+  readonly durationMin: number
+  readonly weekly: readonly WeeklyWindow[]
+  readonly exceptions: readonly ScheduleException[]
+  readonly busy: readonly BusyInterval[]
+}
+
+export interface InsertAppointmentInput {
+  readonly id: Id
+  readonly patientId: Id
+  readonly providerId: Id
+  readonly branchId: Id
+  readonly serviceId: Id
+  readonly roomId: Id | null
+  readonly startsAt: Instant
+  readonly endsAt: Instant
+  readonly status: AppointmentStatus
+  readonly source: AppointmentSource
+  readonly bookingCode: string
+  readonly notes: string | null
+  readonly createdAt: Instant
+  readonly updatedAt: Instant
+}
+
+function toUtcInstant(value: string): Instant {
+  const normalized = value.replace(" ", "T").replace(/([+-][0-9]{2})$/, "$1:00")
+  const parsed = new Date(normalized)
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error("Invalid database timestamp")
+  }
+  return parsed.toISOString()
+}
+
+function toHourMinute(value: string): string {
+  return value.slice(0, 5)
+}
+
+function mapAppointmentRow(row: {
+  readonly id: Id
+  readonly patientId: Id
+  readonly patientName: string
+  readonly providerId: Id
+  readonly branchId: Id
+  readonly serviceId: Id
+  readonly roomId: Id | null
+  readonly startsAt: string
+  readonly endsAt: string
+  readonly status: AppointmentStatus
+  readonly source: AppointmentSource
+  readonly bookingCode: string
+  readonly notes: string | null
+  readonly createdAt: string
+  readonly updatedAt: string
+}): Appointment {
+  return {
+    id: row.id,
+    patientId: row.patientId,
+    patientName: row.patientName,
+    providerId: row.providerId,
+    branchId: row.branchId,
+    serviceId: row.serviceId,
+    roomId: row.roomId ?? null,
+    startsAt: toUtcInstant(row.startsAt),
+    endsAt: toUtcInstant(row.endsAt),
+    status: row.status,
+    source: row.source,
+    bookingCode: row.bookingCode,
+    notes: row.notes ?? null,
+    createdAt: toUtcInstant(row.createdAt),
+    updatedAt: toUtcInstant(row.updatedAt),
+  }
+}
+
+export async function listDay(
+  scope: TenantContext,
+  query: AppointmentCalendarQuery,
+): Promise<AppointmentList> {
+  const day = cairoDayBounds(query.date)
+  const conditions = [
+    eq(appointments.clinicId, scope.clinicId),
+    isNull(appointments.deletedAt),
+    gte(appointments.startsAt, day.startsAt),
+    lt(appointments.startsAt, day.endsAt),
+  ]
+  if (query.branchId !== undefined) {
+    conditions.push(eq(appointments.branchId, query.branchId))
+  }
+  if (query.providerId !== undefined) {
+    conditions.push(eq(appointments.providerId, query.providerId))
+  }
+
+  const whereClause = and(...conditions)
+  const patientJoin = and(
+    eq(patients.clinicId, appointments.clinicId),
+    eq(patients.id, appointments.patientId),
+    isNull(patients.deletedAt),
+  )
+
+  const [countRow] = await scope.orm
+    .select({ total: sql<number>`count(*)::int` })
+    .from(appointments)
+    .innerJoin(patients, patientJoin)
+    .where(whereClause)
+
+  const rows = await scope.orm
+    .select({
+      id: appointments.id,
+      patientId: appointments.patientId,
+      patientName: patients.fullName,
+      providerId: appointments.providerId,
+      branchId: appointments.branchId,
+      serviceId: appointments.serviceId,
+      roomId: appointments.roomId,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      status: appointments.status,
+      source: appointments.source,
+      bookingCode: appointments.bookingCode,
+      notes: appointments.notes,
+      createdAt: appointments.createdAt,
+      updatedAt: appointments.updatedAt,
+    })
+    .from(appointments)
+    .innerJoin(patients, patientJoin)
+    .where(whereClause)
+    .orderBy(asc(appointments.startsAt), asc(appointments.id))
+    .limit(query.pageSize)
+    .offset((query.page - 1) * query.pageSize)
+
+  return {
+    data: rows.map(mapAppointmentRow),
+    page: query.page,
+    pageSize: query.pageSize,
+    total: Number(countRow?.total ?? 0),
+  }
+}
+
+export async function getAppointment(
+  scope: TenantContext,
+  id: Id,
+): Promise<Appointment | undefined> {
+  const [row] = await scope.orm
+    .select({
+      id: appointments.id,
+      patientId: appointments.patientId,
+      patientName: patients.fullName,
+      providerId: appointments.providerId,
+      branchId: appointments.branchId,
+      serviceId: appointments.serviceId,
+      roomId: appointments.roomId,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      status: appointments.status,
+      source: appointments.source,
+      bookingCode: appointments.bookingCode,
+      notes: appointments.notes,
+      createdAt: appointments.createdAt,
+      updatedAt: appointments.updatedAt,
+    })
+    .from(appointments)
+    .innerJoin(
+      patients,
+      and(
+        eq(patients.clinicId, appointments.clinicId),
+        eq(patients.id, appointments.patientId),
+        isNull(patients.deletedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(appointments.clinicId, scope.clinicId),
+        eq(appointments.id, id),
+        isNull(appointments.deletedAt),
+      ),
+    )
+    .limit(1)
+
+  return row === undefined ? undefined : mapAppointmentRow(row)
+}
+
+export async function bookingOptions(
+  scope: TenantContext,
+): Promise<AppointmentBookingOptions["data"]> {
+  const branchRows = await scope.orm
+    .select({
+      id: branches.id,
+      name: branches.name,
+    })
+    .from(branches)
+    .where(
+      and(eq(branches.clinicId, scope.clinicId), isNull(branches.deletedAt)),
+    )
+    .orderBy(asc(branches.id))
+
+  const providerRows = await scope.orm
+    .select({
+      id: providers.id,
+      name: providers.displayName,
+      userId: providers.userId,
+    })
+    .from(providers)
+    .innerJoin(
+      memberships,
+      and(
+        eq(memberships.clinicId, providers.clinicId),
+        eq(memberships.userId, providers.userId),
+        isNull(memberships.deletedAt),
+        eq(memberships.active, true),
+        inArray(memberships.role, ELIGIBLE_PROVIDER_ROLES),
+      ),
+    )
+    .where(
+      and(eq(providers.clinicId, scope.clinicId), isNull(providers.deletedAt)),
+    )
+    .orderBy(asc(providers.id))
+
+  const serviceRows = await scope.orm
+    .select({
+      id: services.id,
+      nameAr: services.nameAr,
+      nameEn: services.nameEn,
+      durationMin: services.durationMin,
+    })
+    .from(services)
+    .where(
+      and(eq(services.clinicId, scope.clinicId), isNull(services.deletedAt)),
+    )
+    .orderBy(asc(services.id))
+
+  const roomRows = await scope.orm
+    .select({
+      id: rooms.id,
+      branchId: rooms.branchId,
+      name: rooms.name,
+    })
+    .from(rooms)
+    .innerJoin(
+      branches,
+      and(
+        eq(branches.clinicId, rooms.clinicId),
+        eq(branches.id, rooms.branchId),
+        isNull(branches.deletedAt),
+      ),
+    )
+    .where(and(eq(rooms.clinicId, scope.clinicId), isNull(rooms.deletedAt)))
+    .orderBy(asc(rooms.id))
+
+  return {
+    branches: branchRows,
+    providers: providerRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      isSelf: row.userId === scope.userId,
+    })),
+    services: serviceRows.map((row) => ({
+      id: row.id,
+      nameAr: row.nameAr,
+      nameEn: row.nameEn ?? null,
+      durationMin: row.durationMin,
+    })),
+    rooms: roomRows,
+  }
+}
+
+async function verifyEligibleProvider(
+  scope: TenantContext,
+  providerId: Id,
+  lockProvider: boolean,
+): Promise<void> {
+  const baseQuery = scope.orm
+    .select({ id: providers.id })
+    .from(providers)
+    .innerJoin(
+      memberships,
+      and(
+        eq(memberships.clinicId, providers.clinicId),
+        eq(memberships.userId, providers.userId),
+        isNull(memberships.deletedAt),
+        eq(memberships.active, true),
+        inArray(memberships.role, ELIGIBLE_PROVIDER_ROLES),
+      ),
+    )
+    .where(
+      and(
+        eq(providers.clinicId, scope.clinicId),
+        eq(providers.id, providerId),
+        isNull(providers.deletedAt),
+      ),
+    )
+    .limit(1)
+
+  const [provider] = lockProvider
+    ? await baseQuery.for("no key update", { of: providers })
+    : await baseQuery
+
+  if (provider === undefined) {
+    throw new AppError("NOT_FOUND")
+  }
+}
+
+export async function slotInputs(
+  scope: TenantContext,
+  input: SlotInputsQuery,
+  options?: SlotInputsOptions,
+): Promise<SlotInputs> {
+  const lockProvider = options?.lockProvider ?? true
+  await verifyEligibleProvider(scope, input.providerId, lockProvider)
+
+  const [branch] = await scope.orm
+    .select({ id: branches.id })
+    .from(branches)
+    .where(
+      and(
+        eq(branches.clinicId, scope.clinicId),
+        eq(branches.id, input.branchId),
+        isNull(branches.deletedAt),
+      ),
+    )
+    .limit(1)
+  if (branch === undefined) {
+    throw new AppError("NOT_FOUND")
+  }
+
+  const [service] = await scope.orm
+    .select({ id: services.id, durationMin: services.durationMin })
+    .from(services)
+    .where(
+      and(
+        eq(services.clinicId, scope.clinicId),
+        eq(services.id, input.serviceId),
+        isNull(services.deletedAt),
+      ),
+    )
+    .limit(1)
+  if (service === undefined) {
+    throw new AppError("NOT_FOUND")
+  }
+
+  if (input.roomId !== undefined && input.roomId !== null) {
+    const [room] = await scope.orm
+      .select({ id: rooms.id })
+      .from(rooms)
+      .where(
+        and(
+          eq(rooms.clinicId, scope.clinicId),
+          eq(rooms.id, input.roomId),
+          eq(rooms.branchId, input.branchId),
+          isNull(rooms.deletedAt),
+        ),
+      )
+      .limit(1)
+    if (room === undefined) {
+      throw new AppError("NOT_FOUND")
+    }
+  }
+
+  const assignments = await scope.orm
+    .select({ providerId: serviceProviders.providerId })
+    .from(serviceProviders)
+    .where(
+      and(
+        eq(serviceProviders.clinicId, scope.clinicId),
+        eq(serviceProviders.serviceId, input.serviceId),
+        isNull(serviceProviders.deletedAt),
+      ),
+    )
+  if (
+    assignments.length > 0 &&
+    !assignments.some((row) => row.providerId === input.providerId)
+  ) {
+    throw new AppError("VALIDATION_ERROR", [
+      {
+        path: options?.providerPath ?? "body.providerId",
+        code: "provider_unavailable",
+      },
+    ])
+  }
+
+  const weeklyRows = await scope.orm
+    .select({
+      weekday: schedules.weekday,
+      startTime: schedules.startTime,
+      endTime: schedules.endTime,
+      slotMin: schedules.slotMin,
+    })
+    .from(schedules)
+    .where(
+      and(
+        eq(schedules.clinicId, scope.clinicId),
+        eq(schedules.providerId, input.providerId),
+        eq(schedules.branchId, input.branchId),
+        isNull(schedules.deletedAt),
+      ),
+    )
+
+  const exceptionRows = await scope.orm
+    .select({
+      kind: scheduleExceptions.kind,
+      startTime: scheduleExceptions.startTime,
+      endTime: scheduleExceptions.endTime,
+    })
+    .from(scheduleExceptions)
+    .where(
+      and(
+        eq(scheduleExceptions.clinicId, scope.clinicId),
+        eq(scheduleExceptions.providerId, input.providerId),
+        eq(scheduleExceptions.branchId, input.branchId),
+        eq(scheduleExceptions.date, input.date),
+        isNull(scheduleExceptions.deletedAt),
+      ),
+    )
+
+  const day = cairoDayBounds(input.date)
+  const roomId = input.roomId ?? null
+  const resourceFilter =
+    roomId !== null
+      ? or(
+          eq(appointments.providerId, input.providerId),
+          eq(appointments.roomId, roomId),
+        )
+      : eq(appointments.providerId, input.providerId)
+
+  const busyConditions = [
+    eq(appointments.clinicId, scope.clinicId),
+    isNull(appointments.deletedAt),
+    inArray(appointments.status, BLOCKING_STATUSES),
+    lt(appointments.startsAt, day.endsAt),
+    gt(appointments.endsAt, day.startsAt),
+    resourceFilter,
+  ]
+  if (input.excludeAppointmentId !== undefined) {
+    busyConditions.push(ne(appointments.id, input.excludeAppointmentId))
+  }
+
+  const busyRows = await scope.orm
+    .select({
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+    })
+    .from(appointments)
+    .where(and(...busyConditions))
+
+  return {
+    date: input.date,
+    durationMin: service.durationMin,
+    weekly: weeklyRows.map((row) => ({
+      weekday: row.weekday,
+      startTime: toHourMinute(row.startTime),
+      endTime: toHourMinute(row.endTime),
+      slotMin: row.slotMin,
+    })),
+    exceptions: exceptionRows.map((row): ScheduleException => {
+      if (row.kind === "off") {
+        return { kind: "off" }
+      }
+      if (row.startTime === null || row.endTime === null) {
+        throw new Error("Invalid extra schedule exception window")
+      }
+      return {
+        kind: "extra",
+        startTime: toHourMinute(row.startTime),
+        endTime: toHourMinute(row.endTime),
+      }
+    }),
+    busy: busyRows.map((row) => ({
+      startsAt: toUtcInstant(row.startsAt),
+      endsAt: toUtcInstant(row.endsAt),
+    })),
+  }
+}
+
+export async function insertAppointment(
+  scope: TenantContext,
+  input: InsertAppointmentInput,
+): Promise<Appointment> {
+  const [patient] = await scope.orm
+    .select({ id: patients.id, fullName: patients.fullName })
+    .from(patients)
+    .where(
+      and(
+        eq(patients.clinicId, scope.clinicId),
+        eq(patients.id, input.patientId),
+        isNull(patients.deletedAt),
+      ),
+    )
+    .limit(1)
+  if (patient === undefined) {
+    throw new AppError("NOT_FOUND")
+  }
+
+  const [row] = await scope.orm
+    .insert(appointments)
+    .values({
+      id: input.id,
+      clinicId: scope.clinicId,
+      patientId: input.patientId,
+      providerId: input.providerId,
+      branchId: input.branchId,
+      serviceId: input.serviceId,
+      roomId: input.roomId,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      status: input.status,
+      source: input.source,
+      bookingCode: input.bookingCode,
+      notes: input.notes,
+      createdAt: input.createdAt,
+      updatedAt: input.updatedAt,
+    })
+    .returning()
+
+  if (row === undefined) {
+    throw new Error("Failed to insert appointment")
+  }
+
+  return mapAppointmentRow({
+    ...row,
+    patientName: patient.fullName,
+  })
+}
