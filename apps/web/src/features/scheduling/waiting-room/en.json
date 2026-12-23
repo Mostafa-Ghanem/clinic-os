@@ -1,0 +1,11 @@
+{
+  "waitingRoom": "Waiting room",
+  "position": "Position",
+  "connecting": "Connecting",
+  "reconnecting": "Reconnecting",
+  "retry": "Try again",
+  "queueCount": "Patients waiting",
+  "live": "Live",
+  "code": "Booking code",
+  "disconnected": "Connection lost"
+}

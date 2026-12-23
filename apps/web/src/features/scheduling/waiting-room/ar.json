@@ -1,0 +1,11 @@
+{
+  "waitingRoom": "قائمة الانتظار",
+  "position": "الترتيب",
+  "connecting": "جارٍ الاتصال",
+  "reconnecting": "جارٍ إعادة الاتصال",
+  "retry": "إعادة المحاولة",
+  "queueCount": "عدد المنتظرين",
+  "live": "مباشر",
+  "code": "رمز الحجز",
+  "disconnected": "انقطع الاتصال"
+}
