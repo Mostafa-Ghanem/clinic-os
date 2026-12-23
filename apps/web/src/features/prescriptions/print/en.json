@@ -1,0 +1,12 @@
+{
+  "title": "Print prescription",
+  "print": "Print",
+  "paper": "Paper size",
+  "copy": "Copy staff link",
+  "copied": "Link copied",
+  "staffOnly": "Staff sign-in required",
+  "age": "Age",
+  "years": "years",
+  "license": "License",
+  "visitDate": "Visit date"
+}

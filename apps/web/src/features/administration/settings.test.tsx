@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/client.ts"
 import {
   type AdministrationGateway,
   AdministrationSettings,
+  buildBranchPatch,
   buildProviderPatch,
   buildRoomPatch,
   buildServiceProviderPatch,
@@ -246,5 +247,13 @@ describe("save and refresh behaviour", () => {
     expect(action).not.toHaveBeenCalled()
     release()
     await expect(first).resolves.toEqual({ status: "saved" })
+  })
+
+  it("sends null when clearing branch address or phone in buildBranchPatch", () => {
+    expect(buildBranchPatch("فرع تجريبي", "", "   ")).toEqual({
+      name: "فرع تجريبي",
+      address: null,
+      phone: null,
+    })
   })
 })

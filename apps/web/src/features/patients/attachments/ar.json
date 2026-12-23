@@ -1,0 +1,13 @@
+{
+  "title": "المرفقات",
+  "selectFile": "اختر ملفًا",
+  "kind": "نوع المرفق",
+  "image": "صورة",
+  "radiology": "أشعة",
+  "lab": "تحليل",
+  "consent": "موافقة",
+  "other": "أخرى",
+  "upload": "رفع",
+  "download": "تنزيل",
+  "invalidFile": "اختر ملف PDF أو PNG أو JPEG بحجم لا يتجاوز 20 ميغابايت"
+}

@@ -172,8 +172,8 @@ export function buildBranchPatch(
 ): BranchPatch | null {
   const parsed = branchPatchSchema.safeParse({
     name,
-    address: optionalText(address),
-    phone: optionalText(phone),
+    address: nullableText(address),
+    phone: nullableText(phone),
   })
   return parsed.success ? parsed.data : null
 }

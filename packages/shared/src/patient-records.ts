@@ -233,6 +233,7 @@ export const AUDIT_ENTITIES = [
   "charge_void",
   "cashbox_session",
   "expense",
+  "medical_file_view",
 ] as const
 export const auditEntitySchema = z.enum(AUDIT_ENTITIES)
 

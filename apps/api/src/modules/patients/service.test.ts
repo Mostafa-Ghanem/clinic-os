@@ -386,4 +386,43 @@ describe("patient service", () => {
       run(CLINIC_A, OWNER_A, (scope) => svc.get(scope, gone.id)),
     ).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
+
+  it("maps Arabic-Indic and Eastern Arabic-Indic digits to ASCII in stored lookup, search, and duplicates", async () => {
+    const svc = service()
+    const savedNames = ["مريض 2", "مريض ٢", "مريض ۲"] as const
+    for (const fullName of savedNames) {
+      const created = await run(CLINIC_A, OWNER_A, (scope) =>
+        svc.create(scope, {
+          ...SECOND,
+          fullName,
+          birthDate: "1995-03-04",
+          phoneE164: null,
+          nationalId: null,
+        }),
+      )
+      expect(created.fullName).toBe(fullName)
+    }
+
+    for (const q of savedNames) {
+      const res = await run(CLINIC_A, OWNER_A, (scope) =>
+        svc.list(scope, { q, page: 1, pageSize: 20 }),
+      )
+      expect(res.data.map((p) => p.fullName).sort()).toEqual(
+        [...savedNames].sort(),
+      )
+    }
+
+    const dupes = await run(CLINIC_A, OWNER_A, (scope) =>
+      svc.duplicates(scope, {
+        fullName: "مريض ٢",
+        birthDate: "1995-03-04",
+        phoneE164: null,
+        nationalId: null,
+      }),
+    )
+    expect(dupes.map((d) => d.fullName).sort()).toEqual([...savedNames].sort())
+    expect(
+      dupes.every((d) => d.matchedOn.includes("fullNameAndBirthDate")),
+    ).toBe(true)
+  })
 })

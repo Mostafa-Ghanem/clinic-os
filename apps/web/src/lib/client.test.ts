@@ -294,4 +294,93 @@ describe("apiRequest", () => {
       expect(fetchMock).not.toHaveBeenCalled()
     },
   )
+
+  it("keeps JSON body behavior unchanged and sends File unmodified with its MIME type", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { id: "json-1" } }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { id: "file-1" } }), {
+          status: 201,
+        }),
+      )
+    vi.stubGlobal("fetch", fetchMock)
+
+    await apiRequest("/v1/items", itemSchema, {
+      method: "POST",
+      body: { name: "test" },
+    })
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/v1/items", {
+      credentials: "same-origin",
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "test" }),
+    })
+
+    const file = new File([new Uint8Array([1, 2, 3])], "scan.pdf", {
+      type: "application/pdf",
+    })
+    const uploaded = await apiRequest("/v1/files", itemSchema, {
+      method: "POST",
+      body: file,
+    })
+    expect(uploaded).toEqual({ data: { id: "file-1" } })
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/v1/files", {
+      credentials: "same-origin",
+      method: "POST",
+      headers: { "Content-Type": "application/pdf" },
+      body: file,
+    })
+  })
+
+  it("refuses a File or Blob with an empty MIME type before any request", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+    vi.stubGlobal("fetch", fetchMock)
+
+    const emptyTypeFile = new File([new Uint8Array([1, 2])], "unknown.bin", {
+      type: "",
+    })
+    await expect(
+      apiRequest("/v1/files", itemSchema, {
+        method: "POST",
+        body: emptyTypeFile,
+      }),
+    ).rejects.toThrow("Missing content type")
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("maps an API error on a File upload like any other request", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "VALIDATION_ERROR",
+            messageKey: "errors.validation",
+            requestId: REQUEST_ID,
+          },
+        }),
+        { status: 400 },
+      ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const file = new File([new Uint8Array([1, 2])], "bad.pdf", {
+      type: "application/pdf",
+    })
+    const error = await apiRequest("/v1/files", itemSchema, {
+      method: "POST",
+      body: file,
+    }).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      messageKey: "errors.validation",
+    })
+  })
 })

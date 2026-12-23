@@ -5,6 +5,7 @@ import { createDatabase, type Database, openPglite } from "@clinic-os/db/db"
 import { runMigrations } from "@clinic-os/db/migrate"
 import { type ServerType, serve } from "@hono/node-server"
 import { createApp } from "./app.ts"
+import { readTrustedRelays } from "./modules/auth/sign-in-limit.ts"
 import { readRuntimeConfig } from "./runtime-config.ts"
 
 function closeServer(server: ServerType): Promise<void> {
@@ -32,6 +33,7 @@ async function closeResources(
 
 async function startServer(): Promise<void> {
   const config = readRuntimeConfig(process.env)
+  const trustedRelays = readTrustedRelays(process.env)
   let client: Awaited<ReturnType<typeof openPglite>> | undefined
   let database: Database | undefined
   let server: ServerType | undefined
@@ -57,6 +59,7 @@ async function startServer(): Promise<void> {
       logger: (record) => console.log(JSON.stringify(record)),
       auth: {
         database,
+        ...(trustedRelays === undefined ? {} : { trustedRelays }),
         config: {
           trustedOrigin: config.trustedOrigin,
           secret: config.authSecret,

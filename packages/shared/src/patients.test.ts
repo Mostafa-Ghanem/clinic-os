@@ -62,11 +62,15 @@ describe("normalizePatientName", () => {
       "\u0627\u0654",
       "\u0645\u0640\u0631\u064A\u0640\u0636\u00A0\u062A\u062C\u0631\u064A\u0628\u064A",
       "  TEST   A  ",
+      "مريض ٢",
+      "مريض ۲",
     ]
     for (const input of inputs) {
       const once = normalizePatientName(input)
       expect(normalizePatientName(once)).toBe(once)
     }
+    expect(normalizePatientName("مريض ٠١٢٣٤٥٦٧٨٩")).toBe("مريض 0123456789")
+    expect(normalizePatientName("مريض ۰۱۲۳۴۵۶۷۸۹")).toBe("مريض 0123456789")
   })
 
   it.each([
