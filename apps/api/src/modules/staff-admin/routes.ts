@@ -10,8 +10,11 @@ import { v7 as uuidv7 } from "uuid"
 import { AppError, type HttpEnv, jsonBody, parseInput } from "../../lib/http.ts"
 import { type TenantContext, withTenant } from "../../lib/tenancy.ts"
 import { type AuthConfig, readSession } from "../auth/instance.ts"
-import { type MembershipRow, readUserNames } from "./repo.ts"
-import { createStaffAdminService } from "./service.ts"
+import {
+  createStaffAdminService,
+  type MembershipRow,
+  readUserNames,
+} from "./service.ts"
 
 export interface StaffAdminSetup {
   readonly database: Database

@@ -16,6 +16,8 @@ import {
   writeAudit,
 } from "./repo.ts"
 
+export { type MembershipRow, readUserNames } from "./repo.ts"
+
 export interface StaffAdminServiceDeps {
   readonly clock: () => Date
   readonly newId: () => Id
