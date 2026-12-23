@@ -181,6 +181,8 @@ describe.skipIf(!postgresMode)(
       // Forced row-level security hides nothing from this login: all three rows count.
       expect(manifest.rowCounts.attachments).toBe(3)
       expect(manifest.rowCounts.clinics).toBeGreaterThanOrEqual(2)
+      expect(manifest.rowCounts.callback_events).toBe(0)
+      expect(manifest.rowCounts.booking_phone_matches).toBe(0)
       expect(manifest.pgServerMajor).toBe(16)
       expect(manifest.blobs.map((blob) => blob.key).sort()).toEqual(
         [BLOB_A, BLOB_B].sort(),
@@ -266,6 +268,19 @@ describe.skipIf(!postgresMode)(
           "SELECT relrowsecurity AS rls, relforcerowsecurity AS forced FROM pg_class WHERE oid = 'public.attachments'::regclass",
         )
         expect(flags.rows[0]).toEqual({ rls: true, forced: true })
+        for (const table of [
+          "public.callback_events",
+          "public.booking_phone_matches",
+        ]) {
+          const tableFlags = await pool.query<{
+            rls: boolean
+            forced: boolean
+          }>(
+            "SELECT relrowsecurity AS rls, relforcerowsecurity AS forced FROM pg_class WHERE oid = $1::regclass",
+            [table],
+          )
+          expect(tableFlags.rows[0]).toEqual({ rls: true, forced: true })
+        }
         const active = await pool.query<{ count: string }>(
           "SELECT count(*)::text AS count FROM attachments WHERE deleted_at IS NULL",
         )
