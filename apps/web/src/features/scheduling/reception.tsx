@@ -629,7 +629,7 @@ function ReceptionScreen({
                       key={appointment.id}
                       className="border-b border-slate-100"
                     >
-                      <td className="py-2" dir="ltr">
+                      <td className="py-2" dir="auto">
                         {formatCairoTime(appointment.startsAt, locale)}–
                         {formatCairoTime(appointment.endsAt, locale)}
                       </td>

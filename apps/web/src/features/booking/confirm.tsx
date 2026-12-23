@@ -208,7 +208,7 @@ export function BookingConfirmation({
     ? Math.max(0, Math.ceil((Date.parse(challenge.expiresAt) - now) / 1000))
     : 0
   const time = (instant: string) => (
-    <bdi dir="ltr">{formatCairoDateTime(instant, locale)}</bdi>
+    <bdi dir="auto">{formatCairoDateTime(instant, locale)}</bdi>
   )
   const shell = "mx-auto w-full max-w-xl space-y-4 px-4 py-4"
   if (receipt)

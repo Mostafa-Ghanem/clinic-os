@@ -525,7 +525,7 @@ export function ConsentPage({
                 )}
                 <p>
                   {t("signedAt")}:{" "}
-                  <span dir="ltr">
+                  <span dir="auto">
                     {formatCairoDateTime(record.signedAt, locale)}
                   </span>
                 </p>
@@ -711,7 +711,7 @@ export function ConsentPrint({
           )}
           <p>
             {t("signedAt")}:{" "}
-            <span dir="ltr">
+            <span dir="auto">
               {formatCairoDateTime(consent.signedAt, locale)}
             </span>
           </p>

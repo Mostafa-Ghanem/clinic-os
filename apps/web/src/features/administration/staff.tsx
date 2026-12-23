@@ -757,7 +757,7 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
                     {roleLabel(locale, inv.role)} ·{" "}
                     {inv.managed ? `${staffT(locale, "managed")} · ` : ""}
                     {staffT(locale, "expires")}:{" "}
-                    <span dir="ltr">
+                    <span dir="auto">
                       {formatCairoDateTime(inv.expiresAt, locale)}
                     </span>
                   </p>

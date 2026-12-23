@@ -146,7 +146,7 @@ export function BookingManage({
       </p>
       <p>
         {t(locale, "date")}:{" "}
-        <bdi dir="ltr">{formatCairoDateTime(receipt.startsAt, locale)}</bdi>
+        <bdi dir="auto">{formatCairoDateTime(receipt.startsAt, locale)}</bdi>
       </p>
       {receipt.depositStatus === "pending" ? (
         <p>{t(locale, "depositPending")}</p>

@@ -175,7 +175,7 @@ export function ReceiptPrint({
           </div>
           <div className="flex justify-between gap-2">
             <dt>{t("dateTime")}</dt>
-            <dd dir="ltr">{formatCairoDateTime(payment.createdAt, locale)}</dd>
+            <dd dir="auto">{formatCairoDateTime(payment.createdAt, locale)}</dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt>{t("patient")}</dt>

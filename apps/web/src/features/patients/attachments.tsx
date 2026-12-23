@@ -352,7 +352,7 @@ export function PatientAttachments({
                 <span dir="ltr" className="text-slate-600">
                   {item.size}
                 </span>
-                <span dir="ltr" className="text-slate-600">
+                <span dir="auto" className="text-slate-600">
                   {formatCairoDateTime(item.createdAt, locale)}
                 </span>
               </div>

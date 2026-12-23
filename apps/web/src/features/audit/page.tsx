@@ -466,7 +466,7 @@ export function AuditHistory({ locale = "ar", membership }: AuditHistoryProps) {
       key: "time",
       label: auditT(locale, "time"),
       cell: (row) => (
-        <span dir="ltr">{formatCairoDateTime(row.createdAt, locale)}</span>
+        <span dir="auto">{formatCairoDateTime(row.createdAt, locale)}</span>
       ),
     },
     {
@@ -623,7 +623,7 @@ export function PatientAccessHistory({
       key: "time",
       label: auditT(locale, "time"),
       cell: (row) => (
-        <span dir="ltr">{formatCairoDateTime(row.createdAt, locale)}</span>
+        <span dir="auto">{formatCairoDateTime(row.createdAt, locale)}</span>
       ),
     },
     {

@@ -249,7 +249,7 @@ export function PatientList({
               label: t("birthDate"),
               cell: (patient) =>
                 patient.birthDate === null ? null : (
-                  <span dir="ltr">
+                  <span dir="auto">
                     {formatCalendarDate(patient.birthDate, locale)}
                   </span>
                 ),

@@ -140,7 +140,7 @@ export function PhoneMatchReview({
                 {t(locale, "bookingCode")}:{" "}
                 <bdi dir="ltr">{match.bookingCode}</bdi> ·{" "}
                 {t(locale, "appointmentTime")}:{" "}
-                <bdi dir="ltr">
+                <bdi dir="auto">
                   {formatCairoDateTime(match.startsAt, locale)}
                 </bdi>
               </p>

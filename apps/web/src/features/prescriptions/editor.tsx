@@ -542,7 +542,7 @@ function PrescriptionForm({
             {rxT(locale, "title")}
           </h1>
           {snap.savedStamp !== null && (
-            <p className="text-xs text-slate-600" dir="ltr">
+            <p className="text-xs text-slate-600" dir="auto">
               {formatCairoDateTime(snap.savedStamp, locale)}
             </p>
           )}

@@ -855,7 +855,7 @@ function NurseVitalsView({
         <h1 className="text-lg font-semibold text-slate-900">
           {visitT(locale, "vitals")}
         </h1>
-        <span className="text-sm text-slate-600" dir="ltr">
+        <span className="text-sm text-slate-600" dir="auto">
           {formatCairoDateTime(visit.createdAt, locale)}
         </span>
       </header>
@@ -1035,7 +1035,7 @@ function FullVisitForm({
           </h1>
           <p className="text-sm text-slate-600">
             {snap.serverVisit.providerName} ·{" "}
-            <span dir="ltr">
+            <span dir="auto">
               {formatCairoDateTime(snap.serverVisit.createdAt, locale)}
             </span>
           </p>
@@ -1472,13 +1472,13 @@ export function VisitsPage({
                 <span className="font-medium text-slate-900">
                   {visit.providerName}
                 </span>
-                <span className="text-sm text-slate-600" dir="ltr">
+                <span className="text-sm text-slate-600" dir="auto">
                   {formatCairoDateTime(visit.createdAt, locale)}
                 </span>
                 {visit.view === "full" && visit.nextVisitDate !== null && (
                   <span className="text-xs text-slate-600">
                     {visitT(locale, "nextVisitDate")}:{" "}
-                    <span dir="ltr">
+                    <span dir="auto">
                       {formatCalendarDate(visit.nextVisitDate, locale)}
                     </span>
                   </span>

@@ -211,7 +211,7 @@ export function DoctorHomeView({
               <p role="status">{t("noNext")}</p>
             ) : (
               <p>
-                <span dir="ltr">
+                <span dir="auto">
                   {formatCairoTime(next.startsAt, locale)}–
                   {formatCairoTime(next.endsAt, locale)}
                 </span>{" "}
