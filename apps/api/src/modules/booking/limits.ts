@@ -102,7 +102,8 @@ function smsCeilingRules(slug: string): readonly LimitRule[] {
   ]
 }
 
-class CeilingReached extends Error {}
+// Thrown inside a transaction, so every quota it already counted is undone.
+class QuotaRefused extends Error {}
 
 // For texts the system sends on its own. It counts in the same rows as booking
 // codes, and a refusal rolls back so that retries spend nothing.
@@ -132,11 +133,11 @@ export async function consumeSmsCeiling(
           nowIso,
           new Date(input.nowMs + windowMs).toISOString(),
         )
-        if (!allowed) throw new CeilingReached()
+        if (!allowed) throw new QuotaRefused()
       }
     })
   } catch (error) {
-    if (error instanceof CeilingReached) return false
+    if (error instanceof QuotaRefused) return false
     throw error
   }
   return true
@@ -227,9 +228,10 @@ export async function enforcePublicLimit(
 
     const pair = `${input.client}\0${input.slug}\0${input.phoneE164}`
     const clinicPhone = `${input.slug}\0${input.phoneE164}`
-    // Ceilings come last, so a refused request never spends them. They are
-    // shared rows, and one fixed order keeps concurrent requests free of
-    // deadlocks.
+    // All or nothing: one refusal undoes the quotas counted before it, so a
+    // request that sends no text costs nobody anything. The rows stay locked
+    // until the transaction ends, which keeps every limit exact, and one fixed
+    // order keeps concurrent requests free of deadlocks.
     const rules: readonly LimitRule[] = [
       ["challenge-cooldown", pair, 1, CHALLENGE_COOLDOWN_MS],
       [
@@ -254,18 +256,24 @@ export async function enforcePublicLimit(
       ...smsCeilingRules(input.slug),
     ]
     for (const [domain, value, limit, windowMs] of rules) {
-      if (!(await consume(domain, value, limit, windowMs))) return false
+      if (!(await consume(domain, value, limit, windowMs)))
+        throw new QuotaRefused()
     }
     return true
   }
 
-  const allowed = await database.transaction(async (tx) => {
-    await tx.setRole("clinic_auth")
-    const result = await consumeAll(tx)
-    // Cleanup runs last and skips locked rows, so it never waits.
-    await pruneExpiredQuotas(tx, nowIso)
-    return result
-  })
+  const allowed = await database
+    .transaction(async (tx) => {
+      await tx.setRole("clinic_auth")
+      const result = await consumeAll(tx)
+      // Cleanup runs last and skips locked rows, so it never waits.
+      await pruneExpiredQuotas(tx, nowIso)
+      return result
+    })
+    .catch((error: unknown) => {
+      if (error instanceof QuotaRefused) return false
+      throw error
+    })
 
   if (!allowed) throw new AppError("RATE_LIMITED")
 }

@@ -204,6 +204,15 @@ describe("requests that race for the same row", () => {
        FROM generate_series(1, 300) AS n`,
     )
     const extra = 10
+    const counted = async () =>
+      Number(
+        (
+          await world.query<{ total: number }>(
+            "SELECT coalesce(sum(attempts), 0)::int AS total FROM sign_in_limits WHERE expires_at > now()",
+          )
+        ).rows[0]?.total,
+      )
+    const before = await counted()
     const results = await Promise.allSettled(
       Array.from({ length: SMS_CLINIC_HOUR_LIMIT + extra }, (_, index) =>
         enforcePublicLimit(world.db.database, {
@@ -220,6 +229,27 @@ describe("requests that race for the same row", () => {
     expect(refused).toHaveLength(extra)
     for (const result of refused)
       expect(result.reason).toMatchObject({ code: "RATE_LIMITED" })
+    // Each accepted request counts in five phone rows and four ceilings.
+    // A refused one leaves no trace in any of them.
+    expect((await counted()) - before).toBe(SMS_CLINIC_HOUR_LIMIT * 9)
+  })
+
+  it("accepts one code request when several race for one phone", async () => {
+    const results = await Promise.allSettled(
+      Array.from({ length: 8 }, (_, index) =>
+        enforcePublicLimit(world.db.database, {
+          operation: "challenge",
+          secret: "synthetic-booking-limit-secret-32-chars!",
+          client: `racing-client-${index}`,
+          slug: "racing-phone-clinic",
+          phoneE164: "+201066660001",
+          nowMs: Date.now(),
+        }),
+      ),
+    )
+    expect(
+      results.filter((result) => result.status === "fulfilled"),
+    ).toHaveLength(1)
   })
 
   it("registers one owner with one bootstrap token", async () => {

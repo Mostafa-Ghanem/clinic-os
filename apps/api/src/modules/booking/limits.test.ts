@@ -88,8 +88,8 @@ describe("public booking quotas", () => {
     await limited(challengeInput("198.51.100.77", slug, 4242, day))
     expect(await text(day)).toBe(false)
     const after = (await spent()).rows
-    // The refused booking code spent its phone rows, never a ceiling row.
-    expect(Number(after[0]?.total) - Number(before[0]?.total)).toBe(5)
+    // Refused requests spend neither the phone rows nor a ceiling row.
+    expect(after).toEqual(before)
   })
 
   it("limits reads per client, persists across a fresh handle, and resets at the boundary", async () => {
@@ -201,6 +201,41 @@ describe("public booking quotas", () => {
     await enforce(
       challengeInput("other-client", "refused-ceiling", 9501, start),
     )
+  })
+
+  it("keeps the phone and clinic allowance when a later ceiling refuses", async () => {
+    const start = BASE_MS + 70 * 86_400_000
+    const slug = "refused-clinic"
+    const spent = async () =>
+      (
+        await testDb.admin.query<{ total: number }>(
+          "SELECT coalesce(sum(attempts), 0)::int AS total FROM sign_in_limits WHERE window_start >= $1::timestamptz",
+          [new Date(start).toISOString()],
+        )
+      ).rows[0]?.total
+    // Other clinics fill the hourly ceiling of the whole system.
+    for (let sent = 0; sent < SMS_SYSTEM_HOUR_LIMIT; sent += 1) {
+      const other = `other-clinic-${Math.floor(sent / SMS_CLINIC_HOUR_LIMIT)}`
+      expect(
+        await consumeSmsCeiling(testDb.database, {
+          secret: SECRET,
+          slug: other,
+          nowMs: start,
+        }),
+      ).toBe(true)
+    }
+    const before = await spent()
+    // More refusals than the phone and the clinic are allowed in an hour.
+    for (let index = 0; index < SMS_CLINIC_HOUR_LIMIT + 1; index += 1)
+      await limited(
+        challengeInput(
+          `refused-${index}`,
+          slug,
+          index % 2 === 0 ? 9600 : 9700 + index,
+          start,
+        ),
+      )
+    expect(await spent()).toBe(before)
   })
 
   it("shares the booking and management quota and keeps staff counters separate", async () => {
