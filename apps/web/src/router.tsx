@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import type { Locale } from "@clinic-os/i18n"
+import { type Locale, translate } from "@clinic-os/i18n"
 import {
   type AnyRoute,
   createRootRoute,
@@ -72,9 +72,16 @@ function ClinicLaneNav({
   membership: StaffMembership
   shell: LaneShell
 }) {
-  const links = LANE_NAV.flatMap((nav) => nav(locale, membership)).filter(
-    (link) => link.shell === shell,
-  )
+  const all = LANE_NAV.flatMap((nav) => nav(locale, membership))
+  const links = all.filter((link) => link.shell === shell)
+  // Staff sign in on /app; this is their way to the two start pages' links.
+  if (shell === "app" && all.some((link) => link.shell === "reception")) {
+    links.push({
+      shell,
+      href: "/reception",
+      label: translate(locale, "app.reception"),
+    })
+  }
   if (links.length === 0) {
     return null
   }

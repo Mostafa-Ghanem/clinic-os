@@ -68,6 +68,11 @@ describe("links between staff screens", () => {
     expect(hrefs.filter((href) => !routeExists(href))).toEqual([])
   })
 
+  it("leads from the sign-in page to reception", async () => {
+    const markup = await renderApp("/app", signedInClient("secretary"))
+    expect(hrefsOf(markup)).toContain("/reception")
+  })
+
   it("names row buttons as actions and puts cancel behind a dialog", async () => {
     const markup = await renderApp(
       `/reception/clinics/${APP_CLINIC}/appointments`,
