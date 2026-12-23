@@ -57,6 +57,9 @@ const VISIT_5 = ID("f125")
 const VISIT_6 = ID("f126")
 const VISIT_7 = ID("f127")
 const VISIT_8 = ID("f128")
+const VISIT_9 = ID("f129")
+const VISIT_10 = ID("f12a")
+const VISIT_11 = ID("f12b")
 const DRUG_A = ID("f601")
 const DRUG_B = ID("f602")
 const DRUG_C = ID("f603")
@@ -346,6 +349,24 @@ describe("prescription persistence and safety", () => {
           id: VISIT_8,
           clinicId: CLINIC_A,
           patientId: PATIENT_A,
+          providerId: PROV_A1,
+        },
+        {
+          id: VISIT_9,
+          clinicId: CLINIC_A,
+          patientId: PATIENT_A2,
+          providerId: PROV_A1,
+        },
+        {
+          id: VISIT_10,
+          clinicId: CLINIC_A,
+          patientId: PATIENT_A2,
+          providerId: PROV_A1,
+        },
+        {
+          id: VISIT_11,
+          clinicId: CLINIC_A,
+          patientId: PATIENT_A2,
           providerId: PROV_A1,
         },
       ])
@@ -726,35 +747,50 @@ describe("prescription persistence and safety", () => {
     expect((await getDto(VISIT_8)).status).toBe(404)
   })
 
+  // Seeds a visit through the HTTP route; a non-201 answer fails with its body.
+  async function seedVisit(
+    visitId: string,
+    patientId: string,
+    drugId: string,
+  ): Promise<Dto> {
+    const seeded = await call("PUT", CASE_BASE(CLINIC_A, patientId, visitId), {
+      cookie: doctor,
+      body: {
+        expectedUpdatedAt: null,
+        advice: null,
+        nextVisitDate: null,
+        items: [item(drugId)],
+      },
+    })
+    if (seeded.status !== 201) {
+      throw new Error(
+        `seed for ${visitId} answered ${seeded.status}: ${await seeded.text()}`,
+      )
+    }
+    return dataOf(seeded)
+  }
+
+  // PATIENT_A2 never gets an allergy, so race fixtures on it are not blocked by safety checks.
+  it("saves the race fixture item on a patient without allergies", async () => {
+    const dto = await seedVisit(VISIT_9, PATIENT_A2, DRUG_A)
+    expect(dto.items.map((i) => i.drugId)).toEqual([DRUG_A])
+  })
+
   it.skipIf(!isPostgresMode)(
     "lets exactly one of two same-stamp saves win and never mixes their items (postgres CI only)",
     async () => {
-      const seeded = await call(
-        "PUT",
-        CASE_BASE(CLINIC_A, PATIENT_A, VISIT_5),
-        {
-          cookie: doctor,
-          body: {
-            expectedUpdatedAt: null,
-            advice: null,
-            nextVisitDate: null,
-            items: [item(DRUG_A)],
-          },
-        },
-      )
-      expect(seeded.status).toBe(201)
-      const stamp = (await dataOf(seeded)).updatedAt
+      const stamp = (await seedVisit(VISIT_10, PATIENT_A2, DRUG_A)).updatedAt
 
       const results = await runSimultaneously(
         (scope) =>
-          putPrescription(scope, raceDeps, PATIENT_A, VISIT_5, {
+          putPrescription(scope, raceDeps, PATIENT_A2, VISIT_10, {
             expectedUpdatedAt: stamp,
             advice: "أ",
             nextVisitDate: null,
             items: [item(DRUG_C)],
           }),
         (scope) =>
-          putPrescription(scope, raceDeps, PATIENT_A, VISIT_5, {
+          putPrescription(scope, raceDeps, PATIENT_A2, VISIT_10, {
             expectedUpdatedAt: stamp,
             advice: "ب",
             nextVisitDate: null,
@@ -775,7 +811,7 @@ describe("prescription persistence and safety", () => {
         testDb.database,
         CLINIC_A,
         doctorUserId,
-        (scope) => getPrescription(scope, raceDeps, PATIENT_A, VISIT_5),
+        (scope) => getPrescription(scope, raceDeps, PATIENT_A2, VISIT_10),
       )
       const winner = won[0]?.value.dto
       expect(stored.advice).toBe(winner?.advice)
@@ -791,14 +827,14 @@ describe("prescription persistence and safety", () => {
     async () => {
       const results = await runSimultaneously(
         (scope) =>
-          putPrescription(scope, raceDeps, PATIENT_A, VISIT_6, {
+          putPrescription(scope, raceDeps, PATIENT_A2, VISIT_11, {
             expectedUpdatedAt: null,
             advice: null,
             nextVisitDate: null,
             items: [item(DRUG_C)],
           }),
         (scope) =>
-          putPrescription(scope, raceDeps, PATIENT_A, VISIT_6, {
+          putPrescription(scope, raceDeps, PATIENT_A2, VISIT_11, {
             expectedUpdatedAt: null,
             advice: null,
             nextVisitDate: null,
@@ -818,7 +854,7 @@ describe("prescription persistence and safety", () => {
 
       const headers = await testDb.admin.query<{ n: string }>(
         "SELECT count(*)::text AS n FROM public.prescriptions WHERE visit_id = $1",
-        [VISIT_6],
+        [VISIT_11],
       )
       expect(headers.rows[0]?.n).toBe("1")
 
@@ -826,7 +862,7 @@ describe("prescription persistence and safety", () => {
         testDb.database,
         CLINIC_A,
         doctorUserId,
-        (scope) => getPrescription(scope, raceDeps, PATIENT_A, VISIT_6),
+        (scope) => getPrescription(scope, raceDeps, PATIENT_A2, VISIT_11),
       )
       expect(stored.items.map((i) => i.drugId)).toEqual(
         won[0]?.value.dto.items.map((i) => i.drugId),
