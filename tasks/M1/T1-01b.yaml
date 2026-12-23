@@ -25,6 +25,7 @@ files_readonly:
   - "tasks/M0/T0-14d.yaml"
   - "apps/api/src/lib/guard.ts"
   - "apps/api/src/app.test.ts"
+  - "apps/api/src/lanes/administration.ts"
 context: |-
   Shared scaffold after M0. Add five static lane registrar imports and preserve the runtime-dependent reference composition.
 spec:
@@ -36,6 +37,6 @@ acceptance:
   - "pnpm test apps/api/src/app.test.ts apps/api/src/modules/services/services.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

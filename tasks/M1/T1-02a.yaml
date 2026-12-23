@@ -1,0 +1,38 @@
+id: T1-02a
+title: "Define contracts for health facts, consents, attachments, audit and the waiting room"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-05"
+branch: task/T1-02a
+objective: "Define contracts for health facts, consents, attachments, audit and the waiting room."
+files_allowed:
+  - "packages/shared/src/patient-records.ts"
+  - "packages/shared/src/patient-records.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/base.ts"
+  - "packages/shared/src/services.ts"
+context: |-
+  The API and the screens of six features import these schemas, so they can be built at the same time without guessing each other's shapes. Follow the style of services.ts: strict Zod objects, base schemas, inferred types. Text fields are trimmed and reject empty strings.
+spec:
+  - |-
+    Health. allergyCreateSchema {substanceText 1–200, substanceCode null|1–64, reaction null|1–300, severity mild|moderate|severe|unknown}, with nullable fields defaulting to null and severity to unknown. allergySchema adds id and createdAt. conditionCreateSchema {text 1–300, icd10Code null|code matching ^[A-Z][0-9]{2}(\.[A-Z0-9]{1,4})?$, onsetDate null|date, status active|resolved}, status default active and the others null. conditionPatchSchema {status}. conditionSchema adds id and createdAt. healthSchema {allergyStatus unknown|none_known|recorded, allergies[], conditions[]} rejects none_known or unknown with a nonempty allergies array and recorded with an empty one. allergyStatusSchema for writes accepts exactly {status:'none_known'} or {status:'unknown'}.
+  - |-
+    Consents. CONSENT_ITEM_KEYS in this order: care, records, contact, attachments, acknowledgment. consentCreateSchema {version:1, items:[{key,accepted:boolean}], guardianName null|1–160} requires each key exactly once in any order and returns the canonical order; guardianName defaults to null. consentSchema {id,patientId,version,items,signedBy,guardianName,signedAt,fileId null|id}. Attachments. attachmentUploadKindSchema image|radiology|lab|other. attachmentSchema {id, kind image|radiology|lab|consent|other, mime application/pdf|image/png|image/jpeg, size 1–20971520, createdAt}.
+  - |-
+    Waiting room. waitingSnapshotSchema {data:[{position positive int, bookingCode of 12 upper-case ASCII letters or digits, status arrived|in_room}]}. Audit. AUDIT_ENTITIES lists the data model names except medical_file_view. auditEventSchema {id, actorId null|id, entity, entityId, action create|update|delete|status_change, createdAt, summary} where summary is a strict object of optional fields string[], version, itemCount, role, active, fromStatus, toStatus, method, amountPiastres, discountPiastres, differencePiastres (signed safe integer) and kind. medicalAccessSchema {id,actorId,source,createdAt} with MEDICAL_ACCESS_SOURCES consent, health, attachment_list, attachment_download, visits, prescription. Export list envelopes with base pagination for consents, attachments, audit events and accesses.
+  - |-
+    Tests: every enum value and each text length at its limit and one beyond. A consent with items reversed returns canonical order; a missing, duplicate or unknown key, version 2 and a supplied fileId fail. Health {allergyStatus:'none_known', allergies:[]} passes, and the same status with one allergy fails. Size 0 and 20971521 fail. A snapshot row with patientName fails. An audit summary with an unknown key note fails and differencePiastres -10 passes.
+acceptance:
+  - "pnpm test packages/shared/src/patient-records.test.ts --coverage.enabled --coverage.include=packages/shared/src/patient-records.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna

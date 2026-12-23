@@ -4,7 +4,8 @@ model: luna
 effort: max
 kind: security
 depends_on:
-  - "T1-07a"
+  - "T1-07"
+  - "T1-01b"
   - "T1-A5a"
 branch: task/T1-A7
 objective: "Implement private persistent local attachment storage."
@@ -34,6 +35,6 @@ acceptance:
   - "pnpm test apps/api/src/modules/attachments/local-storage.test.ts apps/api/src/runtime-config.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

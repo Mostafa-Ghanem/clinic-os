@@ -13,21 +13,21 @@ files_allowed:
   - "apps/web/src/features/patients/page.test.tsx"
 files_readonly:
   - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
   - "tasks/M1/README.md"
   - "docs/architecture.md"
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "apps/web/src/features/patients/api.ts"
   - "apps/web/src/features/patients/form.tsx"
-  - "apps/web/src/features/services/page.tsx"
   - "apps/web/src/clinic-session.tsx"
   - "packages/ui/src/data.tsx"
   - "packages/ui/src/overlays.tsx"
 context: |-
-  Export PatientList and its link-renderer props for both planned /app and /reception clinic routes. T1-07c registers both paths and supplies the signed-in clinic links; T1-05 supplies detail targets.
+  Export PatientList and its link-renderer props for both planned /app and /reception clinic routes. T1-07c registers both paths and supplies the signed-in clinic links; T1-05 supplies detail targets. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
 spec:
   - |-
-    Authorize the selected route membership before queries, patients:read to view, patients:write for create. Query key ['patients',clinicId,'list',page,q], default page 1 pageSize 20. Search is submitted from a controlled field, empty omits q, changes reset page to 1; abort obsolete reads. Table shows name, phone and birth date, loading, empty, error and pagination. Reuse form with dialog, close after success and invalidate only A patient list keys. Reset dialog/query view on clinic change. Expose an onOpenPatient callback or link renderer for T1-05; render names as text until it supplies a target.
+    Authorize the selected route membership before queries, patients:read to view, patients:write for create. Query key ['patients',clinicId,'list',page,q], default page 1 pageSize 20. Search is submitted from a controlled field exactly as typed (the server understands local mobile numbers and Arabic digits), empty omits q, changes reset page to 1; abort obsolete reads. Table shows name, phone and birth date, loading, empty, error and pagination. Reuse form with dialog, close after success and invalidate only A patient list keys. Reset dialog/query view on clinic change. Expose an onOpenPatient callback or link renderer for T1-05; render names as text until it supplies a target.
   - |-
     SSR Arabic heading المرضى with synthetic name, phone dir=ltr and empty لا توجد نتائج; owner and secretary see add, nurse does not, denied A-to-B renders errors.forbidden and makes zero patient requests. Mock create success invalidates only ['patients',A,'list']; q change on page 3 issues page 1; total 21 renders next at page 1 and disables it at page 2. Shell smoke cases retain /app, /reception and services.
 acceptance:
@@ -35,6 +35,6 @@ acceptance:
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

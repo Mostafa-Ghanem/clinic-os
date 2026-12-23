@@ -9,6 +9,8 @@ depends_on:
   - "T1-05"
   - "T1-06"
   - "T1-06a"
+  - "T1-06b"
+  - "T1-06c"
   - "T1-07a"
   - "T1-07b"
   - "T1-A7"
@@ -30,19 +32,20 @@ files_readonly:
   - "apps/web/src/router.tsx"
   - "tasks/M1/T1-05.yaml"
   - "tasks/M1/T1-06a.yaml"
+  - "tasks/M1/T1-06c.yaml"
   - "tasks/M1/T1-07b.yaml"
 context: |-
   Compose the real patient API and route tree through both lane stubs. Preserve same-origin credentials, exact route paths and access checks.
 spec:
   - |-
-    Mount patient metadata and consent registrars; mount attachments using the private disk adapter when attachmentRoot is configured, or supplied fake/localAttachmentStorage in synthetic local tests only. Instantiate once per app. Web mounts list/summary/edit, consent and print child, and attachment child in both staff shells. Doctor/owner clinical tabs and appropriate nurse reads honor existing permissions. A forbidden route issues no feature query. Use separate guarded page shells or a route-bound header wrapper with protected child content.
+    Mount the patient, consent and patient-health registrars; mount attachments using the private disk adapter when attachmentRoot is configured, or supplied fake/localAttachmentStorage in synthetic local tests only. Instantiate once per app. Web mounts list/summary/edit, health child, consent and print child, and attachment child in both staff shells, each inside PatientFileLayout with its section key. Doctor/owner clinical tabs and appropriate nurse reads honor existing permissions. A forbidden route issues no feature query. Use separate guarded page shells or a route-bound header wrapper with protected child content.
   - |-
-    Disposable PGlite default createApp, local fake flag on, synthetic owner and secretary: secretary creates patient -> 201 and search total 1, owner records 5-item consent with guardian for known minor -> 201, uploads %PDF- -> 201 and downloads the exact 5 bytes; secretary consent and attachment GET -> 403; B owner using B scope with A ID -> 404. SSR route cases patient links preserve /app vs /reception, denied clinical tab untouched, allowed routes respond. Record deferred actual browser interaction.
+    Disposable PGlite default createApp, local fake flag on, synthetic owner and secretary: secretary creates patient -> 201 and search total 1, owner records 5-item consent with guardian for known minor -> 201, records no known allergies -> 200, uploads %PDF- -> 201 and downloads the exact 5 bytes; secretary consent and attachment GET -> 403; B owner using B scope with A ID -> 404. SSR route cases patient links preserve /app vs /reception, denied clinical tab untouched, allowed routes respond. Record deferred actual browser interaction.
 acceptance:
   - "pnpm test apps/api/src/modules/patients/lane.test.ts apps/web/src/lanes/patients.test.tsx"
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

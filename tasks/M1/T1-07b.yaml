@@ -5,6 +5,7 @@ effort: max
 kind: ui
 depends_on:
   - "T1-05"
+  - "T1-02a"
 branch: task/T1-07b
 objective: "Add the protected attachment tab."
 files_allowed:
@@ -14,15 +15,16 @@ files_allowed:
   - "apps/web/src/features/patients/attachments/en.json"
 files_readonly:
   - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
   - "tasks/M1/README.md"
   - "docs/architecture.md"
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "apps/web/src/features/patients/file.tsx"
   - "tasks/M1/T1-07a.yaml"
-  - "apps/web/src/features/services/api.ts"
+  - "packages/shared/src/patient-records.ts"
 context: |-
-  Export PatientAttachments for /attachments under both patient layouts. T1-07c mounts it and supplies the medical:read tab link. Guard the direct route before query. Render an authenticated download link; never expose a bucket path or persistent browser URL.
+  Export PatientAttachments for /attachments under both patient layouts. T1-07c mounts it. Guard the direct route before query. Render an authenticated download link; never expose a bucket path or persistent browser URL. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
 spec:
   - |-
     Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
@@ -37,6 +39,6 @@ acceptance:
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku
