@@ -20,5 +20,6 @@
   "challengeError": "Could not send the verification code",
   "expired": "The code expired. Request a new code",
   "bookingError": "Could not complete the booking",
+  "botCheckFailed": "We could not confirm that you are not a bot. Try again",
   "slotTaken": "This time is no longer available. Choose another time"
 }

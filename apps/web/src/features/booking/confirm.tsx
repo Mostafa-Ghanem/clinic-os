@@ -16,6 +16,9 @@ import enMessages from "./confirm/en.json" with { type: "json" }
 
 const t = featureTranslator(arMessages, enMessages)
 type Key = keyof typeof arMessages
+// Returns a new single-use token from the bot-check widget. No widget is
+// connected yet, so the form sends no token until a provider is chosen.
+export type BotTokenSource = () => Promise<string>
 type ErrorKey = Key | "invalid" | "rateLimited"
 export type BookingSummary = {
   clinicName: string
@@ -42,6 +45,7 @@ type Props = {
   summary: BookingSummary
   onReceipt?: (receipt: booking.PublicBookingReceipt) => void
   onReselect?: () => void
+  botToken?: BotTokenSource | undefined
 }
 
 const envelope = <T,>(schema: ResponseSchema<T>): ResponseSchema<T> => ({
@@ -53,13 +57,20 @@ const envelope = <T,>(schema: ResponseSchema<T>): ResponseSchema<T> => ({
 })
 const path = (slug: string) =>
   `/v1/public/clinics/${encodeURIComponent(booking.publicClinicSlugSchema.parse(slug))}`
-export const requestChallenge = (slug: string, phoneE164: string) =>
+export const requestChallenge = async (
+  slug: string,
+  phoneE164: string,
+  botToken?: BotTokenSource,
+) =>
   apiRequest(
     `${path(slug)}/challenges`,
     envelope(booking.bookingChallengeResponseSchema),
     {
       method: "POST",
-      body: booking.bookingChallengeRequestSchema.parse({ phoneE164 }),
+      body: booking.bookingChallengeRequestSchema.parse({
+        phoneE164,
+        ...(botToken === undefined ? {} : { botToken: await botToken() }),
+      }),
     },
   )
 export const submitOnlineBooking = (
@@ -90,6 +101,7 @@ export function bookingRequestFor(
 export function confirmationError(error: unknown): ErrorKey {
   if (error instanceof ApiError && error.status === 429) return "rateLimited"
   if (error instanceof ApiError && error.status === 409) return "slotTaken"
+  if (error instanceof ApiError && error.status === 403) return "botCheckFailed"
   return "bookingError"
 }
 
@@ -99,6 +111,7 @@ export function BookingConfirmation({
   summary,
   onReceipt,
   onReselect,
+  botToken,
 }: Props) {
   const [draft, setDraft] = useState<Draft>({
     fullName: "",
@@ -144,7 +157,7 @@ export function BookingConfirmation({
     setError(null)
     try {
       const version = ++requestVersion.current
-      const next = await requestChallenge(slug, phone.data.phoneE164)
+      const next = await requestChallenge(slug, phone.data.phoneE164, botToken)
       if (version === requestVersion.current) {
         setChallenge(next)
         update({ code: "" })
@@ -298,7 +311,9 @@ export function BookingConfirmation({
         </label>
         {error ? (
           <p ref={errorRef} role="alert" tabIndex={-1}>
-            {error === "slotTaken" || error === "expired"
+            {error === "slotTaken" ||
+            error === "expired" ||
+            error === "botCheckFailed"
               ? t(locale, error)
               : error === "invalid"
                 ? translate(locale, "errors.validation")

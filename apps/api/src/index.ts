@@ -148,6 +148,7 @@ async function startServer(): Promise<void> {
         otpSecret: Buffer.from(bookingConfig.otpSecret, "utf8"),
         ...(trustedRelays === undefined ? {} : { trustedRelays }),
         sms: {
+          synthetic: true,
           async send({ phoneE164, code }) {
             await fakeChannels.sms.send({
               idempotencyKey: uuidv7(),

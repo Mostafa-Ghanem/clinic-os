@@ -183,6 +183,7 @@ export async function createSecurityWorld(options: WorldOptions = {}) {
       trustedRelays,
       clock,
       sms: {
+        synthetic: true,
         async send(message) {
           sms.push(message)
         },

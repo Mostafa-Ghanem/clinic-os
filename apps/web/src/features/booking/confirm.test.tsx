@@ -29,6 +29,41 @@ const summary: BookingSummary = {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("public booking confirmation", () => {
+  it("sends a fresh bot token with each code request, and only when there is one", async () => {
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            data: {
+              challengeHandle: HANDLE,
+              expiresAt: "2026-01-07T07:05:00.000Z",
+            },
+          }),
+          { status: 200 },
+        ),
+    )
+    vi.stubGlobal("fetch", fetcher)
+    let issued = 0
+    const source = async () => `synthetic-token-${++issued}`
+    const phone = "+201000000000"
+    await requestChallenge("synthetic-clinic", phone, source)
+    await requestChallenge("synthetic-clinic", phone, source)
+    await requestChallenge("synthetic-clinic", phone)
+    const calls = fetcher.mock.calls as unknown as [string, RequestInit][]
+    expect(calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([
+      { phoneE164: phone, botToken: "synthetic-token-1" },
+      { phoneE164: phone, botToken: "synthetic-token-2" },
+      { phoneE164: phone },
+    ])
+    expect(calls.some(([url]) => url.includes("token"))).toBe(false)
+  })
+
+  it("tells the visitor when the bot check fails", () => {
+    expect(
+      confirmationError(new ApiError(403, "FORBIDDEN", "errors.forbidden")),
+    ).toBe("botCheckFailed")
+  })
+
   it("renders labelled RTL and LTR forms with unchecked consent and Cairo time", () => {
     const render = (locale: "ar" | "en") =>
       renderToStaticMarkup(

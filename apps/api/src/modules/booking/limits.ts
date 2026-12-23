@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto"
-import type { Database } from "@clinic-os/db/db"
+import type { Database, Transaction } from "@clinic-os/db/db"
 import type { PublicClinicSlug } from "@clinic-os/shared/booking"
 import { AppError } from "../../lib/http.ts"
 import { resolveClientAddress } from "../auth/sign-in-limit.ts"
@@ -7,6 +7,7 @@ import { consumeQuota, pruneExpiredQuotas } from "../auth/sign-in-limit-repo.ts"
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
 
 export const PUBLIC_READ_LIMIT = 60
 export const PUBLIC_READ_WINDOW_MS = MINUTE_MS
@@ -17,6 +18,11 @@ export const CHALLENGE_COOLDOWN_MS = MINUTE_MS
 export const CHALLENGE_GLOBAL_PHONE_LIMIT = 5
 export const CHALLENGE_GLOBAL_PHONE_WINDOW_MS = HOUR_MS
 export const CHALLENGE_CLINIC_PHONE_LIMIT = 3
+// Total cost ceilings for booking codes, whoever asks and from wherever.
+export const SMS_CLINIC_HOUR_LIMIT = 60
+export const SMS_CLINIC_DAY_LIMIT = 200
+export const SMS_SYSTEM_HOUR_LIMIT = 300
+export const SMS_SYSTEM_DAY_LIMIT = 1000
 export const OTP_VERIFY_CLIENT_PAIR_LIMIT = 5
 export const OTP_VERIFY_CLINIC_PHONE_LIMIT = 15
 export const OTP_VERIFY_WINDOW_MS = HOUR_MS
@@ -57,6 +63,10 @@ type LimitDomain =
   | "challenge-phone"
   | "challenge-clinic-phone"
   | "challenge-clinic-phone-cooldown"
+  | "sms-clinic-hour"
+  | "sms-clinic-day"
+  | "sms-system-hour"
+  | "sms-system-day"
   | "otp-verify-client-pair"
   | "otp-verify-clinic-phone"
   | "booking-management"
@@ -85,10 +95,7 @@ export async function enforcePublicLimit(
   input: PublicLimitInput,
 ): Promise<void> {
   const nowIso = new Date(input.nowMs).toISOString()
-  const allowed = await database.transaction(async (tx) => {
-    await tx.setRole("clinic_auth")
-    await pruneExpiredQuotas(tx, nowIso)
-
+  const consumeAll = async (tx: Transaction): Promise<boolean> => {
     async function consume(
       domain: LimitDomain,
       value: string,
@@ -155,40 +162,47 @@ export async function enforcePublicLimit(
 
     const pair = `${input.client}\0${input.slug}\0${input.phoneE164}`
     const clinicPhone = `${input.slug}\0${input.phoneE164}`
-    const cooldownAllowed = await consume(
-      "challenge-cooldown",
-      pair,
-      1,
-      CHALLENGE_COOLDOWN_MS,
-    )
-    if (!cooldownAllowed) return false
-    const clinicPhoneCooldownAllowed = await consume(
-      "challenge-clinic-phone-cooldown",
-      clinicPhone,
-      1,
-      CHALLENGE_COOLDOWN_MS,
-    )
-    if (!clinicPhoneCooldownAllowed) return false
-    const pairAllowed = await consume(
-      "challenge-pair",
-      pair,
-      CHALLENGE_PAIR_LIMIT,
-      CHALLENGE_WINDOW_MS,
-    )
-    if (!pairAllowed) return false
-    const clinicPhoneAllowed = await consume(
-      "challenge-clinic-phone",
-      clinicPhone,
-      CHALLENGE_CLINIC_PHONE_LIMIT,
-      CHALLENGE_WINDOW_MS,
-    )
-    if (!clinicPhoneAllowed) return false
-    return consume(
-      "challenge-phone",
-      input.phoneE164,
-      CHALLENGE_GLOBAL_PHONE_LIMIT,
-      CHALLENGE_GLOBAL_PHONE_WINDOW_MS,
-    )
+    // Ceilings come last, so a refused request never spends them. They are
+    // shared rows, and one fixed order keeps concurrent requests free of
+    // deadlocks.
+    const rules: readonly (readonly [LimitDomain, string, number, number])[] = [
+      ["challenge-cooldown", pair, 1, CHALLENGE_COOLDOWN_MS],
+      [
+        "challenge-clinic-phone-cooldown",
+        clinicPhone,
+        1,
+        CHALLENGE_COOLDOWN_MS,
+      ],
+      ["challenge-pair", pair, CHALLENGE_PAIR_LIMIT, CHALLENGE_WINDOW_MS],
+      [
+        "challenge-clinic-phone",
+        clinicPhone,
+        CHALLENGE_CLINIC_PHONE_LIMIT,
+        CHALLENGE_WINDOW_MS,
+      ],
+      [
+        "challenge-phone",
+        input.phoneE164,
+        CHALLENGE_GLOBAL_PHONE_LIMIT,
+        CHALLENGE_GLOBAL_PHONE_WINDOW_MS,
+      ],
+      ["sms-clinic-hour", input.slug, SMS_CLINIC_HOUR_LIMIT, HOUR_MS],
+      ["sms-clinic-day", input.slug, SMS_CLINIC_DAY_LIMIT, DAY_MS],
+      ["sms-system-hour", "all", SMS_SYSTEM_HOUR_LIMIT, HOUR_MS],
+      ["sms-system-day", "all", SMS_SYSTEM_DAY_LIMIT, DAY_MS],
+    ]
+    for (const [domain, value, limit, windowMs] of rules) {
+      if (!(await consume(domain, value, limit, windowMs))) return false
+    }
+    return true
+  }
+
+  const allowed = await database.transaction(async (tx) => {
+    await tx.setRole("clinic_auth")
+    const result = await consumeAll(tx)
+    // Cleanup runs last and skips locked rows, so it never waits.
+    await pruneExpiredQuotas(tx, nowIso)
+    return result
   })
 
   if (!allowed) throw new AppError("RATE_LIMITED")

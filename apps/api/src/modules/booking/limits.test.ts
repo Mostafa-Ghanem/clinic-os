@@ -17,6 +17,9 @@ import {
   PUBLIC_READ_LIMIT,
   type PublicLimitInput,
   resolveBookingClientAddress,
+  SMS_CLINIC_DAY_LIMIT,
+  SMS_CLINIC_HOUR_LIMIT,
+  SMS_SYSTEM_HOUR_LIMIT,
 } from "./limits.ts"
 
 const SECRET = "synthetic-booking-limit-secret"
@@ -113,6 +116,67 @@ describe("public booking quotas", () => {
     )
     await limited(
       pair(BASE_MS + 180_000, "198.51.100.14", "synthetic-clinic-other-3"),
+    )
+  })
+
+  it("caps texts per clinic and for the whole system, whoever asks", async () => {
+    const start = BASE_MS + 40 * 86_400_000
+    let person = 1000
+    // Every request comes from a new client for a new phone.
+    const text = (slug: string, nowMs = start) => {
+      person += 1
+      return challengeInput(`client-${person}`, slug, person, nowMs)
+    }
+    for (let sent = 0; sent < SMS_CLINIC_HOUR_LIMIT; sent += 1)
+      await enforce(text("ceiling-0"))
+    await limited(text("ceiling-0"))
+    // Another clinic is not affected, until the system itself is full.
+    let total = SMS_CLINIC_HOUR_LIMIT
+    for (let clinic = 1; total < SMS_SYSTEM_HOUR_LIMIT; clinic += 1) {
+      for (
+        let sent = 0;
+        sent < SMS_CLINIC_HOUR_LIMIT && total < SMS_SYSTEM_HOUR_LIMIT;
+        sent += 1
+      ) {
+        await enforce(text(`ceiling-${clinic}`))
+        total += 1
+      }
+    }
+    await limited(text("ceiling-unused"))
+    await enforce(text("ceiling-0", start + 3_600_000))
+  })
+
+  it("caps texts per clinic per day", async () => {
+    const start = BASE_MS + 50 * 86_400_000
+    for (let sent = 0; sent < SMS_CLINIC_DAY_LIMIT; sent += 1) {
+      const hour = Math.floor(sent / SMS_CLINIC_HOUR_LIMIT)
+      await enforce(
+        challengeInput(
+          `day-client-${sent}`,
+          "daily-ceiling",
+          5000 + sent,
+          start + hour * 3_600_000,
+        ),
+      )
+    }
+    await limited(
+      challengeInput(
+        "day-client-last",
+        "daily-ceiling",
+        9000,
+        start + 20 * 3_600_000,
+      ),
+    )
+  })
+
+  it("does not spend the clinic ceiling on refused requests", async () => {
+    const start = BASE_MS + 60 * 86_400_000
+    const same = challengeInput("repeat-client", "refused-ceiling", 9500, start)
+    await enforce(same)
+    for (let index = 0; index < SMS_CLINIC_HOUR_LIMIT; index += 1)
+      await limited(same)
+    await enforce(
+      challengeInput("other-client", "refused-ceiling", 9501, start),
     )
   })
 

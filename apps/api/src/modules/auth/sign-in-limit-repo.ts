@@ -49,6 +49,7 @@ export async function pruneExpiredQuotas(
        WHERE expires_at <= $1::timestamptz
        ORDER BY expires_at
        LIMIT 100
+       FOR UPDATE SKIP LOCKED
      )`,
     [nowIso],
   )

@@ -76,6 +76,13 @@ export function mountBookingRoutes(
   app: Hono<HttpEnv>,
   setup: BookingSetup,
 ): void {
+  // Both checks run at startup, so a missing bot check cannot go unnoticed.
+  if (setup.botCheck === undefined) {
+    if (setup.requireBotCheck === true)
+      throw new Error("A bot check is required but none is configured")
+    if (setup.sms !== undefined && setup.sms.synthetic !== true)
+      throw new Error("Live SMS requires a bot check")
+  }
   const clock = setup.clock ?? (() => new Date())
   const newId = setup.newId ?? uuidv7
   const newCode = setup.newCode ?? defaultOtpCode
@@ -150,9 +157,12 @@ export function mountBookingRoutes(
       "body",
       16 * 1024,
     )
-    if (setup.requireBotCheck && !setup.botCheck) {
-      throw new AppError("INTERNAL_ERROR")
-    }
+    await enforcePublicLimit(setup.database, {
+      operation: "challenge-client",
+      secret: setup.secret,
+      client,
+      nowMs: clock().getTime(),
+    })
     if (setup.botCheck) {
       const botOk = await setup.botCheck.verify({
         ...(input.botToken === undefined ? {} : { token: input.botToken }),
@@ -162,12 +172,6 @@ export function mountBookingRoutes(
       if (!botOk) throw new AppError("FORBIDDEN")
     }
     // Phone quotas are shared, so an unknown clinic must fail before them.
-    await enforcePublicLimit(setup.database, {
-      operation: "challenge-client",
-      secret: setup.secret,
-      client,
-      nowMs: clock().getTime(),
-    })
     await lookupPublished(setup.database, slug)
     await enforcePublicLimit(setup.database, {
       operation: "challenge",
