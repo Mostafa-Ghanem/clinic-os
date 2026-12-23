@@ -228,12 +228,19 @@ describe("owner onboarding and auth routes", () => {
       logger: () => {},
       auth: setup({ clock: () => 10_000 }),
     })
+    // A fresh identity: earlier successful sign-ins in this file count toward
+    // the pair quota, so this case needs an address with no prior attempts.
+    const limitEmail = [
+      "rate-limit",
+      String.fromCharCode(64),
+      "example.test",
+    ].join("")
     const statuses: number[] = []
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const response = await request(
         limited,
         "/v1/auth/sign-in",
-        { email, password: "Synthetic-wrong-password" },
+        { email: limitEmail, password: "Synthetic-wrong-password" },
         { bootstrap: null },
       )
       statuses.push(response.status)

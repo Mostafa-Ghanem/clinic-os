@@ -15,11 +15,13 @@ import {
   issueStaffInvite,
 } from "./invite.ts"
 import { registerOwner } from "./owner.ts"
+import { countSignInAttempt, resolveClientAddress } from "./sign-in-limit.ts"
 
 export interface AuthSetup {
   readonly database: Database
   readonly config: AuthConfig & { readonly bootstrapToken?: string }
   readonly clock?: () => number
+  readonly trustedRelays?: ReadonlySet<string>
 }
 
 const registrationSchema = z.strictObject({
@@ -66,7 +68,6 @@ const MAX_ATTEMPTS = 5
 const MAX_KEYS = 1024
 // Per-peer cap, always below MAX_KEYS so one peer cannot fill the table alone.
 const MAX_KEYS_PER_OWNER = 256
-const UNKNOWN_PEER = "unknown"
 
 export type LimiterAction = "owner-registration" | "sign-in" | "invite-accept"
 
@@ -162,21 +163,29 @@ function originGuard(trustedOrigin: string): MiddlewareHandler<HttpEnv> {
   }
 }
 
-// Only the immediate socket peer counts; forwarding headers are never read.
-function socketPeer(env: unknown): string {
+// The immediate socket peer, or undefined when the server exposes none.
+function socketPeer(env: unknown): string | undefined {
   if (typeof env !== "object" || env === null || !("incoming" in env)) {
-    return UNKNOWN_PEER
+    return undefined
   }
   const { incoming } = env
-  if (typeof incoming !== "object" || incoming === null) return UNKNOWN_PEER
-  if (!("socket" in incoming)) return UNKNOWN_PEER
+  if (typeof incoming !== "object" || incoming === null) return undefined
+  if (!("socket" in incoming)) return undefined
   const { socket } = incoming
-  if (typeof socket !== "object" || socket === null) return UNKNOWN_PEER
-  if (!("remoteAddress" in socket)) return UNKNOWN_PEER
+  if (typeof socket !== "object" || socket === null) return undefined
+  if (!("remoteAddress" in socket)) return undefined
   const { remoteAddress } = socket
   return typeof remoteAddress === "string" && remoteAddress.length > 0
     ? remoteAddress
-    : UNKNOWN_PEER
+    : undefined
+}
+
+function clientAddressOf(context: Context<HttpEnv>, setup: AuthSetup): string {
+  return resolveClientAddress(
+    socketPeer(context.env),
+    context.req.raw.headers,
+    setup.trustedRelays,
+  )
 }
 
 function requireBootstrapToken(
@@ -228,7 +237,8 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
       context.req.header("x-clinic-bootstrap"),
     )
     const input = await jsonBody(context.req, registrationSchema, "body")
-    limiter.attempt("owner-registration", input.email, socketPeer(context.env))
+    const client = clientAddressOf(context, setup)
+    limiter.attempt("owner-registration", input.email, client)
     const result = await registerOwner(setup.database, setup.config, input)
     return context.json({ data: result }, 201)
   })
@@ -236,7 +246,16 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
   app.post("/v1/auth/sign-in", async (context) => {
     requireOrigin(context, setup.config.trustedOrigin)
     const input = await jsonBody(context.req, signInSchema, "body")
-    limiter.attempt("sign-in", input.email, socketPeer(context.env))
+    const client = clientAddressOf(context, setup)
+    const allowed = await withAuthTransaction(setup, (tx) =>
+      countSignInAttempt(tx, {
+        secret: setup.config.secret,
+        email: input.email,
+        client,
+        nowMs: (setup.clock ?? Date.now)(),
+      }),
+    )
+    if (!allowed) throw new AppError("RATE_LIMITED")
     const result = await withAuthTransaction(setup, (tx) =>
       signIn(tx, setup.config, input, context.req.raw.headers),
     )
@@ -315,11 +334,11 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
     originGuard(setup.config.trustedOrigin),
     async (context) => {
       const input = await jsonBody(context.req, acceptInvitationSchema, "body")
-      const peer = socketPeer(context.env)
+      const client = clientAddressOf(context, setup)
       inviteAcceptLimiter.attempt(
         "invite-accept",
-        `${peer}\0${input.clinicId}`,
-        peer,
+        `${client}\0${input.clinicId}`,
+        client,
       )
       const result = await acceptStaffInvite(
         setup.database,
