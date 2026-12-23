@@ -138,6 +138,30 @@ export const patientDuplicateMatchSchema = z.enum([
   "fullNameAndBirthDate",
 ])
 
+const DUPLICATE_MATCH_ORDER = [
+  "nationalId",
+  "phoneE164",
+  "fullNameAndBirthDate",
+] as const
+
+// Reasons come in contract order, each at most once, so one row per patient is stable.
+export const patientDuplicateMatchesSchema = z
+  .array(patientDuplicateMatchSchema)
+  .min(1)
+  .max(DUPLICATE_MATCH_ORDER.length)
+  .refine(
+    (reasons) =>
+      reasons.every(
+        (reason, index) =>
+          index === 0 ||
+          DUPLICATE_MATCH_ORDER.indexOf(reason) >
+            DUPLICATE_MATCH_ORDER.indexOf(
+              reasons[index - 1] as (typeof DUPLICATE_MATCH_ORDER)[number],
+            ),
+      ),
+    { message: "Match reasons must be distinct and in contract order" },
+  )
+
 export const patientDuplicatesRequestSchema = z.strictObject({
   fullName: fullNameSchema,
   birthDate: dateSchema.nullable().default(null),
@@ -152,7 +176,7 @@ export const patientDuplicatesSchema = z.strictObject({
       z.strictObject({
         id: idSchema,
         fullName: fullNameSchema,
-        matchedOn: patientDuplicateMatchSchema,
+        matchedOn: patientDuplicateMatchesSchema,
       }),
     )
     .max(10),
@@ -167,6 +191,9 @@ export type Patient = z.infer<typeof patientSchema>
 export type PatientList = z.infer<typeof patientListSchema>
 export type PatientQuery = z.infer<typeof patientQuerySchema>
 export type PatientDuplicateMatch = z.infer<typeof patientDuplicateMatchSchema>
+export type PatientDuplicateMatches = z.infer<
+  typeof patientDuplicateMatchesSchema
+>
 export type PatientDuplicatesRequest = z.infer<
   typeof patientDuplicatesRequestSchema
 >

@@ -352,17 +352,38 @@ describe("patient duplicates", () => {
     ).toBe(false)
   })
 
-  it("returns at most ten rows with one of the three match reasons", () => {
-    const row = { id: patientId, fullName: "مريض", matchedOn: "nationalId" }
+  it("returns at most ten rows, each with distinct reasons in contract order", () => {
+    const row = {
+      id: patientId,
+      fullName: "مريض",
+      matchedOn: ["nationalId", "fullNameAndBirthDate"],
+    }
+    expect(
+      patientDuplicatesSchema.parse({
+        data: [
+          {
+            ...row,
+            matchedOn: ["nationalId", "phoneE164", "fullNameAndBirthDate"],
+          },
+        ],
+      }).data,
+    ).toHaveLength(1)
+    for (const matchedOn of [
+      [],
+      ["phoneE164", "nationalId"],
+      ["nationalId", "nationalId"],
+      ["email"],
+      ["nationalId", "phoneE164", "fullNameAndBirthDate", "nationalId"],
+    ]) {
+      expect(
+        patientDuplicatesSchema.safeParse({ data: [{ ...row, matchedOn }] })
+          .success,
+      ).toBe(false)
+    }
     expect(patientDuplicatesSchema.parse({ data: [row] }).data).toHaveLength(1)
     expect(
       patientDuplicatesSchema.safeParse({
         data: Array.from({ length: 11 }, () => row),
-      }).success,
-    ).toBe(false)
-    expect(
-      patientDuplicatesSchema.safeParse({
-        data: [{ ...row, matchedOn: "email" }],
       }).success,
     ).toBe(false)
   })
