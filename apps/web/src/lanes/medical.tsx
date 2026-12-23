@@ -10,6 +10,7 @@ import {
   type AnyRoute,
   createRoute,
   useParams,
+  useRouter,
   useSearch,
 } from "@tanstack/react-router"
 import type { ReactNode } from "react"
@@ -28,6 +29,8 @@ import {
 } from "../features/prescriptions/editor.tsx"
 import rxEn from "../features/prescriptions/en.json" with { type: "json" }
 import { PrescriptionPrintView } from "../features/prescriptions/print.tsx"
+import visitAr from "../features/visits/ar.json" with { type: "json" }
+import visitEn from "../features/visits/en.json" with { type: "json" }
 import { VisitEditor, VisitsPage } from "../features/visits/page.tsx"
 import { Shell } from "../shell.tsx"
 
@@ -44,6 +47,7 @@ export type LaneMembership = {
 
 const SHELLS: readonly PatientShell[] = ["app", "reception"]
 const rxT = featureTranslator(rxAr, rxEn)
+const visitT = featureTranslator(visitAr, visitEn)
 
 function visitHref(
   shell: PatientShell,
@@ -134,6 +138,7 @@ function PatientFilePage({
 }
 
 function VisitsListPage({ shell }: { readonly shell: PatientShell }) {
+  const router = useRouter()
   return (
     <PatientFilePage
       shell={shell}
@@ -153,9 +158,12 @@ function VisitsListPage({ shell }: { readonly shell: PatientShell }) {
                 `/visits/${encodeURIComponent(visit.id)}`,
               )}
             >
-              {visit.providerName}
+              {visitT(locale, "open")}
             </a>
           )}
+          onVisitCreated={(visit) =>
+            router.history.push(visitHref(shell, patientId, visit.id))
+          }
         />
       )}
     />

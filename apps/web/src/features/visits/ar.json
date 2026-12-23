@@ -28,5 +28,7 @@
   "addDiagnosis": "إضافة تشخيص",
   "freeTextDiagnosis": "تشخيص نصي",
   "remove": "إزالة",
-  "leaveConfirm": "توجد تعديلات غير محفوظة. هل تريد المغادرة؟"
+  "leaveConfirm": "توجد تعديلات غير محفوظة. هل تريد المغادرة؟",
+  "appointment": "موعد",
+  "open": "فتح الزيارة"
 }

@@ -28,5 +28,7 @@
   "addDiagnosis": "Add diagnosis",
   "freeTextDiagnosis": "Free-text diagnosis",
   "remove": "Remove",
-  "leaveConfirm": "You have unsaved changes. Leave anyway?"
+  "leaveConfirm": "You have unsaved changes. Leave anyway?",
+  "appointment": "Appointment",
+  "open": "Open visit"
 }

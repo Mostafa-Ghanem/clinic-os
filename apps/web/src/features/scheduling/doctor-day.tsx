@@ -222,6 +222,18 @@ export function getDayAppointments(
   )
 }
 
+export function getAppointment(
+  clinicId: string,
+  appointmentId: string,
+  signal?: AbortSignal,
+): Promise<Appointment> {
+  return apiRequest(
+    `${clinicPath(clinicId)}/appointments/${encodeURIComponent(appointmentId)}`,
+    envelopeOf(appointmentSchema),
+    { signal },
+  )
+}
+
 export function patchAppointment(
   clinicId: string,
   appointmentId: string,

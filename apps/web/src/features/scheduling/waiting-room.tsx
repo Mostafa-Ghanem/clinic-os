@@ -1,6 +1,7 @@
 import type { Locale, TranslationKey } from "@clinic-os/i18n"
 import { direction, featureTranslator, translate } from "@clinic-os/i18n"
 import {
+  type Appointment,
   type AppointmentBookingOptions,
   appointmentListSchema,
 } from "@clinic-os/shared/appointments"
@@ -181,22 +182,46 @@ export function connectWaitingStream(
 
 export function getBranchDayPage(
   clinicId: string,
-  branchId: string,
+  branchId: string | null,
   date: string,
   page: number,
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams({
     date,
-    branchId,
     page: String(page),
     pageSize: String(NAME_PAGE_SIZE),
   })
+  if (branchId !== null) params.set("branchId", branchId)
   return apiRequest(
     `/v1/clinics/${encodeURIComponent(clinicId)}/appointments?${params.toString()}`,
     appointmentListSchema,
     { signal },
   )
+}
+
+async function loadDay(
+  clinicId: string,
+  branchId: string | null,
+  date: string,
+  signal?: AbortSignal,
+): Promise<Appointment[]> {
+  const rows: Appointment[] = []
+  for (let page = 1; page <= MAX_NAME_PAGES; page += 1) {
+    const list = await getBranchDayPage(clinicId, branchId, date, page, signal)
+    rows.push(...list.data)
+    if (list.data.length === 0 || page * list.pageSize >= list.total) break
+  }
+  return rows
+}
+
+// Every appointment of the clinic's day, across branches and providers.
+export function getClinicDay(
+  clinicId: string,
+  date: string,
+  signal?: AbortSignal,
+): Promise<Appointment[]> {
+  return loadDay(clinicId, null, date, signal)
 }
 
 // Every page of the branch and day, so names join for all queue rows.
@@ -206,15 +231,8 @@ export async function loadDayNames(
   date: string,
   signal?: AbortSignal,
 ): Promise<Map<string, string>> {
-  const names = new Map<string, string>()
-  for (let page = 1; page <= MAX_NAME_PAGES; page += 1) {
-    const list = await getBranchDayPage(clinicId, branchId, date, page, signal)
-    for (const appointment of list.data) {
-      names.set(appointment.bookingCode, appointment.patientName)
-    }
-    if (list.data.length === 0 || page * list.pageSize >= list.total) break
-  }
-  return names
+  const rows = await loadDay(clinicId, branchId, date, signal)
+  return new Map(rows.map((row) => [row.bookingCode, row.patientName]))
 }
 
 export function waitingErrorKey(error: unknown): TranslationKey {

@@ -23,11 +23,11 @@ import type { StaffMembership } from "../../clinic-session.tsx"
 import {
   ApiError,
   formatCairoDateTime,
+  formatCairoTime,
   formatCalendarDate,
   toAsciiDigits,
 } from "../../lib/client.ts"
 import {
-  createVisit,
   getVisit,
   getVisitProviderOptions,
   type IcdCodeItem,
@@ -36,6 +36,13 @@ import {
   searchIcdCodes,
   VISITS_PAGE_SIZE,
 } from "./api.ts"
+import {
+  appointmentForVisit,
+  getPatientToday,
+  patientTodayKey,
+  startVisit,
+  VisitAppointment,
+} from "./appointment.tsx"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
 
@@ -827,18 +834,28 @@ export function VisitEditor({
   const editable = canEditVisit(membership, clinicId, visit, selfProviderId)
 
   return (
-    <FullVisitForm
-      key={currentScope}
-      locale={locale}
-      clinicId={clinicId}
-      patientId={patientId}
-      initialVisit={visit}
-      editable={editable}
-      queryClient={queryClient}
-      onConfirmNavigation={onConfirmNavigation}
-      onSignOut={onSignOut}
-      onSwitchClinic={onSwitchClinic}
-    />
+    <div className="grid gap-4">
+      {visit.appointmentId !== null && (
+        <VisitAppointment
+          locale={locale}
+          clinicId={clinicId}
+          appointmentId={visit.appointmentId}
+          editable={editable}
+        />
+      )}
+      <FullVisitForm
+        key={currentScope}
+        locale={locale}
+        clinicId={clinicId}
+        patientId={patientId}
+        initialVisit={visit}
+        editable={editable}
+        queryClient={queryClient}
+        onConfirmNavigation={onConfirmNavigation}
+        onSignOut={onSignOut}
+        onSwitchClinic={onSwitchClinic}
+      />
+    </div>
   )
 }
 
@@ -1322,8 +1339,6 @@ export type VisitsPageProps = {
   readonly clinicId: string
   readonly patientId: string
   readonly membership: StaffMembership | null
-  readonly appointmentId?: string | null | undefined
-  readonly appointmentProviderId?: string | null | undefined
   readonly renderVisitLink?: (visit: Visit) => ReactNode
   readonly onVisitCreated?: (visit: Visit) => void
 }
@@ -1333,8 +1348,6 @@ export function VisitsPage({
   clinicId,
   patientId,
   membership,
-  appointmentId,
-  appointmentProviderId,
   renderVisitLink,
   onVisitCreated,
 }: VisitsPageProps) {
@@ -1362,28 +1375,44 @@ export function VisitsPage({
     enabled: canStart,
   })
 
+  const todayQuery = useQuery({
+    queryKey: patientTodayKey(clinicId, patientId),
+    queryFn: ({ signal }) => getPatientToday(clinicId, patientId, signal),
+    enabled: canStart,
+  })
+
   const providers = optionsQuery.data?.data.providers ?? []
+  const today = todayQuery.data ?? []
+  const visits = visitsQuery.data?.data ?? []
   const resolvedProviderId =
     membership === null
       ? null
       : resolveStartProviderId({
           role: membership.role,
           providers,
-          appointmentProviderId,
+          // An owner starts with the doctor the patient is booked with.
+          appointmentProviderId:
+            selectedProviderId === ""
+              ? appointmentForVisit(today, visits, null)?.providerId
+              : null,
           selectedProviderId:
             selectedProviderId === "" ? null : selectedProviderId,
         })
+
+  const appointment =
+    resolvedProviderId === null
+      ? null
+      : appointmentForVisit(today, visits, resolvedProviderId)
 
   const startMutation = useMutation({
     mutationFn: () => {
       if (resolvedProviderId === null) {
         throw new Error("No provider selected")
       }
-      return createVisit(clinicId, patientId, {
-        providerId: resolvedProviderId,
-        appointmentId: appointmentId ?? null,
-      })
+      return startVisit(clinicId, patientId, resolvedProviderId)
     },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["appointments", clinicId] }),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({
         queryKey: ["visits", clinicId, patientId, "list"],
@@ -1400,7 +1429,6 @@ export function VisitsPage({
     )
   }
 
-  const visits = visitsQuery.data?.data ?? []
   const total = visitsQuery.data?.total ?? 0
   const hasNext = page * VISITS_PAGE_SIZE < total
 
@@ -1412,6 +1440,14 @@ export function VisitsPage({
         </h1>
         {canStart && (
           <div className="flex flex-wrap items-end gap-2">
+            {appointment !== null && page === 1 && (
+              <p className="self-center text-sm text-slate-600">
+                {visitT(locale, "appointment")}{" "}
+                <span dir="auto">
+                  {formatCairoTime(appointment.startsAt, locale)}
+                </span>
+              </p>
+            )}
             {membership?.role === "owner" && providers.length > 0 && (
               <Select
                 label={visitT(locale, "provider")}
