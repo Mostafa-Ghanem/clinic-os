@@ -15,6 +15,7 @@ import {
   createVisitAutosaveController,
   EMPTY_VITALS,
   resolveStartProviderId,
+  shouldBlockInAppNavigation,
   VisitEditor,
   VisitsPage,
   visitDetailKey,
@@ -328,6 +329,96 @@ describe("visit autosave controller with fake timers", () => {
     expect(controller.getSnapshot().validationError).toBe(true)
     expect(controller.getSnapshot().draft.vitals.pulse).toBe("301")
     expect(controller.getSnapshot().status).toBe("unsaved")
+    controller.dispose()
+  })
+
+  it("sends exactly one PATCH for pulse 0072 and ends as saved without discarding typed text", async () => {
+    const onPatch = vi.fn(async () =>
+      makeFullVisit({
+        version: 2,
+        vitals: { ...EMPTY_VITALS, pulse: 72 },
+      }),
+    )
+    const controller = createVisitAutosaveController({
+      initialVisit: makeFullVisit({ version: 1 }),
+      onPatch,
+      onFetchLatest: async () => makeFullVisit({ version: 2 }),
+    })
+
+    controller.updateDraft((d) => ({
+      ...d,
+      vitals: { ...d.vitals, pulse: "0072" },
+    }))
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS)
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS * 3)
+
+    expect(onPatch).toHaveBeenCalledTimes(1)
+    expect(onPatch).toHaveBeenCalledWith({
+      expectedVersion: 1,
+      vitals: { ...EMPTY_VITALS, pulse: 72 },
+    })
+    expect(controller.getSnapshot().status).toBe("saved")
+    expect(controller.getSnapshot().draft.vitals.pulse).toBe("0072")
+    controller.dispose()
+  })
+
+  it("normalizes Arabic digits, decimal vitals (37.0 vs 37), and trailing spaces without looping", async () => {
+    const onPatch = vi.fn(async () =>
+      makeFullVisit({
+        version: 2,
+        complaint: "صداع",
+        vitals: { ...EMPTY_VITALS, pulse: 72, tempC: "37" },
+      }),
+    )
+    const controller = createVisitAutosaveController({
+      initialVisit: makeFullVisit({ version: 1 }),
+      onPatch,
+      onFetchLatest: async () => makeFullVisit({ version: 2 }),
+    })
+
+    controller.updateDraft((d) => ({
+      ...d,
+      complaint: "  صداع  ",
+      vitals: { ...d.vitals, pulse: " ٠٧٢ ", tempC: "37.0" },
+    }))
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS)
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS * 2)
+
+    expect(onPatch).toHaveBeenCalledTimes(1)
+    expect(controller.getSnapshot().status).toBe("saved")
+    expect(controller.getSnapshot().draft.complaint).toBe("  صداع  ")
+    expect(controller.getSnapshot().draft.vitals.tempC).toBe("37.0")
+    controller.dispose()
+  })
+
+  it("asks confirmation for in-app navigation when dirty and does not ask when clean", async () => {
+    const onPatch = vi.fn(async () =>
+      makeFullVisit({ version: 2, complaint: "ألم" }),
+    )
+    const controller = createVisitAutosaveController({
+      initialVisit: makeFullVisit({ version: 1 }),
+      onPatch,
+      onFetchLatest: async () => makeFullVisit({ version: 2 }),
+    })
+
+    const cleanConfirm = vi.fn(() => false)
+    expect(shouldBlockInAppNavigation(controller, cleanConfirm, "ar")).toBe(
+      false,
+    )
+    expect(cleanConfirm).not.toHaveBeenCalled()
+
+    controller.updateDraft((d) => ({ ...d, complaint: "ألم" }))
+    const cancelConfirm = vi.fn(() => false)
+    expect(shouldBlockInAppNavigation(controller, cancelConfirm, "ar")).toBe(
+      true,
+    )
+    expect(cancelConfirm).toHaveBeenCalledWith(arMessages.leaveConfirm)
+
+    const allowConfirm = vi.fn(() => true)
+    expect(shouldBlockInAppNavigation(controller, allowConfirm, "ar")).toBe(
+      false,
+    )
+    expect(allowConfirm).toHaveBeenCalledWith(arMessages.leaveConfirm)
     controller.dispose()
   })
 })

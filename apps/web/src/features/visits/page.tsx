@@ -16,6 +16,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
+import { useBlocker, useRouter } from "@tanstack/react-router"
 import type { FormEvent, ReactNode } from "react"
 import { useEffect, useRef, useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
@@ -23,6 +24,7 @@ import {
   ApiError,
   formatCairoDateTime,
   formatCalendarDate,
+  toAsciiDigits,
 } from "../../lib/client.ts"
 import {
   createVisit,
@@ -220,7 +222,7 @@ function parseNullableInt(
 ):
   | { readonly ok: true; readonly value: number | null }
   | { readonly ok: false } {
-  const trimmed = raw.trim()
+  const trimmed = toAsciiDigits(raw.trim())
   if (trimmed === "") {
     return { ok: true, value: null }
   }
@@ -232,6 +234,11 @@ function parseNullableInt(
     return { ok: false }
   }
   return { ok: true, value: num }
+}
+
+function normalizeDecimalInput(raw: string): string | null {
+  const normalized = toAsciiDigits(raw.trim()).replaceAll("\u066B", ".")
+  return normalized.length === 0 ? null : normalized
 }
 
 function parseVitalsDraft(
@@ -250,17 +257,43 @@ function parseVitalsDraft(
       bpSys: bpSys.value,
       bpDia: bpDia.value,
       pulse: pulse.value,
-      tempC: normalizeNullableText(draft.tempC),
+      tempC: normalizeDecimalInput(draft.tempC),
       spo2: spo2.value,
-      weightKg: normalizeNullableText(draft.weightKg),
-      heightCm: normalizeNullableText(draft.heightCm),
+      weightKg: normalizeDecimalInput(draft.weightKg),
+      heightCm: normalizeDecimalInput(draft.heightCm),
     },
   }
 }
 
+function intVitalEqual(raw: string, serverVal: number | null): boolean {
+  const parsed = parseNullableInt(raw)
+  return parsed.ok && parsed.value === serverVal
+}
+
+function decimalVitalEqual(raw: string, serverVal: string | null): boolean {
+  const norm = normalizeDecimalInput(raw)
+  if (norm === null) return serverVal === null
+  if (serverVal === null) return false
+  if (norm === serverVal) return true
+  if (
+    /^[0-9]+(?:\.[0-9]+)?$/.test(norm) &&
+    /^[0-9]+(?:\.[0-9]+)?$/.test(serverVal)
+  ) {
+    return Number(norm) === Number(serverVal)
+  }
+  return false
+}
+
 function vitalsEqual(a: VitalsDraft, b: Vitals): boolean {
-  const bDraft = vitalsToDraft(b)
-  return VITAL_KEYS.every((key) => a[key].trim() === bDraft[key].trim())
+  return (
+    intVitalEqual(a.bpSys, b.bpSys) &&
+    intVitalEqual(a.bpDia, b.bpDia) &&
+    intVitalEqual(a.pulse, b.pulse) &&
+    intVitalEqual(a.spo2, b.spo2) &&
+    decimalVitalEqual(a.tempC, b.tempC) &&
+    decimalVitalEqual(a.weightKg, b.weightKg) &&
+    decimalVitalEqual(a.heightCm, b.heightCm)
+  )
 }
 
 function diagnosesEqual(
@@ -384,7 +417,10 @@ function reconcileDraftAfterPatch(
 
   for (const field of TEXT_FIELDS) {
     if (sentPatch[field] !== undefined) {
-      if (normalizeNullableText(draft[field]) === sentPatch[field]) {
+      if (
+        normalizeNullableText(draft[field]) === sentPatch[field] &&
+        draft[field] === (updatedVisit[field] ?? "")
+      ) {
         next[field] = updatedVisit[field] ?? ""
       }
     } else if (
@@ -408,7 +444,13 @@ function reconcileDraftAfterPatch(
   }
 
   if (sentPatch.vitals !== undefined) {
-    if (vitalsEqual(draft.vitals, sentPatch.vitals ?? EMPTY_VITALS)) {
+    const sent = sentPatch.vitals ?? EMPTY_VITALS
+    const matchesSent =
+      vitalsEqual(draft.vitals, sent) &&
+      VITAL_KEYS.every(
+        (key) => draft.vitals[key] === vitalsToDraft(updatedVisit.vitals)[key],
+      )
+    if (matchesSent) {
       next.vitals = vitalsToDraft(updatedVisit.vitals)
     }
   } else if (vitalsEqual(draft.vitals, previousServerVisit.vitals)) {
@@ -684,9 +726,32 @@ export type VisitEditorProps = {
   readonly patientId: string
   readonly visitId: string
   readonly membership: StaffMembership | null
-  readonly onRequestNavigate?: (proceed: () => void) => void
+  readonly onConfirmNavigation?: (message: string) => boolean
   readonly onSignOut?: () => void
   readonly onSwitchClinic?: (nextClinicId: string) => void
+}
+
+function RouterNavigationBlocker({
+  shouldBlock,
+}: {
+  readonly shouldBlock: () => boolean
+}) {
+  useBlocker({
+    shouldBlockFn: shouldBlock,
+    enableBeforeUnload: false,
+  })
+  return null
+}
+
+export function shouldBlockInAppNavigation(
+  controller: Pick<
+    ReturnType<typeof createVisitAutosaveController>,
+    "confirmNavigation"
+  >,
+  confirmFn: (message: string) => boolean,
+  locale: Locale,
+): boolean {
+  return !controller.confirmNavigation(confirmFn, locale)
 }
 
 export function VisitEditor({
@@ -695,6 +760,7 @@ export function VisitEditor({
   patientId,
   visitId,
   membership,
+  onConfirmNavigation,
   onSignOut,
   onSwitchClinic,
 }: VisitEditorProps) {
@@ -769,6 +835,7 @@ export function VisitEditor({
       initialVisit={visit}
       editable={editable}
       queryClient={queryClient}
+      onConfirmNavigation={onConfirmNavigation}
       onSignOut={onSignOut}
       onSwitchClinic={onSwitchClinic}
     />
@@ -816,6 +883,7 @@ function FullVisitForm({
   initialVisit,
   editable,
   queryClient,
+  onConfirmNavigation,
   onSignOut,
   onSwitchClinic,
 }: {
@@ -825,9 +893,11 @@ function FullVisitForm({
   readonly initialVisit: FullVisit
   readonly editable: boolean
   readonly queryClient: QueryClient
+  readonly onConfirmNavigation?: ((message: string) => boolean) | undefined
   readonly onSignOut?: (() => void) | undefined
   readonly onSwitchClinic?: ((nextClinicId: string) => void) | undefined
 }) {
+  const router = useRouter({ warn: false }) as unknown
   const [snap, setSnap] = useState<VisitAutosaveSnapshot>(() => ({
     serverVisit: initialVisit,
     draft: draftFromVisit(initialVisit),
@@ -899,12 +969,18 @@ function FullVisitForm({
 
   const controller = controllerRef.current
 
+  function resolveConfirmFn(): (message: string) => boolean {
+    if (onConfirmNavigation !== undefined) {
+      return onConfirmNavigation
+    }
+    if (typeof window !== "undefined" && typeof window.confirm === "function") {
+      return (msg: string) => window.confirm(msg)
+    }
+    return () => true
+  }
+
   function handleGuardedAction(action: () => void) {
-    const confirmFn =
-      typeof window !== "undefined" && typeof window.confirm === "function"
-        ? (msg: string) => window.confirm(msg)
-        : () => true
-    if (controller.confirmNavigation(confirmFn, locale)) {
+    if (controller.confirmNavigation(resolveConfirmFn(), locale)) {
       action()
     }
   }
@@ -945,6 +1021,13 @@ function FullVisitForm({
 
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-6">
+      {Boolean(router) && (
+        <RouterNavigationBlocker
+          shouldBlock={() =>
+            shouldBlockInAppNavigation(controller, resolveConfirmFn(), locale)
+          }
+        />
+      )}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-900">
