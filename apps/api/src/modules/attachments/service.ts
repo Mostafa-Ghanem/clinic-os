@@ -21,6 +21,7 @@ import {
   insertAttachment,
   insertAttachmentAudit,
   listAttachments,
+  lockActivePatientId,
 } from "./repo.ts"
 import type { PrivateStorage } from "./storage.ts"
 
@@ -31,6 +32,7 @@ export interface AttachmentActor {
 
 export interface AttachmentsRepo {
   readonly findActivePatientId: typeof findActivePatientId
+  readonly lockActivePatientId: typeof lockActivePatientId
   readonly insertAttachment: typeof insertAttachment
   readonly insertAttachmentAudit: typeof insertAttachmentAudit
   readonly findAttachment: typeof findAttachment
@@ -44,6 +46,24 @@ export interface AttachmentsServiceDeps {
   readonly clock: () => Date
   readonly newId: () => Id
   readonly repo?: AttachmentsRepo | undefined
+  // Shared across services so a failed removal is retried by a later write.
+  readonly pendingRemovals?: PendingRemovals | undefined
+  readonly logger?: ((event: StorageCleanupEvent) => void) | undefined
+}
+
+// Storage keys of objects whose removal failed. Keys are server-made UUIDv7
+// values, and the log event carries only a count.
+export interface PendingRemovals {
+  readonly keys: Set<string>
+}
+
+export interface StorageCleanupEvent {
+  readonly event: "attachment_cleanup_failed"
+  readonly pending: number
+}
+
+export function createPendingRemovals(): PendingRemovals {
+  return { keys: new Set<string>() }
 }
 
 export interface AttachmentDownload {
@@ -143,18 +163,48 @@ export function createAttachmentsService(
 ): AttachmentsService {
   const repo: AttachmentsRepo = deps.repo ?? {
     findActivePatientId,
+    lockActivePatientId,
     insertAttachment,
     insertAttachmentAudit,
     findAttachment,
     countAttachments,
     listAttachments,
   }
+  const pending = deps.pendingRemovals ?? createPendingRemovals()
 
   function scoped<Result>(
     actor: AttachmentActor,
     run: (scope: TenantContext) => Promise<Result>,
   ): Promise<Result> {
     return withTenant(deps.database, actor.clinicId, actor.userId, run)
+  }
+
+  function reportCleanupFailure(): void {
+    deps.logger?.({
+      event: "attachment_cleanup_failed",
+      pending: pending.keys.size,
+    })
+  }
+
+  // A failed removal is kept and retried before the next write; it never throws.
+  async function discard(key: string): Promise<void> {
+    try {
+      await deps.storage.remove(key)
+    } catch {
+      pending.keys.add(key)
+      reportCleanupFailure()
+    }
+  }
+
+  async function retryPendingRemovals(): Promise<void> {
+    for (const key of [...pending.keys]) {
+      try {
+        await deps.storage.remove(key)
+        pending.keys.delete(key)
+      } catch {
+        reportCleanupFailure()
+      }
+    }
   }
 
   return {
@@ -178,11 +228,18 @@ export function createAttachmentsService(
       const kind: AttachmentUploadKind = input.kind
       const size = bytes.byteLength
 
+      await retryPendingRemovals()
+
       // Object write stays outside the database transaction.
       await deps.storage.put(storageKey, bytes)
 
       try {
         return await scoped(actor, async (scope) => {
+          // Locked in the same transaction as the insert, so a concurrent
+          // soft delete cannot leave a live attachment on a deleted patient.
+          if (!(await repo.lockActivePatientId(scope, patientId))) {
+            throw new AppError("NOT_FOUND")
+          }
           await repo.insertAttachment(scope, {
             id,
             patientId,
@@ -209,7 +266,7 @@ export function createAttachmentsService(
         })
       } catch (error: unknown) {
         // The original failure is the one the caller sees.
-        await deps.storage.remove(storageKey).catch(() => undefined)
+        await discard(storageKey)
         throw error
       }
     },
