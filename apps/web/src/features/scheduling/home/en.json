@@ -1,0 +1,9 @@
+{
+  "doctorHome": "Doctor home",
+  "upcoming": "Upcoming appointments",
+  "waiting": "Waiting",
+  "completed": "Completed appointments",
+  "next": "Next appointment",
+  "noNext": "No upcoming appointment",
+  "patients": "Patients"
+}
