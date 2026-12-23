@@ -277,6 +277,8 @@ export const auditSummarySchema = z.strictObject({
   discountPiastres: moneySchema.optional(),
   differencePiastres: z.int().optional(),
   kind: nonEmptyTrimmedText.optional(),
+  // Money was recorded against a booking that had already moved on.
+  needsReview: z.literal(true).optional(),
 })
 
 export const auditEventSchema = z.strictObject({

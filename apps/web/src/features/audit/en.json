@@ -9,6 +9,7 @@
   "refund": "Payment refund",
   "void": "Charge void",
   "difference": "Cash difference",
+  "needsReview": "Paid deposit needs review",
   "time": "Time",
   "source": "Source",
   "date": "Date",

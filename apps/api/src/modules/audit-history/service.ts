@@ -46,6 +46,7 @@ const SUMMARY_VALUE_SCHEMAS = {
   discountPiastres: moneySchema,
   differencePiastres: z.int(),
   kind: codeSchema,
+  needsReview: z.literal(true),
 } as const satisfies Record<keyof AuditSummary, z.ZodType>
 
 type SummaryKey = keyof typeof SUMMARY_VALUE_SCHEMAS
