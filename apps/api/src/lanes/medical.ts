@@ -3,6 +3,7 @@ import type { HttpEnv } from "../lib/http.ts"
 import type { AuthSetup } from "../modules/auth/routes.ts"
 import { registerDrugRoutes } from "../modules/drugs/routes.ts"
 import { registerIcdRoutes } from "../modules/icd/routes.ts"
+import { registerMedicalAccessRoutes } from "../modules/medical-access/routes.ts"
 import { registerPrescriptionRoutes } from "../modules/prescriptions/routes.ts"
 import { registerVisitRoutes } from "../modules/visits/routes.ts"
 
@@ -13,7 +14,7 @@ export interface MedicalDependencies {
   readonly auth?: AuthSetup
 }
 
-// Mounts the medical APIs: ICD search, drug search, visits and prescriptions. Patient health is mounted by the patients lane.
+// Mounts the medical APIs: ICD search, drug search, visits, prescriptions and the file access history. Patient health is mounted by the patients lane.
 export function registerMedical(
   app: Hono<HttpEnv>,
   deps: MedicalDependencies,
@@ -24,4 +25,5 @@ export function registerMedical(
   registerDrugRoutes(app, setup)
   registerVisitRoutes(app, setup)
   registerPrescriptionRoutes(app, setup)
+  registerMedicalAccessRoutes(app, setup)
 }

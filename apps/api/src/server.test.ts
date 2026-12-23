@@ -68,7 +68,13 @@ describe("the running API server", () => {
     await rm(dataDir, { recursive: true, force: true, maxRetries: 5 })
   })
 
-  it.each(["services", "settings", "appointments", "booking-settings"])(
+  it.each([
+    "services",
+    "settings",
+    "appointments",
+    "booking-settings",
+    `patients/${CLINIC}/medical-access`,
+  ])(
     "asks for a session on /%s instead of answering not found",
     async (resource) => {
       const response = await fetch(`${origin}/v1/clinics/${CLINIC}/${resource}`)
