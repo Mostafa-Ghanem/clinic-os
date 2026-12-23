@@ -1,5 +1,5 @@
 id: T0-10a
-title: "Migrate staff invitations and clinic-managed identity custody"
+title: "Migrate tenant-scoped staff invitations"
 model: hydrogen
 effort: high
 kind: security
@@ -7,29 +7,24 @@ depends_on:
   - "T0-10"
 branch: task/T0-10a
 objective: >-
-  Create the invitation table and the database guard that keeps a clinic-managed identity inside its clinic.
+  Create the invitation table with digest-only storage, isolation and revocation fields.
 files_allowed:
   - "packages/db/src/schema/invitations.ts"
-  - "packages/db/src/schema/staff.ts"
   - "packages/db/drizzle/0005_staff_invitations.sql"
   - "packages/db/drizzle/meta/_journal.json"
   - "packages/db/test/invitations.test.ts"
 files_readonly:
   - "AGENTS.md"
   - "docs/data-model.md"
-  - "packages/db/src/schema/locations.ts"
+  - "packages/db/src/schema/staff.ts"
   - "packages/db/test/database.ts"
 context: |-
-  Use staff_invitations from docs/data-model.md and journal idx 5. Export staffInvitations. CAST a column as bytea in the Drizzle custom type for tokenDigest with Buffer serialization. Use fixed instants inside this SQL suite. In staff.ts add only users.managedClinicId, a nullable uuid referencing clinics(id), and its index. Never edit migration 0002. Hermes reviews trigger ownership and grants.
+  Use staff_invitations from docs/data-model.md and journal idx 5. Export staffInvitations. CAST a column as bytea in the Drizzle custom type for tokenDigest with Buffer serialization. Use fixed instants inside this SQL suite.
 spec:
   - |-
     Create constraints, invitation lookup indexes and FK to the issuer membership and add FORCE/ENABLE RLS, tenant_isolation and only S/I/U grants. Seed A/B active owners with one invitation each with fixture email built from local part receptionist, String.fromCharCode(64) and domain example.test, digests Buffer.alloc(32,1) and Buffer.alloc(32,2), created 2026-12-23T09:00:00.000Z and expiring next day.
   - |-
-    A unfiltered sees only A; unscoped sees zero; B-key INSERT under A fails 42501; UPDATE B under A affects 0; DELETE denied; wrong-tenant issuer fails 23503. Invalid digest size, role owner and used+revoked simultaneously each fail 23514. Roles doctor, secretary, nurse, accountant and branch_manager each insert successfully. managed defaults to false. Same A digest fails 23505. Verify role not owner and RLS active.
-  - |-
-    Custody DDL. ALTER TABLE users ADD COLUMN managed_clinic_id. A BEFORE UPDATE trigger on users raises SQLSTATE 23514 whenever managed_clinic_id IS DISTINCT FROM its old value, so the binding can be set only by the INSERT that creates the identity. A BEFORE INSERT OR UPDATE trigger on memberships reads the binding of NEW.user_id and raises 23514 when it is not null and differs from NEW.clinic_id, including for an inactive membership. That trigger function is SECURITY DEFINER, owned by the migration actor, SET search_path = pg_catalog, pg_temp, names public.users in full, returns only NEW, and has EXECUTE revoked from PUBLIC. It never logs or raises the binding or the user ID.
-  - |-
-    Custody tests. An A-managed user gets an A membership. The same user inserted into B, active or inactive, -> 23514. Changing user_id of an existing B membership to the A-managed user -> 23514. An unmanaged user joins both A and B. Under clinic_auth, changing the binding null to A, A to B or A to null -> 23514, while updating the name of the same row succeeds. clinic_app still cannot SELECT users (42501). Run the custody tests under the restricted roles, not under admin.
+    A unfiltered sees only A; unscoped sees zero; B-key INSERT under A fails 42501; UPDATE B under A affects 0; DELETE denied; wrong-tenant issuer fails 23503. Invalid digest size, role owner and used+revoked simultaneously each fail 23514. Role doctor and the four other non-owner roles succeed. Same A digest fails 23505. Verify role not owner and RLS active.
 acceptance:
   - "pnpm test packages/db/test/invitations.test.ts"
   - "pnpm typecheck"

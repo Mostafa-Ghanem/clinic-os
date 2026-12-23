@@ -1,18 +1,16 @@
 id: T1-A4
-title: "Migrate persistent auth limits and constrained staff recovery state"
+title: "Migrate sign-in limits, password resets and clinic-managed identity custody"
 model: luna
 effort: max
 kind: security
 depends_on:
-  - "T0-10a"
-  - "T0-10b"
-  - "T1-08a"
+  - "T0-14"
 branch: task/T1-A4
-objective: "Migrate persistent auth limits and constrained staff recovery state."
+objective: "Migrate sign-in limits, password resets and clinic-managed identity custody."
 files_allowed:
   - "packages/db/src/schema/staff.ts"
   - "packages/db/src/schema/invitations.ts"
-  - "packages/db/drizzle/0011_admin_auth.sql"
+  - "packages/db/drizzle/0007_admin_auth.sql"
   - "packages/db/drizzle/meta/_journal.json"
   - "packages/db/test/admin-auth.test.ts"
 files_readonly:
@@ -22,19 +20,26 @@ files_readonly:
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "packages/db/test/database.ts"
-  - "tasks/M0/T0-10a.yaml"
+  - "packages/db/src/schema/locations.ts"
+  - "packages/db/src/schema/auth.ts"
+  - "packages/db/drizzle/0002_staff.sql"
+  - "packages/db/drizzle/0005_staff_invitations.sql"
 context: |-
-  Journal index 11. Use exact administration credential model. Coordinator and independent reviewer review custody, trigger ownership and grants.
+  Journal index 7, the first M1 migration, so that administration does not wait for the clinical tables. Use the "Clinic administration and credentials" section of the data model. In staff.ts add users.managedClinicId (nullable uuid referencing clinics(id)) with its partial index, and export signInLimits and staffPasswordResets. In invitations.ts add managed. Never edit merged SQL. Hermes and an independent reviewer check trigger ownership and grants.
 spec:
   - |-
-    Add users managed binding, invitation managed flag, auth-only password reset and limit tables, and custody guards. Set managed binding only on initial INSERT. BEFORE INSERT/UPDATE on memberships checks binding via minimal SECURITY DEFINER function owned by migration actor, pinned pg_catalog search_path, schema-qualified user lookup and no PUBLIC direct EXECUTE. Guard raises 23514 for mismatched clinic, even if membership inactive. Revoke defaults. Global credentials restricted to clinic_auth, including SELECT on token digest. DDL and runtime probes separate; existing users all null, existing invites false.
+    Credential tables. Create sign_in_limits and staff_password_resets with the exact columns and constraints. Grant clinic_auth SELECT, INSERT, UPDATE and DELETE on sign_in_limits, and SELECT, INSERT and UPDATE without DELETE on staff_password_resets. Revoke all from PUBLIC and grant nothing to clinic_app or clinic_public. ALTER staff_invitations ADD managed boolean NOT NULL DEFAULT false.
   - |-
-    Tests permitted A-bound user/A membership; A-bound user/B insert, update or membership reactivation under B -> 23514; unmanaged identity belongs to both A and B; binding change null→A and A→B -> 23514. clinic_app/clinic_public cannot read/write reset or limiter -> 42501. clinic_auth can insert valid reset only for target and issuer memberships from its clinic, B actor -> 23503; second live record -> 23505, revoked old + new succeeds; expiresAt<=createdAt or both consumed/revoked -> 23514. Limit duplicate key -> 23505, negative attempts -> 23514. Prove migration replay and restricted PostgreSQL login.
+    Custody. ALTER TABLE users ADD COLUMN managed_clinic_id. A BEFORE UPDATE trigger on users raises SQLSTATE 23514 whenever managed_clinic_id IS DISTINCT FROM its old value, so only the INSERT that creates an identity can set it. A BEFORE INSERT OR UPDATE trigger on memberships reads the binding of NEW.user_id and raises 23514 when it is not null and differs from NEW.clinic_id, including for an inactive membership. That function is SECURITY DEFINER, owned by the migration actor, SET search_path = pg_catalog, pg_temp, names public.users in full, returns only NEW and has EXECUTE revoked from PUBLIC. Error messages contain no ID.
+  - |-
+    Credential tests with clinics A and B, each with an owner and a doctor. Under clinic_auth a reset for the A doctor issued by the A owner succeeds and the same reset issued by the B owner -> 23503. A second live reset for that user -> 23505, and it succeeds once the first has revoked_at set. expires_at equal to created_at -> 23514, consumed_at with revoked_at both set -> 23514, DELETE on a reset -> 42501. A repeated (scope,subject_digest) -> 23505, attempts -1 -> 23514, scope account -> 23514. Under clinic_app and clinic_public SELECT and INSERT on both tables -> 42501.
+  - |-
+    Custody tests under the restricted roles, not admin. An A-managed user gets an A membership. The same user inserted into B, active or inactive, -> 23514. Changing user_id of a B membership to the A-managed user -> 23514. An unmanaged user joins both A and B. Under clinic_auth changing the binding null to A, A to B or A to null -> 23514, while updating the name of the same row succeeds. clinic_app still cannot SELECT users (42501). Existing users stay null and existing invitations false. Migration replay changes nothing.
 acceptance:
   - "pnpm --filter @clinic-os/db db:migrate --memory"
-  - "pnpm test packages/db/test/admin-auth.test.ts"
+  - "pnpm test packages/db/test/admin-auth.test.ts packages/db/test/staff.test.ts packages/db/test/invitations.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

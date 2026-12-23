@@ -4,12 +4,12 @@ model: luna
 effort: max
 kind: security
 depends_on:
-  - "T1-15a"
+  - "T1-15"
 branch: task/T1-20
 objective: "Migrate drug catalogs and tenant prescription records."
 files_allowed:
   - "packages/db/src/schema/prescriptions.ts"
-  - "packages/db/drizzle/0014_prescriptions.sql"
+  - "packages/db/drizzle/0015_prescriptions.sql"
   - "packages/db/drizzle/meta/_journal.json"
   - "packages/db/test/prescriptions.test.ts"
 files_readonly:
@@ -20,8 +20,9 @@ files_readonly:
   - "docs/data-model.md"
   - "packages/db/src/schema/visits.ts"
   - "packages/db/test/database.ts"
+  - "packages/db/test/isolation.ts"
 context: |-
-  Journal index 14. Exact model, drug tables before prescriptions/items. Expose drugs, drugIngredients, drugInteractions, prescriptions and prescriptionItems.
+  Journal index 15. Exact model, drug tables before prescriptions/items. Expose drugs, drugIngredients, drugInteractions, prescriptions and prescriptionItems. Use verifyTenantIsolation and verifyIsolationWithoutRls from packages/db/test/isolation.ts for the README isolation matrix instead of writing it again. Hermes adds a strong review of every migration.
 spec:
   - |-
     Run generic tenant isolation matrix for prescription and item, negative control on prescriptions. Wrong patient/visit tuple or cross-clinic prescription FK -> 23503. Same visit second prescription -> 23505. Two active items same position -> 23505, reuse after soft delete succeeds; position 0, both drug/free-text and neither -> 23514; missing drug -> 23503. Admin may insert synthetic catalog fixtures. clinic_app SELECT catalog succeeds without scope; INSERT/UPDATE/DELETE -> 42501, clinic_auth SELECT -> 42501. Duplicate EDA reference -> 23505; reversed or identical interaction pair -> 23514.
@@ -30,6 +31,6 @@ acceptance:
   - "pnpm test packages/db/test/prescriptions.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku
