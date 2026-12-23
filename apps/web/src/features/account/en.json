@@ -1,0 +1,16 @@
+{
+  "acceptTitle": "Join the clinic",
+  "resetTitle": "New password",
+  "changeTitle": "Change password",
+  "name": "Name",
+  "current": "Current password",
+  "next": "New password",
+  "confirm": "Confirm password",
+  "mismatch": "Passwords do not match",
+  "length": "Password must have 12 to 128 characters",
+  "haveAccount": "I already have an account",
+  "otherAccount": "This invitation is for another account",
+  "existing": "You already have a membership, ask the clinic owner",
+  "unavailable": "This link is invalid or has expired",
+  "done": "Done"
+}
