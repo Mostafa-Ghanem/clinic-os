@@ -24,6 +24,7 @@ import {
   type RequestLogger,
   requestContext,
 } from "./lib/http.ts"
+import { centralOriginGuard } from "./lib/origin.ts"
 import { type AuthSetup, mountAuthRoutes } from "./modules/auth/routes.ts"
 import type { BookingSetup } from "./modules/booking/routes.ts"
 import type { CallbackRoutesSetup } from "./modules/messaging/callback-routes.ts"
@@ -96,6 +97,9 @@ export function createApp({
   )
   app.onError(onError)
   app.notFound(notFound)
+  if (auth !== undefined) {
+    app.use("*", centralOriginGuard(auth.config.trustedOrigin))
+  }
   app.get("/health", (context) => context.json({ data: { status: "ok" } }))
   if (auth !== undefined) mountAuthRoutes(app, auth)
   registerBooking(app, {
