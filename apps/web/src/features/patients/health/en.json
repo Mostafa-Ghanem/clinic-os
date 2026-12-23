@@ -19,5 +19,6 @@
   "addCondition": "Add condition",
   "removeError": "Delete wrong entry",
   "condition": "Condition",
-  "retry": "Try again"
+  "retry": "Try again",
+  "restricted": "Allergy details are visible to medical staff only"
 }

@@ -62,8 +62,12 @@ export function healthKey(clinicId: string, patientId: string) {
   return ["health", clinicId, patientId] as const
 }
 
+type HealthReader = Pick<StaffMembership, "clinicId" | "role"> & {
+  readonly clinicName?: string
+}
+
 export function canReadHealth(
-  membership: StaffMembership | null,
+  membership: HealthReader | null,
   clinicId: string,
 ): boolean {
   return (
@@ -218,7 +222,7 @@ export type AllergyBannerProps = {
   readonly clinicId: string
   readonly patientId: string
   readonly locale: Locale
-  readonly membership?: StaffMembership | null | undefined
+  readonly membership?: HealthReader | null | undefined
 }
 
 export function AllergyBanner({
@@ -238,7 +242,19 @@ export function AllergyBanner({
     enabled: allowed,
   })
 
-  if (!allowed) return null
+  // Silence could be read as "no allergies", so a role without access is told so.
+  if (!allowed) {
+    return (
+      <p
+        role="note"
+        lang={locale}
+        dir={direction(locale)}
+        className="rounded-md border border-slate-300 bg-slate-50 p-3 text-start text-sm text-slate-900"
+      >
+        {t("restricted")}
+      </p>
+    )
+  }
 
   if (query.isPending) {
     return (
@@ -503,7 +519,7 @@ export function PatientHealth({
         </div>
 
         {allergies.length === 0 ? (
-          <p role="status">{base("ui.noRows")}</p>
+          <p role="status">{t(statusLabelKey(health.allergyStatus))}</p>
         ) : (
           <ul className="space-y-2">
             {allergies.map((item) => (

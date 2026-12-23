@@ -218,14 +218,12 @@ function shellRoutes(
         "summary",
         canReadPatients(membership, membership.clinicId) ? (
           <>
-            {canReadHealth(membership, membership.clinicId) && (
-              <AllergyBanner
-                locale={screenLocale}
-                clinicId={membership.clinicId}
-                patientId={params.patientId}
-                membership={membership}
-              />
-            )}
+            <AllergyBanner
+              locale={screenLocale}
+              clinicId={membership.clinicId}
+              patientId={params.patientId}
+              membership={membership}
+            />
             <PatientSummary
               locale={screenLocale}
               clinicId={membership.clinicId}

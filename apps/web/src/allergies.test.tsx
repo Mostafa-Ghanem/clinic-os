@@ -1,6 +1,7 @@
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import type { Health } from "@clinic-os/shared/patient-records"
 import { describe, expect, it } from "vitest"
+import { STAFF_SESSION_QUERY_KEY } from "./clinic-session.tsx"
 import { patientDetailKey } from "./features/patients/file.tsx"
 import { healthKey } from "./features/patients/health.tsx"
 import { APP_CLINIC, renderApp, signedInClient } from "./test-app.tsx"
@@ -86,4 +87,25 @@ describe.each(STATES)("allergies %s", (_name, health, text) => {
       expect(await renderApp(path, seededClient(health))).toContain(text)
     },
   )
+})
+
+describe("allergies for a role without medical access", () => {
+  it.each([
+    ["app", `/app/patients/${PATIENT}`],
+    ["reception", `/reception/patients/${PATIENT}`],
+    ["home", `/app/clinics/${APP_CLINIC}/home`],
+  ])("are named as restricted on %s, never left blank", async (_name, path) => {
+    const client = seededClient({
+      allergyStatus: "none_known",
+      allergies: [],
+      conditions: [],
+    })
+    client.setQueryData(
+      STAFF_SESSION_QUERY_KEY,
+      signedInClient("secretary").getQueryData(STAFF_SESSION_QUERY_KEY),
+    )
+    const markup = await renderApp(path, client)
+    expect(markup).toContain("للفريق الطبي فقط")
+    expect(markup).not.toContain("لا توجد حساسية معروفة")
+  })
 })

@@ -313,13 +313,12 @@ export function DoctorHome({
       counts={counts}
       next={next}
       allergies={
-        next !== null &&
-        membership !== null &&
-        hasPermission(membership.role, "medical:read") ? (
+        next !== null ? (
           <AllergyBanner
             clinicId={clinicId}
             patientId={next.patientId}
             locale={locale}
+            membership={membership}
           />
         ) : null
       }
