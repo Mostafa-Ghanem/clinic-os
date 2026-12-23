@@ -7,6 +7,7 @@ import { type Id, idSchema, pageQuerySchema } from "@clinic-os/shared/base"
 import { hasPermission, type Permission } from "@clinic-os/shared/permissions"
 import type { Context, Hono } from "hono"
 import { v7 as uuidv7 } from "uuid"
+import { z } from "zod"
 import { AppError, type HttpEnv, jsonBody, parseInput } from "../../lib/http.ts"
 import { type TenantContext, withTenant } from "../../lib/tenancy.ts"
 import { type AuthConfig, readSession } from "../auth/instance.ts"
@@ -191,7 +192,16 @@ export function registerStaffAdminRoutes(
           context.req.param("membershipId"),
           "path.membershipId",
         )
-        const patch = await jsonBody(context.req, staffPatchSchema, "body")
+        const raw = await jsonBody(
+          context.req,
+          z.record(z.string(), z.unknown()),
+          "body",
+        )
+        // No clinic grants owner: a promotion is a conflict, not a shape error.
+        if (raw.action === "role" && raw.role === "owner") {
+          throw new AppError("CONFLICT")
+        }
+        const patch = parseInput(staffPatchSchema, raw, "body")
         return service.patchStaff(scope, membershipId, patch)
       },
     )

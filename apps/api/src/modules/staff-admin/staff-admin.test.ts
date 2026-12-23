@@ -135,6 +135,33 @@ describe("staff administration HTTP routes", () => {
     return active
   }
 
+  async function providerIdFor(userId: string): Promise<string> {
+    let id = ""
+    await seed(CLINIC_A, async (tx) => {
+      const [row] = await tx.orm
+        .select({ id: providers.id })
+        .from(providers)
+        .where(
+          and(eq(providers.clinicId, CLINIC_A), eq(providers.userId, userId)),
+        )
+      id = row?.id ?? ""
+    })
+    return id
+  }
+
+  async function auditRowsByEntity(entity: string, entityId: string) {
+    let rows: { action: string; diffJson: unknown }[] = []
+    await seed(CLINIC_A, async (tx) => {
+      rows = await tx.orm
+        .select({ action: auditLog.action, diffJson: auditLog.diffJson })
+        .from(auditLog)
+        .where(
+          and(eq(auditLog.entity, entity), eq(auditLog.entityId, entityId)),
+        )
+    })
+    return rows
+  }
+
   beforeAll(async () => {
     testDb = await createTestDatabase()
     app = createApp({
@@ -290,7 +317,7 @@ describe("staff administration HTTP routes", () => {
     expect(
       (await patch({ action: "role", role: "secretary" }, ownerPath)).status,
     ).toBe(409)
-    expect((await patch({ action: "role", role: "owner" })).status).toBe(400)
+    expect((await patch({ action: "role", role: "owner" })).status).toBe(409)
     expect((await patch({ action: "role", role: "doctor" })).status).toBe(400)
     expect(
       (
@@ -436,5 +463,67 @@ describe("staff administration HTTP routes", () => {
         (row) => row.action === "status_change",
       ),
     ).toHaveLength(2)
+  })
+
+  it("audits every provider profile write with the role change in the same transaction", async () => {
+    const secretaryId = membershipOf("secretary")
+    const path = membershipPath(secretaryId)
+    const providerAudit = async (): Promise<
+      { action: string; diffJson: unknown }[]
+    > => {
+      const profile = await providerIdFor(userIds.secretary ?? "")
+      return (await auditRowsByEntity("provider", profile)).map((row) => ({
+        action: row.action,
+        diffJson: row.diffJson,
+      }))
+    }
+    const patch = (body: unknown) =>
+      send(path, { method: "PATCH", cookie: cookies.owner, body })
+
+    expect(
+      (
+        await patch({
+          action: "role",
+          role: "doctor",
+          providerName: "طبيب مؤقت",
+        })
+      ).status,
+    ).toBe(200)
+    expect(await providerAudit()).toEqual([
+      { action: "create", diffJson: { fields: ["displayName"] } },
+    ])
+
+    // An unchanged request writes neither a membership nor a provider row.
+    expect(
+      (
+        await patch({
+          action: "role",
+          role: "doctor",
+          providerName: "طبيب مؤقت",
+        })
+      ).status,
+    ).toBe(200)
+    expect(await providerAudit()).toHaveLength(1)
+
+    // A rename writes one update row; the role change writes its membership row.
+    expect(
+      (
+        await patch({
+          action: "role",
+          role: "doctor",
+          providerName: "طبيب معدل",
+        })
+      ).status,
+    ).toBe(200)
+    expect((await patch({ action: "role", role: "secretary" })).status).toBe(
+      200,
+    )
+    expect((await providerAudit()).map((row) => row.action).sort()).toEqual([
+      "create",
+      "update",
+    ])
+    expect(await providerFor(userIds.secretary ?? "")).toEqual([
+      { displayName: "طبيب معدل", deletedAt: null },
+    ])
   })
 })

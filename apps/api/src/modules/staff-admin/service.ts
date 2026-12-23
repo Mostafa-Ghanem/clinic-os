@@ -49,7 +49,11 @@ async function syncDoctorProfile(
   userId: Id,
   displayName: string,
   at: Instant,
-): Promise<{ readonly providerId: Id; readonly changed: boolean }> {
+): Promise<{
+  readonly providerId: Id
+  readonly changed: boolean
+  readonly created: boolean
+}> {
   const existing = await findProviderForUser(scope, userId)
   if (existing === undefined) {
     const providerId = deps.newId()
@@ -59,13 +63,13 @@ async function syncDoctorProfile(
       displayName,
       now: at,
     })
-    return { providerId, changed: true }
+    return { providerId, changed: true, created: true }
   }
   if (!existing.deleted && existing.displayName === displayName) {
-    return { providerId: existing.id, changed: false }
+    return { providerId: existing.id, changed: false, created: false }
   }
   await renameProvider(scope, existing.id, displayName, at)
-  return { providerId: existing.id, changed: true }
+  return { providerId: existing.id, changed: true, created: false }
 }
 
 export function createStaffAdminService(
@@ -135,12 +139,15 @@ export function createStaffAdminService(
           diffJson: { fields: ["role"], role: patch.role },
           createdAt: at,
         })
-      } else if (profile !== undefined) {
+      }
+      // The profile write is audited in the same transaction, whether or not
+      // the role changed: field names only, never the display name.
+      if (profile?.changed === true) {
         await writeAudit(scope, {
           id: deps.newId(),
           entity: "provider",
           entityId: profile.providerId,
-          action: "update",
+          action: profile.created ? "create" : "update",
           diffJson: { fields: ["displayName"] },
           createdAt: at,
         })

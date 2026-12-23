@@ -32,7 +32,7 @@ export interface AuditWrite {
   readonly id: Id
   readonly entity: "membership" | "provider"
   readonly entityId: Id
-  readonly action: "update" | "status_change"
+  readonly action: "create" | "update" | "status_change"
   readonly diffJson: Record<string, unknown>
   readonly createdAt: Instant
 }
