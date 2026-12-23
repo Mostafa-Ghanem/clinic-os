@@ -16,6 +16,8 @@ import type { TenantContext } from "../../lib/tenancy.ts"
 import type { ChargeRow, PaymentRow } from "./repo.ts"
 import * as repo from "./repo.ts"
 
+export { findChargeByRequestKey, findPaymentByRequestKey } from "./repo.ts"
+
 export type BillingRepo = typeof repo
 
 export interface BillingServiceDeps {
