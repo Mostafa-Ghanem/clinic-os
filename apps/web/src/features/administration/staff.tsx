@@ -294,6 +294,7 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
     readonly membershipId: string
     readonly action: "deactivate" | "reactivate"
   } | null>(null)
+  const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null)
   const [rowNotice, setRowNotice] = useState<{
     readonly membershipId: string
     readonly message: string
@@ -306,6 +307,7 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
     setIssuedLink(null)
     setCopied(false)
     setPendingConfirm(null)
+    setPendingRevokeId(null)
     setRowNotice(null)
     setActionError(null)
   }
@@ -363,6 +365,7 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
       revokeStaffInvitation(membership.clinicId, invitationId),
     onSuccess: () => {
       setActionError(null)
+      setPendingRevokeId(null)
       invalidatePending()
     },
     onError: (error) => {
@@ -762,10 +765,33 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
                 <Button
                   variant="danger"
                   disabled={revokeMutation.isPending}
-                  onClick={() => revokeMutation.mutate(inv.id)}
+                  onClick={() => setPendingRevokeId(inv.id)}
                 >
                   {staffT(locale, "revoke")}
                 </Button>
+                {pendingRevokeId === inv.id ? (
+                  <div
+                    role="alertdialog"
+                    className="flex w-full flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50 p-3"
+                  >
+                    <span className="text-sm font-medium text-slate-900">
+                      {staffT(locale, "confirmRevoke")}
+                    </span>
+                    <Button
+                      variant="danger"
+                      disabled={revokeMutation.isPending}
+                      onClick={() => revokeMutation.mutate(inv.id)}
+                    >
+                      {staffT(locale, "confirm")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => setPendingRevokeId(null)}
+                    >
+                      {staffT(locale, "cancel")}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>
