@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --experimental-strip-types src/index.ts"
+    "dev": "node --experimental-strip-types src/index.ts",
+    "demo:seed": "node --experimental-strip-types src/demo/seed.ts"
   },
   "dependencies": {
     "@better-auth/core": "1.7.31",
