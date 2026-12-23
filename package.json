@@ -16,7 +16,7 @@
     "check-deps": "node --experimental-strip-types scripts/check-deps.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12",
+    "@biomejs/biome": "2.6.11",
     "@types/node": "24.19.5",
     "@vitest/coverage-v8": "5.1.2",
     "dependency-cruiser": "18.9.1",

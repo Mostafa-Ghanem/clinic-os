@@ -1,26 +1,32 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
     "includes": [
       "**",
-      "!docs/**",
-      "!tasks/**",
+      "!docs",
+      "!tasks",
+      "!AGENTS.md",
+      "!CLAUDE.md",
+      "!GEMINI.md",
+      "!pnpm-workspace.yaml",
       "!pnpm-lock.yaml",
       "!**/pnpm-lock.yaml",
-      "!**/migrations/**",
-      "!**/generated/**",
-      "!**/node_modules/**",
-      "!**/dist/**",
-      "!**/coverage/**",
-      "!**/.turbo/**"
+      "!**/migrations",
+      "!**/generated",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/coverage",
+      "!**/.turbo"
     ]
   },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
     "indentWidth": 2,
-    "lineEnding": "lf",
-    "javascript": {
+    "lineEnding": "lf"
+  },
+  "javascript": {
+    "formatter": {
       "quoteStyle": "double",
       "semicolons": "asNeeded"
     }
@@ -28,7 +34,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
+      "preset": "recommended"
     }
   }
 }
