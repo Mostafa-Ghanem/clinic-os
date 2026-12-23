@@ -41,6 +41,8 @@ import { z } from "zod"
 import { AppError } from "../../lib/http.ts"
 import type { TenantContext } from "../../lib/tenancy.ts"
 
+export type AppointmentWriteScope = Pick<TenantContext, "clinicId" | "orm">
+
 const dayListRowSchema = z.object({
   total: z.coerce.number().int().min(0),
   id: z.string().nullable(),
@@ -356,7 +358,7 @@ export async function bookingOptions(
 }
 
 async function verifyEligibleProvider(
-  scope: TenantContext,
+  scope: AppointmentWriteScope,
   providerId: Id,
   lockProvider: boolean,
 ): Promise<void> {
@@ -392,7 +394,7 @@ async function verifyEligibleProvider(
 }
 
 export async function slotInputs(
-  scope: TenantContext,
+  scope: AppointmentWriteScope,
   input: SlotInputsQuery,
   options?: SlotInputsOptions,
 ): Promise<SlotInputs> {
@@ -563,7 +565,7 @@ export async function slotInputs(
 }
 
 export async function insertAppointment(
-  scope: TenantContext,
+  scope: AppointmentWriteScope,
   input: InsertAppointmentInput,
 ): Promise<Appointment> {
   const [patient] = await scope.orm
