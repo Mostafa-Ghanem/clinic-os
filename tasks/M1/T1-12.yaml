@@ -1,0 +1,44 @@
+id: T1-12
+title: "Mount the Arabic doctor day calendar"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-11c"
+  - "T1-07b"
+branch: task/T1-12
+objective: "Mount the Arabic doctor day calendar."
+files_allowed:
+  - "apps/web/src/features/scheduling/doctor-day.tsx"
+  - "apps/web/src/features/scheduling/doctor-day.test.tsx"
+  - "apps/web/src/router.tsx"
+  - "packages/i18n/src/ar.json"
+  - "packages/i18n/src/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/clinic-session.tsx"
+  - "apps/web/src/features/services/api.ts"
+  - "apps/web/src/features/services/page.tsx"
+  - "packages/shared/src/appointments.ts"
+  - "packages/shared/src/free-slots.ts"
+context: |-
+  /app/clinics/$clinicId/calendar. Add signed-in clinic menu link. Reuse approved session, role and query/cache practices. Export getAppointmentOptions and getDayAppointments for reception and queue pages.
+spec:
+  - |-
+    Before issuing requests resolve membership with appointments:read. Require provider selection from active options, default to first sorted provider on initial load, with all branches default. Date defaults to injected Cairo today, uses native Gregorian date; provider/date/branch changes reset page. Fetch shared parsed envelopes under ['appointments',clinicId,'day',date,branchIdOrNull,providerId,page]. Display chronological day list, local Cairo start–end in LTR islands, patient name linked to the same clinic/shell file, and localized status. Show loading, invalid-date state, retryable error, empty and paging. Read-only; avoid notes/contact fields and hide patient link if no patients:read.
+  - |-
+    Add scheduling keys ar / en: calendar=تقويم الطبيب / Doctor calendar; provider=الطبيب / Provider; branch=الفرع / Branch; allBranches=كل الفروع / All branches; date=التاريخ / Date; time=الوقت / Time; status=الحالة / Status; booked=محجوز / Booked; confirmed=مؤكّد / Confirmed; arrived=وصل / Arrived; in_room=داخل الكشف / In room; done=تمّ / Done; no_show=لم يحضر / No-show; cancelled=ملغى / Cancelled. Reuse generic loading/empty/previous/next and ui.choose. Expose the safe status labels for later pages.
+  - |-
+    SSR ar shows تقويم الطبيب, fixture 2026-01-07T07:00:00.000Z–07:30:00.000Z formatted 09:00–09:30 in English with dir=ltr and a booked status. Frozen 2026-01-07T22:00:00.000Z selects Jan 8. Doctor sees no write controls; accountant/foreign membership makes zero fetches. Mock changing provider from page 2 issues page 1, options without providers issues no list, data from previous clinic is cleared on switch. Page 1 of total 21 exposes Next. Defer Playwright keyboard/date and calendar navigation.
+acceptance:
+  - "pnpm test apps/web/src/features/scheduling/doctor-day.test.tsx apps/web/src/shell.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

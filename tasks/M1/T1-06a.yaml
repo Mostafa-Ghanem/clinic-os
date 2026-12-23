@@ -1,0 +1,42 @@
+id: T1-06a
+title: "Add the consent form and printable patient view"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-06"
+  - "T1-05"
+branch: task/T1-06a
+objective: "Add the consent form and printable patient view."
+files_allowed:
+  - "apps/web/src/features/patients/consents.tsx"
+  - "apps/web/src/features/patients/consents.test.tsx"
+  - "apps/web/src/router.tsx"
+  - "packages/i18n/src/ar.json"
+  - "packages/i18n/src/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/features/patients/file.tsx"
+  - "apps/web/src/features/services/api.ts"
+  - "apps/api/src/modules/consents/service.ts"
+context: |-
+  Attach /consents and /consents/$consentId/print to both patient layouts with a guarded tab link. Reuse base typed envelopes and validate returned shape with strict local schema matching T1-06.
+spec:
+  - |-
+    Display a synthetic banner, latest records in server order, and form for medical:write. Show five explicit yes/no choices with neither preselected; require all choices. Use Cairo birthday rule and injected now for guardian field display; server decides authoritatively. Omit guardian for adults; block unknown DOB with localized message; render server field errors without erasing choices. A successful save invalidates that patient consent list and links to printable record. Printable page shows patient display name, version, five historical choices, signer, guardian if supplied and Cairo signed time. Link is protected, with no public token or persistence. Use window.print from a click and CSS print utilities to hide staff navigation, actions and app chrome; retain consent document and synthetic banner.
+  - |-
+    Add consent keys with exact ar / en pairs: title=الموافقة / Consent; synthetic=نموذج تجريبي / Synthetic form; version=الإصدار / Version; guardian=ولي الأمر / Guardian; signedBy=وقّع بواسطة / Signed by; signedAt=وقت التوقيع / Signed at; birthRequired=يلزم تاريخ الميلاد / Date of birth is required; yes=نعم / Yes; no=لا / No; print=طباعة / Print; care=الرعاية / Care; records=السجلات / Records; contact=التواصل / Contact; attachments=المرفقات / Attachments; acknowledgment=الإقرار / Acknowledgment. Reuse generic save/loading/noRows keys.
+  - |-
+    SSR minor 2008-12-24 on Cairo 2026-12-23 shows ولي الأمر, adult born 2008-12-23 omits it, unset DOB shows يلزم تاريخ الميلاد. In print fixture version 1 and contact:false display الإصدار and لا, signer ولي أمر تجريبي, with action hidden via print:hidden; test print callback through injected function. Secretary has no tab, no request on direct URL, doctor sees form, nurse read-only; wrong-record 404 shows localized error. Deferred Playwright covers print preview and signing keyboard flow.
+acceptance:
+  - "pnpm test apps/web/src/features/patients/consents.test.tsx apps/web/src/features/patients/file.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

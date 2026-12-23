@@ -1,0 +1,42 @@
+id: T1-07a
+title: "Expose scoped attachment upload, list and download"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-07"
+  - "T1-06"
+branch: task/T1-07a
+objective: "Expose scoped attachment upload, list and download."
+files_allowed:
+  - "apps/api/src/modules/attachments/routes.ts"
+  - "apps/api/src/modules/attachments/attachments.test.ts"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/index.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/modules/attachments/service.ts"
+  - "apps/api/src/modules/attachments/storage.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/lib/http.ts"
+  - "apps/api/src/runtime-config.ts"
+context: |-
+  P = /v1/clinics/:clinicId/patients/:patientId. App takes optional storage dependency; server entry explicitly supplies one local fake only in nonproduction PGlite mode. Unconfigured routes remain unavailable, with no network storage provider.
+spec:
+  - |-
+    GET P/attachments lists metadata; GET P/attachments/:attachmentId/content streams/returns bytes as attachment with a fixed neutral filename extension derived from MIME, X-Content-Type-Options:nosniff and no-store. First authorize medical:read and read metadata in a short transaction, commit before object read. POST P/attachments?kind=... requires medical:write and same Origin, raw request body, exact allowed Content-Type, no extra/repeated query parameters. Return 201 {data:metadata} with Location pointing to content. Validate scope and active patient before reading bytes; use incremental bounded chunks and cancel on max+1/disconnect. Reject invalid Content-Length if supplied; still enforce actual streamed length. Bad size/type maps 400 through current error vocabulary.
+  - |-
+    After permission preflight commits, verify bytes and stage them outside the transaction. Open a second protected write transaction and recheck session, membership, permission and active patient. Persist metadata/audit then commit; on authorization/write/rollback failure clean up owned key outside transaction and propagate safe error. Account for a response error after successful commit by keeping the committed object. Prefer small explicit scope calls reusing M0 session and withTenant helpers if requirePermission only returns Response; never capture a scope or use a broad DB client for repository operations.
+  - |-
+    Hono fixtures: doctor valid 5-byte PDF -> 201 and list size 5, download bytes equal and attachment/no-store/nosniff headers, no storage key in response; 20971520 -> 201 and 20971521 streamed without Content-Length -> 400 with zero extra objects; false smaller Content-Length cannot bypass. Wrong Origin 403 before reading body; no cookie 401, secretary 403, foreign patient 404, no fake calls for rejects. Inject membership rejection after staging and audit failure -> expected 403/500 respectively, fake object removed and no metadata. Empty fake after restart gives download 404. App without storage gives route 404.
+acceptance:
+  - "pnpm test apps/api/src/modules/attachments/attachments.test.ts apps/api/src/app.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

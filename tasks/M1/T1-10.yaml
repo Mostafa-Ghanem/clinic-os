@@ -1,0 +1,36 @@
+id: T1-10
+title: "Define appointment contracts and the status transition table"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-14f"
+branch: task/T1-10
+objective: "Define appointment contracts and the status transition table."
+files_allowed:
+  - "packages/shared/src/appointments.ts"
+  - "packages/shared/src/appointments.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/base.ts"
+  - "tasks/M0/T0-11.yaml"
+context: |-
+  Use strict Zod and export shared types and helpers. All IDs use base UUIDv7. Appointment actions are staff-only in this stage. Dates for planning filters are Gregorian 2000-01-01 through 2099-12-31.
+spec:
+  - |-
+    Export appointmentStatusSchema, appointmentSourceSchema and transitionDecision(from,to) -> 'change'|'noop'|'invalid'. Exact adjacency: booked -> confirmed,arrived,no_show,cancelled; confirmed -> arrived,no_show,cancelled; arrived -> in_room,cancelled; in_room -> done; done/no_show/cancelled terminal. Same-status request is noop for each state. Export isBlocking for booked,confirmed,arrived,in_room, and canReschedule for booked,confirmed. Queue effects specified in T1-11b.
+  - |-
+    appointmentCreateSchema {patientId,providerId,branchId,serviceId,roomId?:null|id,startsAt,source:'phone'|'walk_in',notes?:null|string}; optional notes trim 1–500, default notes and roomId null. startsAt is base UTC instant with seconds and milliseconds zero. appointmentPatchSchema is strict union {action:'transition',status} | {action:'reschedule',startsAt} | {action:'notes',notes:null|string}. Date/time/status/source/ID-only fields are immutable in other actions. appointmentSchema requires id, patientId, providerId, branchId, serviceId, roomId, startsAt, endsAt, status, source ('online' accepted on reads), bookingCode (12 uppercase ASCII alphanumerics), notes, createdAt, updatedAt and patientName. appointmentListSchema uses base pagination fields. Calendar list query {date,branchId?,providerId?,page?,pageSize?}, slots query {date,branchId,providerId,serviceId,roomId?}, slots response {data:[{startsAt,endsAt}]}. Booking options response {data:{branches:[{id,name}],providers:[{id,name}],services:[{id,nameAr,nameEn,durationMin}],rooms:[{id,branchId,name}]}}. No contact, price or medical fields in options.
+  - |-
+    Test all 49 pairs against explicit adjacency and seven noop diagonal values. isBlocking expected true for first four only; canReschedule true for booked and confirmed only. Create fixture 2026-01-07T07:00:00.000Z/phone valid and null defaults; source online, client endsAt/status or room UUIDv4, +02:00 offset and nonzero seconds fail. Notes {action:'notes',notes:null} passes, blank and unknown action fail. List options fixture Jan 7 page 1 size 20, repeated query keys are route-level rejection; 2100-01-01 and 2026-02-29 fail. Booking code ABCD0123EF45 passes; lowercase or 11 chars fail.
+acceptance:
+  - "pnpm test packages/shared/src/appointments.test.ts --coverage.enabled --coverage.include=packages/shared/src/appointments.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna

@@ -1,0 +1,42 @@
+id: T1-14a
+title: "Mount the live reception waiting room"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-14"
+  - "T1-13"
+branch: task/T1-14a
+objective: "Mount the live reception waiting room."
+files_allowed:
+  - "apps/web/src/features/scheduling/waiting-room.tsx"
+  - "apps/web/src/features/scheduling/waiting-room.test.tsx"
+  - "apps/web/src/router.tsx"
+  - "packages/i18n/src/ar.json"
+  - "packages/i18n/src/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/features/scheduling/doctor-day.tsx"
+  - "apps/web/src/clinic-session.tsx"
+  - "apps/api/src/modules/waiting-room/routes.ts"
+context: |-
+  /reception/clinics/$clinicId/waiting-room. Staff view only, gated by appointments:read. Add route link after membership resolves.
+spec:
+  - |-
+    Use active branch selector (first by deterministic id when present), date defaults to injected Cairo today. Reuse options client and open at most one relative same-origin EventSource for the selected clinic/branch/date. Clear prior rows and close old stream on switch/signout/unmount; ignore events from old instances. Strict local schema for snapshot exactly {data:[{position,bookingCode,status}]}, status arrived|in_room; invalid data clears rows, presents localized error and closes. On network error clear rows and show reconnecting while EventSource retries. On revoked close, clear rows and show errors.forbidden; if browser closes permanently show localized retry button that restarts with current selection only. Render position, LTR code and status, empty state and polite announcements for connection/queue count without rereading every row.
+  - |-
+    Add scheduling keys ar / en: waitingRoom=قائمة الانتظار / Waiting room; position=الترتيب / Position; connecting=جارٍ الاتصال / Connecting; reconnecting=جارٍ إعادة الاتصال / Reconnecting; retry=إعادة المحاولة / Retry. Reuse scheduling status/code and ui.noRows.
+  - |-
+    Mock EventSource constructor/listeners and SSR: guard foreign/unauthenticated/unauthorized -> zero streams; relative URL contains A, selected branch and date; snapshot renders position 1 and ABCD0123EF45 LTR with وصل; [] shows لا توجد نتائج. Network failure clears rows; switch closes previous instance and ignores its delayed snapshot; malformed snapshot and revoked clear data and close; unmount/sign-out closes socket. Connection labels localized, keyboard branch/date changes deferred to Playwright. Run full verify and report browser and hosted CI separately.
+acceptance:
+  - "pnpm test apps/web/src/features/scheduling/waiting-room.test.tsx apps/web/src/shell.test.tsx"
+  - "pnpm verify --all"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

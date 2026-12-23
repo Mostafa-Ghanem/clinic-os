@@ -1,0 +1,44 @@
+id: T1-08
+title: "Migrate schedule rules, day exceptions and appointment exclusion"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T1-01a"
+branch: task/T1-08
+objective: "Migrate schedule rules, day exceptions and appointment exclusion."
+files_allowed:
+  - "packages/db/src/schema/scheduling.ts"
+  - "packages/db/drizzle/0009_scheduling.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/scheduling.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/patients.ts"
+  - "packages/db/src/schema/locations.ts"
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/src/schema/services.ts"
+  - "packages/db/test/database.ts"
+  - "tasks/M0/T0-06.yaml"
+  - "docs/decisions/ADR-002.md"
+context: |-
+  Use exact schedules, schedule_exceptions and appointments definitions and indexes from the data model. Journal index 9. Export schedules, scheduleExceptions, appointments. T1-08a owns events and queue.
+spec:
+  - |-
+    CREATE EXTENSION IF NOT EXISTS btree_gist in migration; pinned PGlite already loads the extension as planned in T0-06. Add named provider and room GiST exclusions with [) ranges; room excludes NULL, both predicate on active booked/confirmed/arrived/in_room. Map room FK by clinic+branch+room. Name the ordinary booking code unique constraint appointments_clinic_id_booking_code_key. Generic tenant policy and grants from README on three tables.
+  - |-
+    Run README isolation matrix on each. Same clinic and provider or nonnull room overlap [10:00,10:30) vs [10:15,10:45) -> 23P01 and check exact constraint names independently; same provider at another branch still conflicts; touching [10:30,11:00) succeeds. Different provider with NULL room succeeds, overlap with done/no_show/cancelled or deleted row succeeds, same wall time in B succeeds with B references. Wrong-branch room and foreign patient/provider/service/branch -> 23503. Equal bounds, invalid booking code and weekday 0 -> 23514; duplicate valid code in same clinic -> 23505. slot_min 7 or second-level schedule time, off with times and extra missing either time -> 23514. Duplicate active off or extra at same start -> 23505; distinct extra start passes. Run disposable negative control on appointments.
+  - |-
+    CI-only: use two physical backend PIDs. On each txn insert different IDs/code, overlapping same-clinic provider and distinct or null rooms. Have first INSERT succeed before starting the second, confirm second query is in-flight at driver dispatch, then commit first before awaiting the second. Result exactly one committed row and one 23P01. Repeat with distinct providers/same room to prove room exclusion. A control with touching endpoints commits both. Set a finite transaction/test timeout, no sleeps or concurrent DB use in PGlite.
+acceptance:
+  - "pnpm --filter @clinic-os/db db:migrate --memory"
+  - "pnpm test packages/db/test/scheduling.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

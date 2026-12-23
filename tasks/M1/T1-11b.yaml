@@ -1,0 +1,40 @@
+id: T1-11b
+title: "Apply booking and lifecycle changes atomically"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-11a"
+branch: task/T1-11b
+objective: "Apply booking and lifecycle changes atomically."
+files_allowed:
+  - "apps/api/src/modules/appointments/service.ts"
+  - "apps/api/src/modules/appointments/service.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/modules/appointments/repo.ts"
+  - "apps/api/src/modules/appointments/mutation-repo.ts"
+  - "packages/shared/src/free-slots.ts"
+  - "packages/shared/src/appointments.ts"
+context: |-
+  Service factory injects clock, UUIDv7 newId and booking code generator. It receives an already verified guarded scope. Export list, get, options, slots, create, patch.
+spec:
+  - |-
+    List uses cairoDayBounds. Slots use the pure generator and repository inputs; capacity is advisory while exclusion constraints arbitrate races. Create validates that startsAt equals an offered slot at the current clock, rejects starts outside planning years or past with 400 body.startsAt, missing live refs with 404, and valid future start absent from slots with 409. Derive endsAt from matched slot and store status booked. Insert initial history event null->booked and one audit action create. Staff booking source must be phone or walk_in. Validate active patient before writing.
+  - |-
+    PATCH locks row: transition invalid -> 409, same status -> existing DTO with no event/audit/queue/timestamp changes. Transition booked|confirmed->arrived enqueues; arrived->in_room enters; in_room->done finishes; arrived->cancelled removes waiting row. Use one clock instant per mutation. Transition to no_show is allowed only at or after endsAt (otherwise 409). Reschedule only before arrival from booked/confirmed; if same startsAt, no-op, otherwise revalidate excluding self, use current service duration and preserve status/source/code/refs. Notes can be replaced or cleared in any state, identical value no-op. Map only appointments_provider_time_excl and appointments_room_time_excl 23P01 and appointments_clinic_id_booking_code_key 23505 to 409 at the rollback-safe boundary.
+  - |-
+    Record every actual change: one initial or status history event, and one M0 audit row per create/transition/reschedule/notes. Audit entity appointment, actor scoped, action create/status_change/update and diff respectively {fields:[...]} sorted changed field keys for non-status mutations or {fromStatus,toStatus} for transitions, never notes or demographic values. Queue, history, audit and appointment share the same transaction. Effective no-op returns 200 via route.
+  - |-
+    Fixed A fixtures at 06:00Z Wed 2026-01-07: 07:00 slot/service 30 creates booked 07:00–07:30/code ABCD0123EF45, event count 1/audit 1. 07:05, or occupied 07:00 with another booking, -> 409; past -> 400. Reschedule to 07:30 -> ends 08:00, history still 1/audit 2; clear a previously nonnull notes -> history 1/audit 3. Transition arrived -> event 2/audit 4/queue pos 1, repeated arrived -> identical values/counts; in_room then done -> events 4/audits 6, queue called/entered and left at exact clocks. Done->booked -> 409. Separate fixture no-show at endsAt-1ms -> 409, at endsAt -> success. Force queue/audit failure inside transaction and verify no changed status, timestamp, event or queue. Constraint-name checks distinguish exclusion/code from unrelated 23505 -> 500.
+acceptance:
+  - "pnpm test apps/api/src/modules/appointments/service.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

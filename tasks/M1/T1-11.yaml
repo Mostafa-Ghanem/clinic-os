@@ -1,0 +1,45 @@
+id: T1-11
+title: "Implement scoped appointment reads and booking repository"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-08a"
+  - "T1-09"
+  - "T1-10"
+  - "T1-03a"
+branch: task/T1-11
+objective: "Implement scoped appointment reads and booking repository."
+files_allowed:
+  - "apps/api/src/modules/appointments/repo.ts"
+  - "apps/api/src/modules/appointments/repo.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/scheduling.ts"
+  - "packages/db/src/schema/services.ts"
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/src/schema/locations.ts"
+  - "packages/db/src/schema/patients.ts"
+  - "packages/shared/src/appointments.ts"
+  - "packages/shared/src/free-slots.ts"
+  - "apps/api/src/modules/services/repo.ts"
+context: |-
+  Repo receives the existing guarded scope. Export listDay, getAppointment, bookingOptions, slotInputs and insertAppointment. DTO and options in T1-10.
+spec:
+  - |-
+    Day list filters active appointments by start in Cairo [dayStart,nextStart), optional provider/branch, order startsAt,id ascending with count from same snapshot. Join active patient by tenant and ID for patientName. Get filters scope and active row. Options return active branches/rooms, active providers with active memberships, and active services regardless of online visibility; all arrays sorted by id. Rooms only for active branch. Project minimum fields, no prices or contact values.
+  - |-
+    slotInputs verifies active provider + membership, branch, service and optional room in that branch. If a service has any active assignment, require an active matching service/provider link; with no active assignments any active provider is eligible. Missing foreign/deleted references or mismatched room -> 404; finite known provider ineligible for service -> 400 detail body.providerId (or query.providerId) code provider_unavailable via service. Return weekly/exceptions for exact branch/provider and Cairo localized date, duration from service, and busy rows overlapping day bounds that block that provider across all branches OR that nonnull room; exclude current appointment when rescheduling. Include explicit clinic and undeleted predicates in all queries, use [) overlap and do not fetch other tenant records. Create insert accepts server-derived bounds, code, status and timestamps, asserts active patient with scoped lookup, returns mapped DTO.
+  - |-
+    Tests A vs B with same date persists A-only listing, equal starts order lower id first, page 2/pageSize 2 yields [] total 2, a previous local-day appointment is excluded from day list but included in busy if it overlaps. A provider busy at another A branch is returned; done row and current reschedule candidate are absent. A available service with no links allows A provider; once linked only to a different provider, slotInputs reports ineligible; deleted/inactive objects excluded from options. Wrong-scope patient/service and wrong branch room -> 404. Date Jan 7 includes Jan 6 22Z, excludes Jan 7 22Z, with UTC millisecond output.
+acceptance:
+  - "pnpm test apps/api/src/modules/appointments/repo.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

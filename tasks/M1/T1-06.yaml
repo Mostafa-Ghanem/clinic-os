@@ -1,0 +1,42 @@
+id: T1-06
+title: "Record versioned consent and enforce the guardian boundary"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-01a"
+  - "T1-03a"
+branch: task/T1-06
+objective: "Record versioned consent and enforce the guardian boundary."
+files_allowed:
+  - "apps/api/src/modules/consents/repo.ts"
+  - "apps/api/src/modules/consents/service.ts"
+  - "apps/api/src/modules/consents/routes.ts"
+  - "apps/api/src/modules/consents/consents.test.ts"
+  - "apps/api/src/app.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/patient-records.ts"
+  - "apps/api/src/modules/patients/repo.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "docs/open-questions.md"
+context: |-
+  Synthetic consent only. P = /v1/clinics/:clinicId/patients/:patientId. Medical permissions supplement the patient scope, and this feature uses medical:read and medical:write directly.
+spec:
+  - |-
+    GET P/consents lists (default page 1/20, order signed_at/id DESC), GET P/consents/:consentId fetches one, POST P/consents creates 201 with Location. Check active patient in scope; item belongs to both patient and clinic. GET medical:read; POST medical:write plus Origin. In service.ts define strict Zod {version:1,items:[{key,accepted:boolean}],guardianName?:string|null}; exactly the five distinct keys care,records,contact,attachments,acknowledgment, store canonical order shown. All choices are recorded, including false. No edit/delete, fileId input, signature image or inferred assent. DTO {id,patientId,version,items,signedBy,guardianName,signedAt,fileId}, fileId:null on create.
+  - |-
+    Read/lock patient's current DOB and name in the transaction. Compute age by comparing Gregorian date in Africa/Cairo to birth month/day; Feb 29 reaches an anniversary on Mar 1 in non-leap years. Unknown DOB -> 400 detail body.guardianName code birth_date_required; under 18 -> trimmed guardianName 1–160 required, signedBy equals guardianName; age 18+ -> guardianName must be null/omitted, signedBy is current patient fullName. Reject future DOB. Persist signedAt from clock; append audit entity consent action create and diff {version:1} only. Roll back both records on any insert failure.
+  - |-
+    Fixed tests: 2026-12-22T22:00:00.000Z is Cairo Dec 23; DOB 2008-12-24 without guardian -> 400 and with ولي أمر تجريبي -> 201, same signedBy and guardianName; DOB 2008-12-23 -> 201, patient name and null guardian, supplied guardian -> 400; 2008-02-29 at Cairo 2026-02-28 still minor, Mar 1 adult. Missing DOB, duplicate/missing/unknown item and version 2 -> 400. Five items including contact:false round-trip in canonical order. A secretary GET -> 403, A nurse GET 200 and POST 403, A doctor POST 201, B clinic/foreign patient -> 403/404 as appropriate, another A patient's consent -> 404. Failed audit leaves consent count zero. Assert response no-store and no supplied fileId accepted.
+acceptance:
+  - "pnpm test apps/api/src/modules/consents/consents.test.ts apps/api/src/app.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku
