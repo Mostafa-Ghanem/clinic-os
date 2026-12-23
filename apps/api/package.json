@@ -1,0 +1,17 @@
+{
+  "name": "@clinic-os/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --experimental-strip-types src/index.ts"
+  },
+  "dependencies": {
+    "@clinic-os/db": "workspace:*",
+    "@clinic-os/shared": "workspace:*",
+    "@hono/node-server": "2.1.13",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.5",
+    "uuid": "14.0.3",
+    "zod": "4.6.7"
+  }
+}
