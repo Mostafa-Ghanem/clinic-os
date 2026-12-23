@@ -1,6 +1,6 @@
 # M0 execution runbook
 
-M0 has 14 task families and 37 executable packets. Start each packet on its own worktree based on the current local `integration` branch. Use Node 24.x (24.19.0 on this workstation and in CI) and already installed pnpm 11.17.0. Workers prepare local changes. The coordinator publishes a clean public snapshot and owns Actions evidence. Local work uses no Docker or browser downloads. Verify free disk before installs and stop if it falls below 2 GB. Author, reviewer and additional reviewers count toward the three-worker limit.
+M0 has 14 task families and 38 executable packets. Start each packet on its own worktree based on the current local `integration` branch. Use Node 24.x (24.19.0 on this workstation and in CI) and already installed pnpm 11.17.0. Workers prepare local changes. The coordinator publishes a clean public snapshot and owns Actions evidence. Local work uses no Docker or browser downloads. Verify free disk before installs and stop if it falls below 2 GB. Author, reviewer and additional reviewers count toward the three-worker limit.
 
 ## Direct Orca dispatch
 
@@ -22,40 +22,39 @@ The retained helpers are `verify.ts`, `check-scope.ts` and `check-deps.ts`. Herm
 
 ## Dependency order and parallel slots
 
-Each row of the table can run in parallel. Start **T0-01a and T0-02 immediately after T0-01 merges**. Every subsequent packet may start as soon as all its own `depends_on` entries are merged and it has a free slot and all path/resource reservations. Later table rows can overlap earlier ones when those conditions hold. An occupied reviewer slot counts as a worker slot.
+Each row of the table can run in parallel. Start **T0-01a and T0-02 immediately after T0-01 merges**. Every subsequent packet may start as soon as all its own `depends_on` entries are merged and it has a free slot and all path/resource reservations. Later table rows can overlap earlier ones when those conditions hold. T0-14f also waits for T1-04b, which composes the web lane slots, so it finishes during the M1 screen work. An occupied reviewer slot counts as a worker slot.
 
 | Wave | Ready packets with disjoint write paths |
 | --- | --- |
 | 1 | T0-01 |
 | 2 | T0-01a, T0-02 |
-| 3 | T0-03, T0-05 |
-| 4 | T0-03a, T0-06, T0-14a |
-| 5 | T0-06a, T0-09 |
-| 6 | T0-04, T0-07, T0-09a |
-| 7 | T0-07a, T0-12 |
-| 8 | T0-07b, T0-08, T0-12a |
-| 9 | T0-10, T0-12b |
-| 10 | T0-10a, T0-10b |
-| 11 | T0-10c, T0-13, T0-14 |
-| 12 | T0-10d, T0-10f, T0-11 |
-| 13 | T0-10e, T0-12c, T0-13a |
-| 14 | T0-13c, T0-14b |
-| 15 | T0-14c, T0-14e |
-| 16 | T0-14d |
-| 17 | T0-14f |
+| 3 | T0-03, T0-05, T0-06, T0-12 |
+| 4 | T0-03a, T0-06a, T0-09, T0-12a, T0-14a |
+| 5 | T0-04, T0-07, T0-09a, T0-12b, T0-12d |
+| 6 | T0-07a, T0-13 |
+| 7 | T0-07b, T0-08, T0-13a |
+| 8 | T0-10 |
+| 9 | T0-10a, T0-10b |
+| 10 | T0-10c, T0-14 |
+| 11 | T0-10d, T0-10f, T0-11, T0-12c, T0-14b |
+| 12 | T0-10e, T0-13c, T0-14c |
+| 13 | T0-14d, T0-14e |
+| 15 | T0-14f |
 
 | Overlap or serial resource | Writers |
 | --- | --- |
 | Root `pnpm-lock.yaml` | T0-01a, T0-05, T0-06, T0-09, T0-10b, T0-12, T0-12a, T0-13, T0-13c. Acquire one lock slot and merge the result before the next lockfile writer starts. |
-| DB migrations and journal | T0-06a → T0-07 → T0-07a → T0-07b → T0-10 → T0-10a → T0-14, numbered 0000–0006. |
+| DB migrations and journal | T0-06a → T0-07 → T0-07a → T0-07b → T0-10 → T0-10a → T0-14, numbered 0000–0006. The M1 migrations continue at 0007, see the [M1 plan](../M1/README.md). |
 | Shared root indexes | No central shared index writer in M0. Use subpath exports. In later work reserve a shared index only for its writers. T0-05 base, T0-11 permissions and T0-14a contracts own separate source paths and can overlap when individually ready. |
 | `apps/api/package.json` | T0-09 → T0-10b |
 | `apps/api/src/app.ts` | T0-09a → T0-10c → T0-14d |
-| `apps/api/src/index.ts` | T0-09a → T0-10f |
-| `apps/api/src/modules/auth/routes.ts` | T0-10c → T0-10e |
+| `apps/api/src/index.ts` | T0-09a → T0-10f → T1-A5a → T1-A7 |
+| `apps/api/src/modules/auth/routes.ts` | T0-10c → T0-10e → T1-A5a |
 | `apps/web/package.json` | T0-12a → T0-13c |
 | `apps/web/src/main.tsx` | T0-12a → T0-12b |
-| `apps/web/src/router.tsx` | T0-12b → T0-12c → T0-13c → T0-14f |
+| `apps/web/src/router.tsx` | T0-12b → T0-12c → T0-13c → T1-04b |
+| `apps/web/src/lanes/reference-services.tsx` | T0-14e → T0-14f |
+| `packages/db/src/db.ts` | T0-06 → T0-10f |
 
 ## M0 phase gate and pending runs
 
