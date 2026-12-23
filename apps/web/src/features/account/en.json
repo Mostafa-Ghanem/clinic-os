@@ -12,5 +12,9 @@
   "otherAccount": "This invitation is for another account",
   "existing": "You already have a membership, ask the clinic owner",
   "unavailable": "This link is invalid or has expired",
-  "done": "Done"
+  "done": "Done",
+  "signedInAs": "You are signed in with an account that works at",
+  "signedInOther": "You are signed in with another account",
+  "signOutFirst": "Sign out first, so the invitation is not tied to this account. If the invitation is yours, then sign in with the email that received it.",
+  "signOutContinue": "Sign out and continue"
 }

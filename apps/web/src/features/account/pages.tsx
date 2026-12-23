@@ -16,6 +16,7 @@ import {
   STAFF_SESSION_QUERY_KEY,
   StaffSignInForm,
   signInStaff,
+  signOutStaff,
   useStaffSession,
 } from "../../clinic-session.tsx"
 import { ApiError, apiRequest } from "../../lib/client.ts"
@@ -180,6 +181,9 @@ export function AcceptInvitePage({
   const [confirm, setConfirm] = useState("")
   const [clientError, setClientError] = useState<AccountKey | null>(null)
   const [accepted, setAccepted] = useState(false)
+  // Only a sign-in made here, for this invitation, may accept it. A session that
+  // was already open can belong to whoever used this device last.
+  const [signedInHere, setSignedInHere] = useState(false)
 
   const sessionQuery = useStaffSession()
   const t = (key: AccountKey) => accountT(locale, key)
@@ -189,9 +193,18 @@ export function AcceptInvitePage({
     mutationFn: (credentials: SignInCredentials) => signInStaff(credentials),
     onSuccess: () => {
       setShowSignIn(false)
+      setSignedInHere(true)
       return queryClient.invalidateQueries({
         queryKey: STAFF_SESSION_QUERY_KEY,
       })
+    },
+  })
+
+  const signOut = useMutation({
+    mutationFn: () => signOutStaff(queryClient),
+    onSuccess: () => {
+      setSignedInHere(false)
+      accept.reset()
     },
   })
 
@@ -248,6 +261,8 @@ export function AcceptInvitePage({
   }
 
   const session = sessionQuery.data ?? null
+  const wrongAccount =
+    accept.error instanceof ApiError && accept.error.status === 403
 
   function submitSignedOut(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -289,11 +304,36 @@ export function AcceptInvitePage({
         {t("acceptTitle")}
       </h1>
 
-      {session !== null ? (
+      {session !== null && (!signedInHere || wrongAccount) ? (
         <div className="space-y-4">
           <p className="text-sm text-slate-700">
-            <span dir="ltr">{session.userId}</span>
+            {session.memberships.length === 0
+              ? t("signedInOther")
+              : `${t("signedInAs")} ${session.memberships
+                  .map((membership) => membership.clinicName)
+                  .join(locale === "ar" ? "، " : ", ")}`}
           </p>
+          <p className="text-sm text-slate-700">{t("signOutFirst")}</p>
+          {accept.isError ? (
+            <p role="alert" className="text-sm text-red-700">
+              {inviteErrorMessage(locale, accept.error)}
+            </p>
+          ) : null}
+          {signOut.isError ? (
+            <p role="alert" className="text-sm text-red-700">
+              {base(
+                signOut.error instanceof ApiError
+                  ? signOut.error.messageKey
+                  : "errors.internal",
+              )}
+            </p>
+          ) : null}
+          <Button disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+            {t("signOutContinue")}
+          </Button>
+        </div>
+      ) : session !== null ? (
+        <div className="space-y-4">
           {accept.isError ? (
             <p role="alert" className="text-sm text-red-700">
               {inviteErrorMessage(locale, accept.error)}

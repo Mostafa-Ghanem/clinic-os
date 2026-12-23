@@ -124,7 +124,7 @@ describe("fragment parsing and history scrubbing", () => {
 })
 
 describe("AcceptInvitePage, StaffResetPage and OwnPasswordPage", () => {
-  it("renders signed-out form with four fields and signed-in view with two fields", async () => {
+  it("renders the signed-out form, and asks another signed-in user to sign out first", async () => {
     const signedOutMarkup = renderToStaticMarkup(
       <QueryClientProvider client={seededSessionClient(null)}>
         <AcceptInvitePage
@@ -155,7 +155,11 @@ describe("AcceptInvitePage, StaffResetPage and OwnPasswordPage", () => {
         />
       </QueryClientProvider>,
     )
-    expect(signedInMarkup).toContain(USER_ID)
+    // A session that was already open never sees a join button or a raw ID.
+    expect(signedInMarkup).toContain(arMessages.signOutContinue)
+    expect(signedInMarkup).toContain("عيادة تجريبية")
+    expect(signedInMarkup).not.toContain(USER_ID)
+    expect(signedInMarkup).not.toContain(`${arMessages.acceptTitle}</button>`)
     expect(signedInMarkup).not.toContain('name="name"')
 
     const fetchMock = vi
