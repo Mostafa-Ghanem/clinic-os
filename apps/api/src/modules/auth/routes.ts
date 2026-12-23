@@ -15,7 +15,11 @@ import {
   issueStaffInvite,
 } from "./invite.ts"
 import { registerOwner } from "./owner.ts"
-import { countSignInAttempt, resolveClientAddress } from "./sign-in-limit.ts"
+import {
+  countInviteStart,
+  countSignInAttempt,
+  resolveClientAddress,
+} from "./sign-in-limit.ts"
 
 export interface AuthSetup {
   readonly database: Database
@@ -69,7 +73,7 @@ const MAX_KEYS = 1024
 // Per-peer cap, always below MAX_KEYS so one peer cannot fill the table alone.
 const MAX_KEYS_PER_OWNER = 256
 
-export type LimiterAction = "owner-registration" | "sign-in" | "invite-accept"
+export type LimiterAction = "owner-registration" | "sign-in"
 
 interface LimiterEntry {
   readonly owner: string
@@ -227,7 +231,6 @@ function appendCookies(context: Context<HttpEnv>, cookies: readonly string[]) {
 
 export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
   const limiter = createLimiter(setup.clock ?? Date.now)
-  const inviteAcceptLimiter = createLimiter(setup.clock ?? Date.now)
   const guardDeps = { database: setup.database, config: setup.config }
 
   app.post("/v1/auth/register-owner", async (context) => {
@@ -335,11 +338,15 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
     async (context) => {
       const input = await jsonBody(context.req, acceptInvitationSchema, "body")
       const client = clientAddressOf(context, setup)
-      inviteAcceptLimiter.attempt(
-        "invite-accept",
-        `${client}\0${input.clinicId}`,
-        client,
+      const allowed = await withAuthTransaction(setup, (tx) =>
+        countInviteStart(tx, {
+          secret: setup.config.secret,
+          clinicId: input.clinicId,
+          client,
+          nowMs: (setup.clock ?? Date.now)(),
+        }),
       )
+      if (!allowed) throw new AppError("RATE_LIMITED")
       const result = await acceptStaffInvite(
         setup.database,
         setup.config,
