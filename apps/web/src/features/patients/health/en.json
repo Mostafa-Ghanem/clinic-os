@@ -10,7 +10,7 @@
   "severe": "Severe",
   "unknownSeverity": "Not specified",
   "none": "No known allergies",
-  "notAsked": "Allergies not asked yet",
+  "notAsked": "Allergies not recorded. Ask the patient",
   "loadFailed": "Could not load allergies",
   "onset": "Onset date",
   "active": "Active",

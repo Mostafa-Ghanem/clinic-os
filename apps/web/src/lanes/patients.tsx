@@ -22,7 +22,11 @@ import {
   PatientSummary,
   patientSectionHref,
 } from "../features/patients/file.tsx"
-import { canReadHealth, PatientHealth } from "../features/patients/health.tsx"
+import {
+  AllergyBanner,
+  canReadHealth,
+  PatientHealth,
+} from "../features/patients/health.tsx"
 import { canReadPatients, PatientList } from "../features/patients/page.tsx"
 import { type Section, Shell } from "../shell.tsx"
 
@@ -212,12 +216,22 @@ function shellRoutes(
         params.patientId,
         "summary",
         canReadPatients(membership, membership.clinicId) ? (
-          <PatientSummary
-            locale={screenLocale}
-            clinicId={membership.clinicId}
-            patientId={params.patientId}
-            membership={membership}
-          />
+          <>
+            {canReadHealth(membership, membership.clinicId) && (
+              <AllergyBanner
+                locale={screenLocale}
+                clinicId={membership.clinicId}
+                patientId={params.patientId}
+                membership={membership}
+              />
+            )}
+            <PatientSummary
+              locale={screenLocale}
+              clinicId={membership.clinicId}
+              patientId={params.patientId}
+              membership={membership}
+            />
+          </>
         ) : null,
       ),
     ),

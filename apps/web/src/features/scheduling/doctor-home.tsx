@@ -11,6 +11,7 @@ import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { useQuery } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
 import { formatCairoTime } from "../../lib/client.ts"
+import { AllergyBanner } from "../patients/health.tsx"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
 import {
@@ -85,6 +86,20 @@ export function nextAppointment(
   return candidates[0] ?? null
 }
 
+// The patient already here comes before any later booking, however late it is.
+export function patientToSee(
+  rows: readonly Appointment[],
+  now: string,
+): Appointment | null {
+  const earliest = (status: AppointmentStatus) =>
+    rows
+      .filter((row) => row.status === status)
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]
+  return (
+    earliest("in_room") ?? earliest("arrived") ?? nextAppointment(rows, now)
+  )
+}
+
 // Every page of the provider's day, read in order on one signal.
 export async function loadProviderDay(
   clinicId: string,
@@ -111,6 +126,7 @@ export type DoctorHomeViewProps = {
   readonly phase: "forbidden" | "loading" | "error" | "ready"
   readonly counts: DayCounts | null
   readonly next: Appointment | null
+  readonly allergies?: ReactNode
   readonly showPatientLink: boolean
   readonly onRetry: () => void
   readonly controls: ReactNode
@@ -123,6 +139,7 @@ export function DoctorHomeView({
   phase,
   counts,
   next,
+  allergies,
   showPatientLink,
   onRetry,
   controls,
@@ -212,6 +229,7 @@ export function DoctorHomeView({
                 <span>{c(next.status)}</span>
               </p>
             )}
+            {next === null ? null : allergies}
           </section>
         </>
       )}
@@ -263,7 +281,7 @@ export function DoctorHome({
 
   const rows = dayQuery.data ?? []
   const counts = phase === "ready" ? countsOf(rows) : null
-  const next = phase === "ready" ? nextAppointment(rows, now) : null
+  const next = phase === "ready" ? patientToSee(rows, now) : null
 
   const controls =
     options === undefined || !access ? null : (
@@ -294,6 +312,17 @@ export function DoctorHome({
       phase={phase}
       counts={counts}
       next={next}
+      allergies={
+        next !== null &&
+        membership !== null &&
+        hasPermission(membership.role, "medical:read") ? (
+          <AllergyBanner
+            clinicId={clinicId}
+            patientId={next.patientId}
+            locale={locale}
+          />
+        ) : null
+      }
       showPatientLink={
         membership !== null && canShowPatientLink(membership.role)
       }
