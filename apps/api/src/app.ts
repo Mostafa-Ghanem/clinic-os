@@ -22,6 +22,10 @@ import {
 } from "./lib/http.ts"
 import { type AuthSetup, mountAuthRoutes } from "./modules/auth/routes.ts"
 import {
+  type BookingSetup,
+  mountBookingRoutes,
+} from "./modules/booking/routes.ts"
+import {
   mountServiceRoutes,
   type ServicesSetup,
 } from "./modules/services/routes.ts"
@@ -51,6 +55,7 @@ export interface FeatureDependencies {
 export interface AppDependencies {
   readonly logger: RequestLogger
   readonly auth?: AuthSetup
+  readonly booking?: BookingSetup
   readonly services?: ServicesSetup
   readonly localAttachmentStorage?: boolean
   readonly attachmentRoot?: string
@@ -72,6 +77,7 @@ function composeLanes(app: Hono<HttpEnv>, deps: FeatureDependencies): void {
 export function createApp({
   logger,
   auth,
+  booking,
   services,
   localAttachmentStorage = false,
   attachmentRoot,
@@ -86,6 +92,7 @@ export function createApp({
   app.notFound(notFound)
   app.get("/health", (context) => context.json({ data: { status: "ok" } }))
   if (auth !== undefined) mountAuthRoutes(app, auth)
+  if (booking !== undefined) mountBookingRoutes(app, booking)
   if (services !== undefined) mountServiceRoutes(app, services)
 
   const deps: FeatureDependencies = {

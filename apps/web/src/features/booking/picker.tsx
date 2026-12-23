@@ -13,6 +13,7 @@ import {
   type ResponseSchema,
 } from "../../lib/client.ts"
 import arMessages from "./ar.json" with { type: "json" }
+import type { BookingSummary } from "./confirm.tsx"
 import enMessages from "./en.json" with { type: "json" }
 
 const t = featureTranslator(arMessages, enMessages)
@@ -22,7 +23,11 @@ type Selection = booking.PublicSlotsQuery & {
   readonly startsAt: string
 }
 type Field = Omit<SelectProps, "label" | "chooseLabel"> & { label: Key }
-type Props = { readonly locale: Locale; readonly slug: string }
+type Props = {
+  readonly locale: Locale
+  readonly slug: string
+  readonly onSelectSlot?: (summary: BookingSummary) => void
+}
 
 export const pickerCatalogKey = (slug: string) =>
   ["public-booking", slug, "catalog"] as const
@@ -84,7 +89,7 @@ function Frame({ locale, children }: { locale: Locale; children: ReactNode }) {
   )
 }
 
-export function BookingPicker({ locale, slug }: Props) {
+export function BookingPicker({ locale, slug, onSelectSlot }: Props) {
   const [stored, setStored] = useState(() => emptyPickerSelection(slug))
   if (stored.slug !== slug) setStored(emptyPickerSelection(slug))
   const current = stored.slug === slug ? stored : emptyPickerSelection(slug)
@@ -220,6 +225,34 @@ export function BookingPicker({ locale, slug }: Props) {
             setStored({ ...selection, startsAt: event.target.value })
           }
         />
+      ) : null}
+      {onSelectSlot && ready && service && selection.startsAt ? (
+        <Button
+          type="button"
+          onClick={() => {
+            const branch = clinic.branches.find((row) => row.id === branchId)
+            const provider = providers.find((row) => row.id === providerId)
+            if (!branch || !provider) return
+            onSelectSlot({
+              clinicName: clinic.name,
+              branchId: branch.id,
+              branchName: branch.name,
+              providerId: provider.id,
+              providerName: provider.name,
+              serviceId: service.id,
+              serviceName:
+                locale === "en"
+                  ? (service.nameEn ?? service.nameAr)
+                  : service.nameAr,
+              durationMin: service.durationMin,
+              pricePiastres: service.pricePiastres,
+              depositPiastres: clinic.depositPiastres,
+              startsAt: selection.startsAt,
+            })
+          }}
+        >
+          {translate(locale, "app.booking")}
+        </Button>
       ) : null}
     </Frame>
   )

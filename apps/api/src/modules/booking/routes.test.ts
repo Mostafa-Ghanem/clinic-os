@@ -1,0 +1,207 @@
+import { branches, clinics } from "@clinic-os/db/schema/locations"
+import { schedules } from "@clinic-os/db/schema/scheduling"
+import { services } from "@clinic-os/db/schema/services"
+import { memberships, providers, users } from "@clinic-os/db/schema/staff"
+import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { createApp } from "../../app.ts"
+
+const id = (n: number) =>
+  `018f2f0f-0000-7000-8000-${String(n).padStart(12, "0")}`
+const now = "2026-02-01T00:00:00.000Z"
+const slot1 = "2026-02-03T08:00:00.000Z"
+const slot2 = "2026-02-03T08:30:00.000Z"
+const phone = "+201012345678"
+const secret = "synthetic-booking-limit-secret-0123456789"
+const otpSecret = Buffer.alloc(32, 5)
+
+let db: TestDatabase
+let sequence = 300
+let lastCode = ""
+
+beforeAll(async () => {
+  db = await createTestDatabase()
+  await db.database.transaction(async (tx) => {
+    await tx.setRole("clinic_auth")
+    await tx.orm.insert(users).values({
+      id: id(2),
+      name: "Synthetic Route Owner",
+      email: "route-owner@example.test",
+    })
+  })
+  await db.database.transaction(async (tx) => {
+    await tx.setRole("clinic_app")
+    await tx.setLocal("app.clinic_id", id(1))
+    await tx.orm.insert(clinics).values({
+      id: id(1),
+      name: "عيادة مسار",
+      slug: "route-test",
+      published: true,
+    })
+    await tx.orm
+      .insert(memberships)
+      .values({ id: id(3), clinicId: id(1), userId: id(2), role: "owner" })
+    await tx.orm
+      .insert(branches)
+      .values({ id: id(4), clinicId: id(1), name: "فرع مسار" })
+    await tx.orm.insert(providers).values({
+      id: id(5),
+      clinicId: id(1),
+      userId: id(2),
+      displayName: "طبيب مسار",
+    })
+    await tx.orm.insert(services).values({
+      id: id(6),
+      clinicId: id(1),
+      nameAr: "كشف مسار",
+      kind: "consultation",
+      durationMin: 30,
+      pricePiastres: 12000,
+      onlineVisible: true,
+    })
+    await tx.orm.insert(schedules).values({
+      id: id(7),
+      clinicId: id(1),
+      providerId: id(5),
+      branchId: id(4),
+      weekday: 2,
+      startTime: "10:00",
+      endTime: "11:30",
+      slotMin: 30,
+    })
+  })
+})
+
+afterAll(async () => db?.close())
+
+function buildApp(withSms = true) {
+  return createApp({
+    logger: () => undefined,
+    booking: {
+      database: db.database,
+      secret,
+      otpSecret,
+      clock: () => new Date(now),
+      newId: () => id(sequence++),
+      newCode: () => "246810",
+      bookingCode: () => "RTE123RTE123",
+      ...(withSms
+        ? {
+            sms: {
+              async send({ code }) {
+                lastCode = code
+              },
+            },
+          }
+        : {}),
+    },
+  })
+}
+
+const json = (body: unknown) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+})
+
+describe("public booking routes", () => {
+  it("runs catalog, slots, challenge, book, and manage flow with no-store headers", async () => {
+    const app = buildApp(true)
+
+    const catalogRes = await app.request("/v1/public/clinics/route-test")
+    expect(catalogRes.status).toBe(200)
+    expect(catalogRes.headers.get("cache-control")).toBe("no-store")
+    const catalog = (await catalogRes.json()) as {
+      data: { slug: string; services: Array<{ id: string }> }
+    }
+    expect(catalog.data.slug).toBe("route-test")
+    expect(catalog.data.services).toHaveLength(1)
+
+    const missingRes = await app.request("/v1/public/clinics/does-not-exist")
+    expect(missingRes.status).toBe(404)
+
+    const slotsUrl = `/v1/public/clinics/route-test/slots?date=2026-02-03&branchId=${id(4)}&providerId=${id(5)}&serviceId=${id(6)}`
+    const slotsRes = await app.request(slotsUrl)
+    expect(slotsRes.status).toBe(200)
+    expect(slotsRes.headers.get("cache-control")).toBe("no-store")
+    const slots = (await slotsRes.json()) as {
+      data: { available: Array<{ startsAt: string }> }
+    }
+    expect(slots.data.available.map((s) => s.startsAt)).toContain(slot1)
+
+    const dupRes = await app.request(`${slotsUrl}&date=2026-02-04`)
+    expect(dupRes.status).toBe(400)
+
+    const challengeRes = await app.request(
+      "/v1/public/clinics/route-test/challenges",
+      json({ phoneE164: phone }),
+    )
+    expect(challengeRes.status).toBe(200)
+    expect(lastCode).toBe("246810")
+    const challenge = (await challengeRes.json()) as {
+      data: { generation: number; expiresAt: string }
+    }
+
+    const bookRes = await app.request(
+      "/v1/public/clinics/route-test/bookings",
+      json({
+        fullName: "مريض مسار تجريبي",
+        phoneE164: phone,
+        generation: challenge.data.generation,
+        code: lastCode,
+        branchId: id(4),
+        providerId: id(5),
+        serviceId: id(6),
+        startsAt: slot1,
+        reminderOptIn: false,
+      }),
+    )
+    expect(bookRes.status).toBe(201)
+    expect(bookRes.headers.get("cache-control")).toBe("no-store")
+    const booked = (await bookRes.json()) as {
+      data: { bookingCode: string; status: string; manageToken: string }
+    }
+    expect(booked.data.bookingCode).toBe("RTE123RTE123")
+    expect(booked.data.status).toBe("confirmed")
+
+    const reschRes = await app.request(
+      "/v1/public/clinics/route-test/manage",
+      json({
+        token: booked.data.manageToken,
+        action: "reschedule",
+        startsAt: slot2,
+      }),
+    )
+    expect(reschRes.status).toBe(200)
+    const rescheduled = (await reschRes.json()) as {
+      data: { startsAt: string; manageToken: string }
+    }
+    expect(rescheduled.data.startsAt).toBe(slot2)
+
+    const replayRes = await app.request(
+      "/v1/public/clinics/route-test/manage",
+      json({ token: booked.data.manageToken, action: "acknowledge" }),
+    )
+    expect(replayRes.status).toBe(400)
+
+    const cancelRes = await app.request(
+      "/v1/public/clinics/route-test/manage",
+      json({ token: rescheduled.data.manageToken, action: "cancel" }),
+    )
+    expect(cancelRes.status).toBe(200)
+    const cancelled = (await cancelRes.json()) as {
+      data: { status: string; manageToken: string | null }
+    }
+    expect(cancelled.data.status).toBe("cancelled")
+    expect(cancelled.data.manageToken).toBeNull()
+  })
+
+  it("fails closed when sms port is omitted on challenges", async () => {
+    const app = buildApp(false)
+    const res = await app.request(
+      "/v1/public/clinics/route-test/challenges",
+      json({ phoneE164: "+201112345678" }),
+    )
+    expect(res.status).toBe(500)
+  })
+})

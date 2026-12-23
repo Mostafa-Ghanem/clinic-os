@@ -1,0 +1,23 @@
+{
+  "title": "Manage booking",
+  "bookingCode": "Booking code",
+  "date": "Appointment time",
+  "confirmed": "Your appointment is confirmed",
+  "pendingApproval": "Your appointment is waiting for clinic approval",
+  "cancelled": "Your appointment is cancelled",
+  "expired": "This appointment can no longer be managed online",
+  "depositPending": "Deposit is awaiting settlement",
+  "depositPaid": "Deposit paid — online cancel and reschedule are unavailable",
+  "acknowledge": "Acknowledge",
+  "stopReminders": "Stop reminders (STOP)",
+  "reschedule": "Reschedule",
+  "cancel": "Cancel appointment",
+  "newDate": "New date",
+  "newTime": "New time",
+  "noSlots": "No times are available on this day",
+  "updated": "Booking updated",
+  "stopped": "Message reminders stopped",
+  "newBooking": "Book another appointment",
+  "manageError": "Could not complete this action",
+  "conflict": "This action or time is no longer available"
+}

@@ -1,0 +1,272 @@
+import type { Locale } from "@clinic-os/i18n"
+import { direction, featureTranslator, translate } from "@clinic-os/i18n"
+import * as booking from "@clinic-os/shared/booking"
+import { cairoDate } from "@clinic-os/shared/free-slots"
+import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { useQuery } from "@tanstack/react-query"
+import { useRef, useState } from "react"
+import {
+  ApiError,
+  apiRequest,
+  formatCairoDateTime,
+  type ResponseSchema,
+} from "../../lib/client.ts"
+import type { BookingSummary } from "./confirm.tsx"
+import arMessages from "./manage/ar.json" with { type: "json" }
+import enMessages from "./manage/en.json" with { type: "json" }
+import { getPublicSlots, slotLabel } from "./picker.tsx"
+
+const t = featureTranslator(arMessages, enMessages)
+type Key = keyof typeof arMessages
+
+const envelope = <T,>(schema: ResponseSchema<T>): ResponseSchema<T> => ({
+  parse: (value) => {
+    if (typeof value !== "object" || value === null || !("data" in value))
+      throw new TypeError("Invalid booking manage response")
+    return schema.parse(value.data)
+  },
+})
+
+const managePath = (slug: string) =>
+  `/v1/public/clinics/${encodeURIComponent(booking.publicClinicSlugSchema.parse(slug))}/manage`
+
+export const submitManageAction = (
+  slug: string,
+  input: booking.PublicManageRequest,
+) =>
+  apiRequest(managePath(slug), envelope(booking.publicManageResponseSchema), {
+    method: "POST",
+    body: booking.publicManageRequestSchema.parse(input),
+  })
+
+export const canManageBooking = (
+  receipt: booking.PublicBookingReceipt,
+  now = Date.now(),
+): boolean =>
+  receipt.manageToken !== null &&
+  receipt.status !== "cancelled" &&
+  Date.parse(receipt.startsAt) > now
+
+export function manageErrorKey(error: unknown): Key | "rateLimited" {
+  if (error instanceof ApiError && error.status === 429) return "rateLimited"
+  if (error instanceof ApiError && error.status === 409) return "conflict"
+  return "manageError"
+}
+
+export interface BookingManageProps {
+  readonly locale: Locale
+  readonly slug: string
+  readonly receipt: booking.PublicBookingReceipt
+  readonly summary: BookingSummary
+  readonly onReceipt: (next: booking.PublicBookingReceipt) => void
+  readonly onNewBooking?: () => void
+  readonly now?: number
+}
+
+export function BookingManage({
+  locale,
+  slug,
+  receipt,
+  summary,
+  onReceipt,
+  onNewBooking,
+  now = Date.now(),
+}: BookingManageProps) {
+  const [date, setDate] = useState(() => cairoDate(receipt.startsAt))
+  const [startsAt, setStartsAt] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<Key | null>(null)
+  const [error, setError] = useState<Key | "rateLimited" | null>(null)
+  const locked = useRef(false)
+
+  const active = canManageBooking(receipt, now)
+  const depositPaid = receipt.depositStatus === "paid"
+  const slotsQuery = useQuery({
+    queryKey: [
+      "public-booking-manage-slots",
+      slug,
+      date,
+      summary.branchId,
+      summary.providerId,
+      summary.serviceId,
+    ] as const,
+    queryFn: ({ signal }) =>
+      getPublicSlots(
+        slug,
+        {
+          date,
+          branchId: summary.branchId,
+          providerId: summary.providerId,
+          serviceId: summary.serviceId,
+        },
+        signal,
+      ),
+    enabled: active && !depositPaid,
+    retry: false,
+  })
+  const slots = slotsQuery.data?.available ?? []
+
+  async function runAction(input: booking.PublicManageRequest, okNotice: Key) {
+    if (locked.current) return
+    locked.current = true
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const next = await submitManageAction(slug, input)
+      onReceipt(next)
+      setStartsAt("")
+      setNotice(okNotice)
+    } catch (failure: unknown) {
+      setError(manageErrorKey(failure))
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+
+  const statusText =
+    receipt.status === "cancelled"
+      ? t(locale, "cancelled")
+      : receipt.status === "booked"
+        ? t(locale, "pendingApproval")
+        : t(locale, "confirmed")
+
+  return (
+    <section
+      lang={locale}
+      dir={direction(locale)}
+      className="mx-auto w-full max-w-xl space-y-4 px-4 py-4"
+    >
+      <h2 className="text-xl font-semibold">{t(locale, "title")}</h2>
+      <p role="status">{statusText}</p>
+      <p>
+        {t(locale, "bookingCode")}: <bdi dir="ltr">{receipt.bookingCode}</bdi>
+      </p>
+      <p>
+        {t(locale, "date")}:{" "}
+        <bdi dir="ltr">{formatCairoDateTime(receipt.startsAt, locale)}</bdi>
+      </p>
+      {receipt.depositStatus === "pending" ? (
+        <p>{t(locale, "depositPending")}</p>
+      ) : depositPaid ? (
+        <p>{t(locale, "depositPaid")}</p>
+      ) : null}
+      {notice ? <p role="status">{t(locale, notice)}</p> : null}
+      {error ? (
+        <p role="alert">
+          {error === "rateLimited"
+            ? translate(locale, "errors.rateLimited")
+            : t(locale, error)}
+        </p>
+      ) : null}
+      {active && receipt.manageToken ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void runAction(
+                  {
+                    token: receipt.manageToken as string,
+                    action: "acknowledge",
+                  },
+                  "updated",
+                )
+              }
+            >
+              {t(locale, "acknowledge")}
+            </Button>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void runAction(
+                  { token: receipt.manageToken as string, action: "stop" },
+                  "stopped",
+                )
+              }
+            >
+              {t(locale, "stopReminders")}
+            </Button>
+          </div>
+          {!depositPaid ? (
+            <>
+              <Input
+                type="date"
+                dir="ltr"
+                label={t(locale, "newDate")}
+                value={date}
+                onChange={(event) => {
+                  setDate(event.target.value)
+                  setStartsAt("")
+                }}
+              />
+              {slotsQuery.isPending ? (
+                <p role="status">{translate(locale, "services.loading")}</p>
+              ) : slots.length === 0 ? (
+                <p role="status">{t(locale, "noSlots")}</p>
+              ) : (
+                <Select
+                  label={t(locale, "newTime")}
+                  chooseLabel={translate(locale, "ui.choose")}
+                  value={startsAt}
+                  options={slots.map((row) => ({
+                    value: row.startsAt,
+                    label: slotLabel(row.startsAt, row.endsAt, locale),
+                  }))}
+                  onChange={(event) => setStartsAt(event.target.value)}
+                />
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  disabled={busy || !startsAt}
+                  onClick={() =>
+                    void runAction(
+                      {
+                        token: receipt.manageToken as string,
+                        action: "reschedule",
+                        startsAt,
+                      },
+                      "updated",
+                    )
+                  }
+                >
+                  {t(locale, "reschedule")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void runAction(
+                      {
+                        token: receipt.manageToken as string,
+                        action: "cancel",
+                      },
+                      "cancelled",
+                    )
+                  }
+                >
+                  {t(locale, "cancel")}
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {receipt.status !== "cancelled" ? (
+            <p role="status">{t(locale, "expired")}</p>
+          ) : null}
+          {onNewBooking ? (
+            <Button type="button" onClick={onNewBooking}>
+              {t(locale, "newBooking")}
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </section>
+  )
+}
