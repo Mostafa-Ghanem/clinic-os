@@ -1,3 +1,4 @@
+import { translate } from "@clinic-os/i18n"
 import type { ClinicProfile } from "@clinic-os/shared/administration"
 import type {
   ChargeDto,
@@ -9,8 +10,9 @@ import type { Role } from "@clinic-os/shared/permissions"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { formatEgp, parseEgp } from "../../lib/client.ts"
+import { ApiError, formatEgp, parseEgp } from "../../lib/client.ts"
 import {
+  billingErrorText,
   canCorrectBilling,
   canReadBilling,
   netOf,
@@ -167,6 +169,23 @@ describe("outstanding and request keys", () => {
     )
     expect(patientBillingKey({ ...base, patientId: PATIENT })).toBe(
       patientBillingKey({ ...base, patientId: PATIENT }),
+    )
+  })
+
+  it("says when a payment is more than what is left, and keeps the general text otherwise", () => {
+    const conflict = (details?: { path: string; code: string }[]) =>
+      new ApiError(409, "CONFLICT", "errors.conflict", details)
+    const tooMuch = conflict([
+      { path: "body.amountPiastres", code: "exceeds_outstanding" },
+    ])
+    expect(billingErrorText(tooMuch, "ar")).toBe(
+      "المبلغ أكبر من المتبقي على هذه الرسوم. اكتب المتبقي أو أقل",
+    )
+    expect(billingErrorText(tooMuch, "en")).toBe(
+      "The amount is more than what is left on this charge. Enter what is left or less",
+    )
+    expect(billingErrorText(conflict(), "ar")).toBe(
+      translate("ar", "errors.conflict"),
     )
   })
 

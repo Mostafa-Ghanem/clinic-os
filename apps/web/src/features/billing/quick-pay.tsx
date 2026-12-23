@@ -22,6 +22,7 @@ import billingEn from "./en.json" with { type: "json" }
 import {
   type BillingMembership,
   billingErrorKey,
+  billingErrorText,
   canWriteBilling,
   defaultMintKey,
   type IntentKey,
@@ -522,7 +523,7 @@ function QuickPayPatient({
         ) : null}
         {failure === null ? null : (
           <p role="alert" className="text-sm text-red-700 sm:col-span-2">
-            {base(billingErrorKey(failure))}
+            {billingErrorText(failure, locale)}
           </p>
         )}
         <div className="sm:col-span-2">

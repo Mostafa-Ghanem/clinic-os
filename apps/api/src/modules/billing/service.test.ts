@@ -337,7 +337,10 @@ describe("billing charges, payments, receipts and balances", () => {
           requestKey: key(3),
         }),
       ),
-    ).rejects.toMatchObject({ code: "CONFLICT" })
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      details: [{ path: "body.amountPiastres", code: "exceeds_outstanding" }],
+    })
 
     await asA((scope) =>
       billing().createPayment(scope, p1, {

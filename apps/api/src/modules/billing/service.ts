@@ -331,7 +331,10 @@ export function createBillingService(deps: BillingServiceDeps): BillingService {
           ...charge,
           linkedPaidPiastres: await r.linkedPaidPiastres(scope, charge.id),
         })
-        if (input.amountPiastres > outstanding) throw new AppError("CONFLICT")
+        if (input.amountPiastres > outstanding)
+          throw new AppError("CONFLICT", [
+            { path: "body.amountPiastres", code: "exceeds_outstanding" },
+          ])
       }
 
       const MAX_RECEIPT_ATTEMPTS = 5

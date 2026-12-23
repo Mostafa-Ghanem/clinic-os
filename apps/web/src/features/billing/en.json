@@ -36,5 +36,6 @@
   "dateTime": "Date and time",
   "retry": "Try again",
   "voided": "Voided",
-  "patient": "Patient"
+  "patient": "Patient",
+  "exceedsOutstanding": "The amount is more than what is left on this charge. Enter what is left or less"
 }

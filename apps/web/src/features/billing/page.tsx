@@ -110,6 +110,13 @@ export function billingErrorKey(error: unknown): TranslationKey {
   return error instanceof ApiError ? error.messageKey : "errors.internal"
 }
 
+export function billingErrorText(error: unknown, locale: Locale): string {
+  return error instanceof ApiError &&
+    error.details?.some((detail) => detail.code === "exceeds_outstanding")
+    ? billingT(locale, "exceedsOutstanding")
+    : translate(locale, billingErrorKey(error))
+}
+
 function invalidateBilling(queryClient: QueryClient, clinicId: string) {
   void queryClient.invalidateQueries({ queryKey: ["billing", clinicId] })
   void queryClient.invalidateQueries({ queryKey: ["cashbox", clinicId] })
@@ -276,7 +283,7 @@ function FailureNotice({
 }) {
   return (
     <p role="alert" className="text-sm text-red-700">
-      {translate(locale, billingErrorKey(error))}
+      {billingErrorText(error, locale)}
     </p>
   )
 }
