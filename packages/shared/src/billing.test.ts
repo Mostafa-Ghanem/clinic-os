@@ -9,6 +9,7 @@ import {
   cashDifference,
   chargeCreateSchema,
   chargeDtoSchema,
+  chargeOutstandingPiastres,
   correctedBalance,
   dailyReportSchema,
   expectedCash,
@@ -307,12 +308,29 @@ describe("output contracts", () => {
       amountPiastres: 10000,
       discountPiastres: 1000,
       netPiastres: 9000,
+      outstandingPiastres: 9000,
       voided: false,
       createdAt: instant,
     }
     expect(chargeDtoSchema.safeParse(charge).success).toBe(true)
     const withoutCreatedAt = { ...charge, createdAt: undefined }
     expect(chargeDtoSchema.safeParse(withoutCreatedAt).success).toBe(false)
+    expect(
+      chargeOutstandingPiastres({
+        amountPiastres: 10000,
+        discountPiastres: 1000,
+        voided: false,
+        linkedPaidPiastres: 2500,
+      }),
+    ).toBe(6500)
+    expect(
+      chargeOutstandingPiastres({
+        amountPiastres: 10000,
+        discountPiastres: 1000,
+        voided: true,
+        linkedPaidPiastres: 0,
+      }),
+    ).toBe(0)
   })
 
   it("parses a payment DTO and rejects a zero amount", () => {
