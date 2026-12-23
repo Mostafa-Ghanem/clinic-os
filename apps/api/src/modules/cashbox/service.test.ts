@@ -6,6 +6,7 @@ import { patients } from "@clinic-os/db/schema/patients"
 import { memberships, users } from "@clinic-os/db/schema/staff"
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { AppError } from "../../lib/http.ts"
 import { type TenantContext, withTenant } from "../../lib/tenancy.ts"
 import {
   branchFlowTotals,
@@ -56,6 +57,25 @@ const FIXED_IDS = makeIdGenerator("0000f000")
 
 function expectAppError(code: string, status: number) {
   return { code, status }
+}
+
+// Names the reason a settled call was rejected, so a failing run shows the
+// AppError code or the database error behind it.
+function describeRejection(reason: unknown): string {
+  if (reason instanceof AppError) {
+    return `AppError code=${reason.code} status=${reason.status} messageKey=${reason.messageKey}`
+  }
+  if (reason instanceof Error) {
+    const cause =
+      "cause" in reason && reason.cause instanceof Error
+        ? reason.cause
+        : undefined
+    const causeCode =
+      cause !== undefined && "code" in cause ? String(cause.code) : "none"
+    const causeMessage = cause?.message ?? "none"
+    return `${reason.name}: ${reason.message} (db code=${causeCode}, db message=${causeMessage})`
+  }
+  return `non-error rejection: ${String(reason)}`
 }
 
 describe("cashbox service", () => {
@@ -715,7 +735,18 @@ describe("cashbox service", () => {
         svc.close(scope, rollbackDrawerId, { countedPiastres: 2800 }),
       ),
     ])
-    expect(close.status).toBe("fulfilled")
+    const closeOutcome =
+      close.status === "rejected"
+        ? describeRejection(close.reason)
+        : "fulfilled"
+    const expenseOutcome =
+      expense.status === "rejected"
+        ? describeRejection(expense.reason)
+        : "fulfilled"
+    expect(
+      close.status,
+      `close rejected: ${closeOutcome}; expense: ${expenseOutcome}`,
+    ).toBe("fulfilled")
     if (close.status !== "fulfilled") return
     const expectedStored = expense.status === "fulfilled" ? 2800 : 3000
     expect(close.value.cashbox.expectedPiastres).toBe(expectedStored)
