@@ -1,7 +1,7 @@
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
-import type { AuthSetup } from "./routes.ts"
+import { type AuthSetup, createLimiter } from "./routes.ts"
 
 const origin = "https://clinic.example.test"
 const token = "synthetic-local-bootstrap-token"
@@ -239,5 +239,76 @@ describe("owner onboarding and auth routes", () => {
       statuses.push(response.status)
     }
     expect(statuses).toEqual([401, 401, 401, 401, 401, 429])
+  })
+})
+
+describe("bounded per-peer limiter", () => {
+  const clock = () => 10_000
+
+  it("does not let one peer's many sign-in emails block another peer", () => {
+    const limiter = createLimiter(clock)
+    let refused = 0
+    for (let index = 0; index < 1100; index += 1) {
+      try {
+        limiter.attempt(
+          "sign-in",
+          `flood-${index}${String.fromCharCode(64)}x.test`,
+          "peer-a",
+        )
+      } catch {
+        refused += 1
+      }
+    }
+    expect(refused).toBeGreaterThan(0)
+    expect(() =>
+      limiter.attempt(
+        "sign-in",
+        `victim${String.fromCharCode(64)}x.test`,
+        "peer-b",
+      ),
+    ).not.toThrow()
+    expect(() =>
+      limiter.attempt(
+        "sign-in",
+        `fresh${String.fromCharCode(64)}x.test`,
+        "peer-a",
+      ),
+    ).toThrow("RATE_LIMITED")
+  })
+
+  it("does not let a peer reset its own limit by flooding", () => {
+    const limiter = createLimiter(clock)
+    const victim = `victim${String.fromCharCode(64)}x.test`
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      limiter.attempt("sign-in", victim, "peer-p")
+    }
+    expect(() => limiter.attempt("sign-in", victim, "peer-p")).toThrow(
+      "RATE_LIMITED",
+    )
+    for (let peer = 0; peer < 4; peer += 1) {
+      for (let index = 0; index < 256; index += 1) {
+        limiter.attempt("sign-in", `o${peer}-${index}`, `peer-${peer}`)
+      }
+    }
+    for (let index = 0; index < 300; index += 1) {
+      try {
+        limiter.attempt("sign-in", `p-${index}`, "peer-p")
+      } catch {
+        // Expected once peer-p reaches its own key cap.
+      }
+    }
+    expect(() => limiter.attempt("sign-in", victim, "peer-p")).toThrow(
+      "RATE_LIMITED",
+    )
+  })
+
+  it("keeps the table bounded across many peers", () => {
+    const limiter = createLimiter(clock)
+    for (let peer = 0; peer < 20; peer += 1) {
+      for (let index = 0; index < 256; index += 1) {
+        limiter.attempt("sign-in", `p${peer}-${index}`, `peer-${peer}`)
+      }
+    }
+    expect(limiter.size()).toBeLessThanOrEqual(1024)
   })
 })
