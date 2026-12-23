@@ -56,16 +56,19 @@ export NODE_ENV=development CLINIC_DB_MODE=pglite
 export PORT=3917 CLINIC_API_PORT=3917 CLINIC_WEB_PORT=5917
 export CLINIC_ORIGIN=http://127.0.0.1:5917
 export CLINIC_PGLITE_DIR="$LOCALAPPDATA/clinic-os-preview/pg"
+export CLINIC_ATTACHMENT_ROOT="$LOCALAPPDATA/clinic-os-preview/files"
 export CLINIC_BOOKING_ENABLED=true CLINIC_SYNTHETIC_MODE=true
 key() { node -p 'crypto.randomBytes(32).toString("hex")'; }
 export CLINIC_AUTH_SECRET=$(key) CLINIC_BOOKING_SECRET=$(key)
 export CLINIC_BOOKING_OTP_SECRET=$(key) CLINIC_CALLBACK_SECRET=$(key)
 
-mkdir -p "$CLINIC_PGLITE_DIR"
+mkdir -p "$CLINIC_PGLITE_DIR" "$CLINIC_ATTACHMENT_ROOT"
 pnpm --filter @clinic-os/api demo:seed -- --data-dir "$CLINIC_PGLITE_DIR"
 pnpm --filter @clinic-os/api dev &
 pnpm --filter @clinic-os/web dev &
 ```
 
 Open `http://127.0.0.1:5917/app`. Verification codes are generated but never delivered,
-so public booking stops at code entry. Delete the folder to start over.
+so public booking stops at code entry. The seed prints the sign-in list once; keep it.
+To start again later, repeat the exports and the last two commands without the seed; the
+new keys only sign everyone out. Delete the folder to start over.
