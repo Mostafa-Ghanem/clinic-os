@@ -39,6 +39,12 @@ export const clinics = pgTable(
       .notNull()
       .default("instant"),
     depositPiastres: integer("deposit_piastres").notNull().default(0),
+    remindersEnabled: boolean("reminders_enabled").notNull().default(false),
+    reminderChannel: text("reminder_channel")
+      .$type<"chat" | "sms">()
+      .notNull()
+      .default("chat"),
+    smsFallback: boolean("sms_fallback").notNull().default(false),
   },
   (table) => [
     unique("clinics_slug_key").on(table.slug),
@@ -61,6 +67,10 @@ export const clinics = pgTable(
       sql`${table.bookingMode} IN ('instant', 'approval')`,
     ),
     check("clinics_deposit_piastres_ck", sql`${table.depositPiastres} >= 0`),
+    check(
+      "clinics_reminder_channel_ck",
+      sql`${table.reminderChannel} IN ('chat','sms')`,
+    ),
   ],
 )
 
