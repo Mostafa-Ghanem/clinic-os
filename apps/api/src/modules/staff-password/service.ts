@@ -6,6 +6,12 @@ import { hashPassword, verifyPassword } from "better-auth/crypto"
 import { AppError } from "../../lib/http.ts"
 import { type AuthConfig, readSession } from "../auth/instance.ts"
 import {
+  clearPasswordChangeCount,
+  countCredentialAttempt,
+  PASSWORD_CHANGE_LIMIT,
+  RESET_ADDRESS_LIMIT,
+} from "../auth/sign-in-limit.ts"
+import {
   deleteSessionsForUser,
   findActorMembership,
   findLiveResetByDigest,
@@ -53,17 +59,35 @@ function isLiveMember(
 }
 
 // Own change: the current password must verify. Every session of the user is revoked after the update.
+// Each attempt is counted per user account in its own committed transaction
+// before the password is checked. The sixth attempt in 15 minutes is refused
+// with RATE_LIMITED even when the password is right. A wrong password keeps
+// its count because the count commits before the rejection is thrown.
 export async function changeOwnPassword(
   database: Database,
   config: AuthConfig,
   headers: Headers,
   input: { readonly currentPassword: string; readonly newPassword: string },
+  deps: StaffPasswordDeps,
 ): Promise<void> {
-  await database.transaction(async (tx) => {
+  const userId = await database.transaction(async (tx) => {
     await tx.setRole("clinic_auth")
     const session = await readSession(tx, config, headers)
     if (session === null) throw new AppError("UNAUTHENTICATED")
-    const account = await lockCredentialAccount(tx.orm, session.userId)
+    const allowed = await countCredentialAttempt(tx, {
+      secret: config.secret,
+      domain: "password-change",
+      subject: session.userId,
+      limit: PASSWORD_CHANGE_LIMIT,
+      nowMs: deps.clock().getTime(),
+    })
+    if (!allowed) throw new AppError("RATE_LIMITED")
+    return session.userId
+  })
+
+  await database.transaction(async (tx) => {
+    await tx.setRole("clinic_auth")
+    const account = await lockCredentialAccount(tx.orm, userId)
     if (account === undefined || account.password === null) {
       throw new AppError("UNAUTHENTICATED")
     }
@@ -77,9 +101,34 @@ export async function changeOwnPassword(
       ])
     }
     const replacement = await hashPassword(input.newPassword)
-    await setCredentialPassword(tx.orm, session.userId, replacement)
-    await deleteSessionsForUser(tx.orm, session.userId)
+    await setCredentialPassword(tx.orm, userId, replacement)
+    await deleteSessionsForUser(tx.orm, userId)
+    await clearPasswordChangeCount(tx, {
+      secret: config.secret,
+      subject: userId,
+    })
   })
+}
+
+// Counts one reset-link use per client address, before the token is read.
+// A refused use writes nothing and never says whether the token was valid.
+export async function countResetAttempt(
+  database: Database,
+  config: AuthConfig,
+  client: string,
+  deps: StaffPasswordDeps,
+): Promise<void> {
+  const allowed = await database.transaction(async (tx) => {
+    await tx.setRole("clinic_auth")
+    return countCredentialAttempt(tx, {
+      secret: config.secret,
+      domain: "reset-address",
+      subject: client,
+      limit: RESET_ADDRESS_LIMIT,
+      nowMs: deps.clock().getTime(),
+    })
+  })
+  if (!allowed) throw new AppError("RATE_LIMITED")
 }
 
 // Owner issues a reset for one managed nonowner. Any other target gets the same 404.

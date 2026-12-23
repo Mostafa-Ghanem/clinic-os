@@ -533,4 +533,138 @@ describe("staff password change and constrained reset", () => {
       ).toHaveLength(1)
     },
   )
+
+  const CHANGE_PATH = "/v1/auth/change-password"
+  const RESET_PATH = "/v1/auth/staff-password-reset"
+  const WRONG = "Synthetic-wrong-000-000"
+  const HOUR_MS = 60 * 60 * 1000
+
+  function changeVia(
+    instance: ReturnType<typeof createApp>,
+    cookie: string,
+    currentPassword: string,
+  ): Promise<Response> {
+    return Promise.resolve(
+      instance.request(CHANGE_PATH, {
+        method: "POST",
+        headers: new Headers({
+          origin: TRUSTED_ORIGIN,
+          cookie,
+          "content-type": "application/json",
+        }),
+        body: JSON.stringify({ currentPassword, newPassword: NEW_PASSWORD }),
+      }),
+    )
+  }
+
+  async function createLimitUser(local: string): Promise<string> {
+    const address = email(local)
+    await testDb.database.transaction(async (tx) => {
+      await tx.setRole("clinic_auth")
+      await createIdentity(tx, authConfig, {
+        name: "مستخدم حد",
+        email: address,
+        password: PASSWORD,
+      })
+    })
+    return signInCookie(address, PASSWORD)
+  }
+
+  function freshWindow(hours: number): void {
+    now = new Date(Date.parse(T0) + hours * HOUR_MS)
+  }
+
+  it("refuses the sixth change attempt with 429 and Retry-After, even for the right password", async () => {
+    freshWindow(3)
+    const cookie = await createLimitUser("pw-limit-six")
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await changeVia(app, cookie, WRONG)).status).toBe(400)
+    }
+    const sixth = await changeVia(app, cookie, WRONG)
+    expect(sixth.status).toBe(429)
+    expect(sixth.headers.get("retry-after")).toBe("900")
+    const body = (await sixth.json()) as { error: { code: string } }
+    expect(body.error.code).toBe("RATE_LIMITED")
+    expect((await changeVia(app, cookie, PASSWORD)).status).toBe(429)
+    expect(await sessionAlive(cookie)).toBe(true)
+    const again = await signInCookie(email("pw-limit-six"), PASSWORD)
+    expect(again.length).toBeGreaterThan(0)
+  })
+
+  it("keeps the count across a restarted service instance", async () => {
+    freshWindow(4)
+    const cookie = await createLimitUser("pw-limit-restart")
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect((await changeVia(app, cookie, WRONG)).status).toBe(400)
+    }
+    const restarted = createApp({
+      logger: () => {},
+      mountFeatures: (instance) =>
+        registerStaffPasswordRoutes(instance, {
+          database: testDb.database,
+          config: authConfig,
+          clock: deps.clock,
+          newId,
+        }),
+    })
+    expect((await changeVia(restarted, cookie, WRONG)).status).toBe(400)
+    expect((await changeVia(restarted, cookie, WRONG)).status).toBe(400)
+    expect((await changeVia(restarted, cookie, PASSWORD)).status).toBe(429)
+  })
+
+  it("counts two simultaneous wrong attempts", async () => {
+    freshWindow(5)
+    const cookie = await createLimitUser("pw-limit-race")
+    const pair = await Promise.all([
+      changeVia(app, cookie, WRONG),
+      changeVia(app, cookie, WRONG),
+    ])
+    expect(pair.map((response) => response.status)).toEqual([400, 400])
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect((await changeVia(app, cookie, WRONG)).status).toBe(400)
+    }
+    expect((await changeVia(app, cookie, WRONG)).status).toBe(429)
+  })
+
+  it("leaves another account untouched and clears the count after a success", async () => {
+    freshWindow(6)
+    const cookieX = await createLimitUser("pw-limit-x")
+    const cookieY = await createLimitUser("pw-limit-y")
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      expect((await changeVia(app, cookieX, WRONG)).status).toBe(400)
+    }
+    expect((await changeVia(app, cookieY, WRONG)).status).toBe(400)
+    expect((await changeVia(app, cookieX, PASSWORD)).status).toBe(204)
+
+    const cookieX2 = await signInCookie(email("pw-limit-x"), NEW_PASSWORD)
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      expect((await changeVia(app, cookieX2, WRONG)).status).toBe(400)
+    }
+  })
+
+  it("refuses the 21st reset use from one address and leaves another address unaffected", async () => {
+    freshWindow(7)
+    const resetFrom = (ip: string) =>
+      Promise.resolve(
+        app.request(
+          RESET_PATH,
+          {
+            method: "POST",
+            headers: new Headers({
+              origin: TRUSTED_ORIGIN,
+              "content-type": "application/json",
+            }),
+            body: JSON.stringify({ token: "junk", newPassword: NEW_PASSWORD }),
+          },
+          { incoming: { socket: { remoteAddress: ip } } },
+        ),
+      )
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      expect((await resetFrom("203.0.113.9")).status).toBe(410)
+    }
+    const limited = await resetFrom("203.0.113.9")
+    expect(limited.status).toBe(429)
+    expect(limited.headers.get("retry-after")).toBe("900")
+    expect((await resetFrom("203.0.113.10")).status).toBe(410)
+  })
 })

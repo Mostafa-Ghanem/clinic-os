@@ -53,3 +53,14 @@ export async function pruneExpiredQuotas(
     [nowIso],
   )
 }
+
+// Deletes one counter row. Used only after a successful credential change.
+export async function clearQuota(
+  tx: Transaction,
+  rule: { readonly scope: QuotaScope; readonly digest: Buffer },
+): Promise<void> {
+  await tx.query(
+    "DELETE FROM sign_in_limits WHERE scope = $1 AND subject_digest = $2",
+    [rule.scope, rule.digest],
+  )
+}
