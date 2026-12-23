@@ -386,4 +386,39 @@ describe("patient service", () => {
       run(CLINIC_A, OWNER_A, (scope) => svc.get(scope, gone.id)),
     ).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
+
+  it("maps Arabic-Indic and Eastern Arabic-Indic digits to ASCII in name search", async () => {
+    const svc = service()
+    await run(CLINIC_A, OWNER_A, (scope) =>
+      svc.create(scope, {
+        ...SECOND,
+        fullName: "مريض 1",
+        phoneE164: null,
+        nationalId: null,
+      }),
+    )
+    await run(CLINIC_A, OWNER_A, (scope) =>
+      svc.create(scope, {
+        ...SECOND,
+        fullName: "مريض ٢",
+        phoneE164: null,
+        nationalId: null,
+      }),
+    )
+
+    // ASCII-digit stored name matches Arabic-Indic, Eastern Arabic-Indic, and ASCII queries.
+    for (const q of ["مريض ١", "مريض ۱", "مريض 1"]) {
+      const res = await run(CLINIC_A, OWNER_A, (scope) =>
+        svc.list(scope, { q, page: 1, pageSize: 20 }),
+      )
+      expect(res.data.map((p) => p.fullName)).toEqual(["مريض 1"])
+    }
+
+    // Stored normalized names from normalizePatientName() preserve Arabic-Indic digits,
+    // so an ASCII-mapped search ("مريض 2") does not match stored "مريض ٢".
+    const arabicStored = await run(CLINIC_A, OWNER_A, (scope) =>
+      svc.list(scope, { q: "مريض ٢", page: 1, pageSize: 20 }),
+    )
+    expect(arabicStored.total).toBe(0)
+  })
 })

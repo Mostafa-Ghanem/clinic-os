@@ -139,7 +139,7 @@ export function planPatientSearch(q: string | undefined): PatientSearch {
   if (/^[0-9]{14}$/u.test(ascii)) {
     return { kind: "nationalId", value: ascii }
   }
-  const normalized = normalizePatientName(q)
+  const normalized = normalizePatientName(ascii)
   if (normalized.length === 0) return { kind: "none" }
   return { kind: "name", pattern: `${escapeLike(normalized)}%` }
 }
