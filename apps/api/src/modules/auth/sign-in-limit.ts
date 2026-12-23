@@ -2,7 +2,11 @@ import { createHmac } from "node:crypto"
 import { isIP } from "node:net"
 import type { Transaction } from "@clinic-os/db/db"
 import { AppError } from "../../lib/http.ts"
-import { consumeQuota, pruneExpiredQuotas } from "./sign-in-limit-repo.ts"
+import {
+  clearQuota,
+  consumeQuota,
+  pruneExpiredQuotas,
+} from "./sign-in-limit-repo.ts"
 
 const MINUTE_MS = 60 * 1000
 export const PAIR_LIMIT = 5
@@ -79,7 +83,12 @@ export const INVITE_WINDOW_MS = 15 * MINUTE_MS
 // The domain label keeps invite keys apart from every sign-in key.
 export function quotaDigest(
   secret: string,
-  domain: "client" | "pair" | "invite-accept",
+  domain:
+    | "client"
+    | "pair"
+    | "invite-accept"
+    | "password-change"
+    | "reset-address",
   value: string,
 ): Buffer {
   const key = createHmac("sha256", secret)
@@ -120,6 +129,52 @@ export async function countInviteStart(
     nowIso,
     expiresIso,
   )
+}
+
+export const CREDENTIAL_WINDOW_MS = 15 * MINUTE_MS
+export const CREDENTIAL_WINDOW_SECONDS = 15 * 60
+export const PASSWORD_CHANGE_LIMIT = 5
+export const RESET_ADDRESS_LIMIT = 20
+
+// Counts one credential attempt in a fixed window, in its own committed
+// transaction, before any password check. A refused attempt writes nothing.
+// The row uses the client scope under a credential-only domain label, so the
+// table needs no new scope value and no migration.
+export async function countCredentialAttempt(
+  tx: Transaction,
+  input: {
+    readonly secret: string
+    readonly domain: "password-change" | "reset-address"
+    readonly subject: string
+    readonly limit: number
+    readonly nowMs: number
+  },
+): Promise<boolean> {
+  const nowIso = new Date(input.nowMs).toISOString()
+  const expiresIso = new Date(input.nowMs + CREDENTIAL_WINDOW_MS).toISOString()
+  await pruneExpiredQuotas(tx, nowIso)
+  return consumeQuota(
+    tx,
+    {
+      scope: "client",
+      digest: quotaDigest(input.secret, input.domain, input.subject),
+      limit: input.limit,
+      windowMs: CREDENTIAL_WINDOW_MS,
+    },
+    nowIso,
+    expiresIso,
+  )
+}
+
+// A successful password change clears the account's counter.
+export async function clearPasswordChangeCount(
+  tx: Transaction,
+  input: { readonly secret: string; readonly subject: string },
+): Promise<void> {
+  await clearQuota(tx, {
+    scope: "client",
+    digest: quotaDigest(input.secret, "password-change", input.subject),
+  })
 }
 
 // Counts one sign-in attempt against the pair and the client quota. Both
