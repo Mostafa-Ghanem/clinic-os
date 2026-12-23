@@ -17,6 +17,19 @@ import { type AuditHistoryQuery, type AuditRow, listAuditRows } from "./repo.ts"
 
 const codeSchema = z.string().regex(/^[a-z][a-z_]{0,39}$/)
 const fieldNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/)
+// Only the service DTO's own field names can appear, so an unexpected stored
+// key never shows up, not even by name.
+const SERVICE_DTO_FIELDS: ReadonlySet<string> = new Set([
+  "nameAr",
+  "nameEn",
+  "kind",
+  "durationMin",
+  "pricePiastres",
+  "onlineVisible",
+  "providerIds",
+  "createdAt",
+  "updatedAt",
+])
 
 // Only these keys are ever returned, and only with the expected type.
 // Every other stored key, including reasons, notes and markers, is dropped.
@@ -79,7 +92,7 @@ function serviceSummary(diffJson: Record<string, unknown>): AuditSummary {
         JSON.stringify(before?.[name] ?? null) !==
         JSON.stringify(after?.[name] ?? null),
     )
-    .filter((name) => fieldNameSchema.safeParse(name).success)
+    .filter((name) => SERVICE_DTO_FIELDS.has(name))
     .sort()
   return auditSummarySchema.parse({ fields })
 }

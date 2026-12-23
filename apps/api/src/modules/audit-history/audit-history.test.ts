@@ -361,7 +361,7 @@ describe("redacted audit history", () => {
     expect(body.total).toBe(2)
     const byId = Object.fromEntries(body.data.map((row) => [row.id, row]))
     expect(byId[ROW.serviceB]?.summary).toEqual({
-      fields: ["pricePiastres", "privateMarker"],
+      fields: ["pricePiastres"],
     })
     expect(byId[ROW.unreadableB]?.summary).toEqual({})
     expect(body.data.some((row) => row.id === ROW.medicalViewB)).toBe(false)
