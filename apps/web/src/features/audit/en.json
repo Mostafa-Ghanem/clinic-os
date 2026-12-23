@@ -39,6 +39,7 @@
   "entity_payment": "Payment",
   "entity_cashbox_session": "Cashbox session",
   "entity_expense": "Expense",
+  "entity_medical_file_view": "Medical file view",
   "action_create": "Create",
   "action_update": "Update",
   "action_delete": "Delete",
