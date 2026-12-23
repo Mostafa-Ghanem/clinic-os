@@ -23,5 +23,6 @@
   "warnBanner": "Safety warnings",
   "print": "Print prescription",
   "open": "Prescription",
-  "back": "Back to the prescription"
+  "back": "Back to the prescription",
+  "saved": "Prescription saved"
 }

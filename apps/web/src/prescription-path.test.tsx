@@ -44,6 +44,16 @@ describe("visit to prescription to print", () => {
     expect(routeExists(`${visit}/prescription/print`)).toBe(true)
   })
 
+  it("prints the visit date in reading order", async () => {
+    const markup = await renderApp(
+      `${visit}/prescription/print`,
+      seededClient(),
+    )
+    expect(markup).toContain("ديسمبر")
+    // Forcing a whole Arabic date left to right puts the day after the year.
+    expect(markup).not.toMatch(/dir="ltr"[^>]*>[^<]*ديسمبر/)
+  })
+
   it("prints without the app header, clinic picker or sign-out", async () => {
     const markup = await renderApp(
       `${visit}/prescription/print`,

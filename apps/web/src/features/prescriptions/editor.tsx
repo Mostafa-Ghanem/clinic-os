@@ -550,7 +550,7 @@ function PrescriptionForm({
         <div className="flex items-center gap-2">
           {snap.savedSuccess && (
             <span role="status" className="text-sm text-emerald-700">
-              {translate(locale, "services.saved")}
+              {rxT(locale, "saved")}
             </span>
           )}
           {snap.savedStamp !== null && printHref !== undefined && (

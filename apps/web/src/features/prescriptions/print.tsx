@@ -458,7 +458,7 @@ export function PrescriptionPrintView({
               </span>
             )}
           </div>
-          <span dir="ltr" className="text-slate-600">
+          <span className="text-slate-600">
             {formatCairoDateTime(rx.visitAt, locale)}
           </span>
         </div>
@@ -485,9 +485,9 @@ export function PrescriptionPrintView({
                       <span dir="ltr">{item.position}.</span> {label}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-3 text-slate-700">
-                      <span dir="ltr">{item.dose}</span>
-                      <span dir="ltr">{item.frequency}</span>
-                      <span dir="ltr">{item.duration}</span>
+                      <span dir="auto">{item.dose}</span>
+                      <span dir="auto">{item.frequency}</span>
+                      <span dir="auto">{item.duration}</span>
                       {item.route !== null && <span>{item.route}</span>}
                     </div>
                   </li>
@@ -503,9 +503,7 @@ export function PrescriptionPrintView({
           {rx.nextVisitDate !== null && (
             <p className="text-sm">
               <strong>{rxT(locale, "nextVisitDate")}:</strong>{" "}
-              <span dir="ltr">
-                {formatCalendarDate(rx.nextVisitDate, locale)}
-              </span>
+              <span>{formatCalendarDate(rx.nextVisitDate, locale)}</span>
             </p>
           )}
         </div>
