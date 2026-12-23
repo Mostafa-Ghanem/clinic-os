@@ -26,6 +26,7 @@
   "saveRole": "Save role",
   "confirmDeactivate": "Confirm membership deactivation?",
   "confirmReactivate": "Confirm membership reactivation?",
+  "confirmRevoke": "Confirm invitation revocation?",
   "confirm": "Confirm",
   "cancel": "Cancel",
   "oneTimeLinkTitle": "One-time link",

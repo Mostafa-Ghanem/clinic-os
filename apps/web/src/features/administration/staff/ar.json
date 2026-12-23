@@ -26,6 +26,7 @@
   "saveRole": "حفظ الدور",
   "confirmDeactivate": "تأكيد إيقاف العضوية؟",
   "confirmReactivate": "تأكيد إعادة تفعيل العضوية؟",
+  "confirmRevoke": "تأكيد إلغاء الدعوة؟",
   "confirm": "تأكيد",
   "cancel": "إلغاء",
   "oneTimeLinkTitle": "رابط لمرة واحدة",

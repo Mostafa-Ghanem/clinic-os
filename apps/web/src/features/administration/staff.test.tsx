@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "../../lib/client.ts"
+import arStaff from "./staff/ar.json" with { type: "json" }
+import enStaff from "./staff/en.json" with { type: "json" }
 import {
   buildInviteLink,
   buildRolePatch,
@@ -63,6 +65,48 @@ function seededClient(
 }
 
 describe("owner staff and invitation controls", () => {
+  it("shows revoke without its confirmation and makes no request on render", () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const ownerOnly: AdminStaffDto[] = [
+      {
+        membershipId: OWNER_MEM,
+        userId: OWNER_USER,
+        name: "د. أحمد علي",
+        role: "owner",
+        active: true,
+      },
+    ]
+    const client = seededClient(ownerOnly, [
+      {
+        id: INVITE_1,
+        email: "nurse@example.test",
+        role: "nurse",
+        managed: false,
+        expiresAt: EXPIRES,
+      },
+    ])
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <StaffPage
+          locale="ar"
+          membership={{ clinicId: CLINIC_A, role: "owner" }}
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(html).toContain("إلغاء الدعوة")
+    expect(html).not.toContain(arStaff.confirmRevoke)
+    expect(html).not.toContain('role="alertdialog"')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("has the revoke confirmation copy in both locales", () => {
+    expect(arStaff.confirmRevoke).toBe("تأكيد إلغاء الدعوة؟")
+    expect(enStaff.confirmRevoke).toBe("Confirm invitation revocation?")
+  })
+
   it("renders five invite choices for owner and no edit controls on owner row", () => {
     const ownerOnly: AdminStaffDto[] = [
       {
