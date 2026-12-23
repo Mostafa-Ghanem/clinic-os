@@ -20,5 +20,13 @@
   "saved": "Booking saved, booking code",
   "slotTaken": "This time is no longer available. Choose another time",
   "allProviders": "All providers",
-  "actions": "Actions"
+  "actions": "Actions",
+  "confirmAction": "Confirm",
+  "arrivedAction": "Mark arrived",
+  "noShowAction": "Mark no-show",
+  "cancelAction": "Cancel appointment",
+  "cancelTitle": "Cancel this appointment?",
+  "cancelWarning": "A cancelled appointment cannot be restored.",
+  "cancelYes": "Yes, cancel it",
+  "cancelNo": "No, keep it"
 }

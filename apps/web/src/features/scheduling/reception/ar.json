@@ -20,5 +20,13 @@
   "saved": "تم حفظ الحجز، رمز الحجز",
   "slotTaken": "هذا الوقت لم يعد متاحًا. اختر وقتًا آخر",
   "allProviders": "كل الأطباء",
-  "actions": "الإجراءات"
+  "actions": "الإجراءات",
+  "confirmAction": "أكّد الموعد",
+  "arrivedAction": "سجّل الوصول",
+  "noShowAction": "سجّل عدم الحضور",
+  "cancelAction": "إلغاء الموعد",
+  "cancelTitle": "إلغاء هذا الموعد؟",
+  "cancelWarning": "لا يمكن استعادة الموعد بعد إلغائه.",
+  "cancelYes": "نعم، ألغِ الموعد",
+  "cancelNo": "لا، أبقِ الموعد"
 }

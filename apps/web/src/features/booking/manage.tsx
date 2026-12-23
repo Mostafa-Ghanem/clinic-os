@@ -11,6 +11,7 @@ import {
   formatCairoDateTime,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { ConfirmCancel } from "../confirm-cancel.tsx"
 import type { BookingSummary } from "./confirm.tsx"
 import arMessages from "./manage/ar.json" with { type: "json" }
 import enMessages from "./manage/en.json" with { type: "json" }
@@ -236,10 +237,14 @@ export function BookingManage({
                 >
                   {t(locale, "reschedule")}
                 </Button>
-                <Button
-                  type="button"
+                <ConfirmCancel
+                  triggerLabel={t(locale, "cancel")}
+                  title={t(locale, "cancelTitle")}
+                  description={t(locale, "cancelWarning")}
+                  confirmLabel={t(locale, "cancelYes")}
+                  keepLabel={t(locale, "cancelNo")}
                   disabled={busy}
-                  onClick={() =>
+                  onConfirm={() =>
                     void runAction(
                       {
                         token: receipt.manageToken as string,
@@ -248,9 +253,7 @@ export function BookingManage({
                       "cancelled",
                     )
                   }
-                >
-                  {t(locale, "cancel")}
-                </Button>
+                />
               </div>
             </>
           ) : null}

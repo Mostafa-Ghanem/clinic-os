@@ -28,6 +28,7 @@ import {
   formatCairoTime,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { ConfirmCancel } from "../confirm-cancel.tsx"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
 import {
@@ -342,6 +343,16 @@ function byStartsAt(
   return a.startsAt < b.startsAt ? -1 : 1
 }
 
+// Buttons name the action; the status column names the state.
+function actionLabel(to: AppointmentStatus, locale: Locale): string {
+  if (to === "confirmed") return receptionT(locale, "confirmAction")
+  if (to === "arrived") return receptionT(locale, "arrivedAction")
+  if (to === "no_show") return receptionT(locale, "noShowAction")
+  if (to === "in_room") return calendarT(locale, "enterRoom")
+  if (to === "done") return calendarT(locale, "finish")
+  return receptionT(locale, "cancelAction")
+}
+
 export function ReceptionAppointments(props: ReceptionAppointmentsProps) {
   // A clinic switch remounts the screen, which resets every choice.
   return <ReceptionScreen key={props.membership.clinicId} {...props} />
@@ -640,21 +651,31 @@ function ReceptionScreen({
                       <td className="py-2">{c(appointment.status)}</td>
                       {canWrite ? (
                         <td className="space-x-2 py-2 space-x-reverse">
-                          {actions.map((status) => (
-                            <Button
-                              key={status}
-                              variant="secondary"
-                              disabled={pending}
-                              onClick={() =>
-                                act.mutate({
-                                  id: appointment.id,
-                                  status,
-                                })
-                              }
-                            >
-                              {c(status)}
-                            </Button>
-                          ))}
+                          {actions.map((status) => {
+                            const change = () =>
+                              act.mutate({ id: appointment.id, status })
+                            return status === "cancelled" ? (
+                              <ConfirmCancel
+                                key={status}
+                                triggerLabel={actionLabel(status, locale)}
+                                title={t("cancelTitle")}
+                                description={`${appointment.patientName} · ${formatCairoTime(appointment.startsAt, locale)} · ${t("cancelWarning")}`}
+                                confirmLabel={t("cancelYes")}
+                                keepLabel={t("cancelNo")}
+                                disabled={pending}
+                                onConfirm={change}
+                              />
+                            ) : (
+                              <Button
+                                key={status}
+                                variant="secondary"
+                                disabled={pending}
+                                onClick={change}
+                              >
+                                {actionLabel(status, locale)}
+                              </Button>
+                            )
+                          })}
                           <RescheduleAction
                             locale={locale}
                             clinicId={clinicId}

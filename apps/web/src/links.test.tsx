@@ -68,6 +68,17 @@ describe("links between staff screens", () => {
     expect(hrefs.filter((href) => !routeExists(href))).toEqual([])
   })
 
+  it("names row buttons as actions and puts cancel behind a dialog", async () => {
+    const markup = await renderApp(
+      `/reception/clinics/${APP_CLINIC}/appointments`,
+      seededClient(),
+    )
+    expect(markup).toContain(">أكّد الموعد</button>")
+    expect(markup).toContain(">سجّل الوصول</button>")
+    expect(markup).not.toContain(">ملغى</button>")
+    expect(markup).toMatch(/aria-haspopup="dialog"[^>]*>إلغاء الموعد</)
+  })
+
   it("answers an unknown address in Arabic with a way back", async () => {
     const markup = await renderApp("/app/nothing-here")
     expect(markup).toContain("الصفحة غير موجودة")
