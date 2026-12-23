@@ -119,6 +119,15 @@ function readNodeEnv(value: string | undefined): RuntimeConfig["nodeEnv"] {
   throw new Error("NODE_ENV must be production, development, or test")
 }
 
+// Catches placeholders, not weak randomness: a value is refused when it has
+// very few different characters or only repeats a shorter one.
+function assertUnpredictable(name: string, value: string | undefined): void {
+  if (value === undefined) return
+  if (new Set(value).size < 8 || /^(.+?)\1+$/su.test(value)) {
+    throw new Error(`${name} is too predictable; generate a random value`)
+  }
+}
+
 function assertDistinctSecrets(
   entries: ReadonlyArray<readonly [string, string | undefined]>,
 ): void {
@@ -264,7 +273,27 @@ function readDatabase(
   ) {
     throw new Error("CLINIC_DATABASE_URL must be a PostgreSQL URL")
   }
+  if (production) assertVerifiedConnection(url)
   return { mode: "postgres", url: databaseUrl }
+}
+
+// Clinical data must not cross a network unless the server is authenticated.
+// These query parameters can override the host or TLS settings checked here.
+function assertVerifiedConnection(url: URL): void {
+  for (const name of ["host", "hostaddr", "ssl", "uselibpqcompat"]) {
+    if (url.searchParams.has(name)) {
+      throw new Error(
+        `CLINIC_DATABASE_URL must not set ${name} as a parameter in production`,
+      )
+    }
+  }
+  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return
+  const modes = url.searchParams.getAll("sslmode")
+  if (modes.length !== 1 || modes[0] !== "verify-full") {
+    throw new Error(
+      "CLINIC_DATABASE_URL needs sslmode=verify-full for a remote production database",
+    )
+  }
 }
 
 // Loopback and the reserved names that can never resolve on the internet.
@@ -289,6 +318,10 @@ export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
     env.CLINIC_BOOTSTRAP_TOKEN,
     "CLINIC_BOOTSTRAP_TOKEN",
   )
+  if (production) {
+    assertUnpredictable("CLINIC_AUTH_SECRET", authSecret)
+    assertUnpredictable("CLINIC_BOOTSTRAP_TOKEN", bootstrapToken)
+  }
   if (production && origin.protocol !== "https:") {
     throw new Error("Production requires an HTTPS CLINIC_ORIGIN")
   }

@@ -209,4 +209,69 @@ describe("readRuntimeConfig", () => {
       }),
     ).toThrow("CLINIC_ATTACHMENT_ROOT must be an absolute path")
   })
+
+  describe("production credentials", () => {
+    const production = (extra: Record<string, string>) =>
+      readRuntimeConfig({
+        NODE_ENV: "production",
+        CLINIC_ORIGIN: "https://clinic.example.test",
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_DATABASE_URL: postgresUrl,
+        ...extra,
+      })
+    const remote = "postgresql://clinic_runtime@db.example.test:5432/clinic_os"
+
+    it.each([
+      ["one repeated character", "a".repeat(32)],
+      ["a repeated word", "changeme-".repeat(5)],
+      ["a few characters", "0101100110100110010110011010010110"],
+    ])("refuses a secret made of %s", (_name, value) => {
+      for (const name of ["CLINIC_AUTH_SECRET", "CLINIC_BOOTSTRAP_TOKEN"]) {
+        let message = ""
+        try {
+          production({ [name]: value })
+        } catch (error) {
+          message = String(error)
+        }
+        expect(message).toContain(`${name} is too predictable`)
+        expect(message).not.toContain(value)
+      }
+    })
+
+    it("accepts random hex and base64 secrets", () => {
+      for (const value of [
+        "9f2c61d07ab34e58c1f06d9b24a7e385",
+        "q0Zr7m3Hc1VtXy9LwKp2Nd8sGf5JbEaU6iRoTzQhWkM=",
+      ])
+        expect(production({ CLINIC_AUTH_SECRET: value }).authSecret).toBe(value)
+    })
+
+    it.each([
+      remote,
+      `${remote}?sslmode=disable`,
+      `${remote}?sslmode=no-verify`,
+      `${remote}?sslmode=require`,
+      `${remote}?sslmode=verify-full&sslmode=disable`,
+      `${postgresUrl}?host=db.example.test`,
+      `${remote}?sslmode=verify-full&host=other.example.test`,
+      "postgresql://clinic_runtime@localhost.example.test/clinic_os",
+    ])("refuses the unverified remote database %s", (url) => {
+      expect(() => production({ CLINIC_DATABASE_URL: url })).toThrow(
+        "CLINIC_DATABASE_URL",
+      )
+    })
+
+    it("accepts verified remote and loopback databases", () => {
+      for (const url of [
+        `${remote}?sslmode=verify-full`,
+        `${remote}?sslmode=verify-full&sslrootcert=/etc/clinic/ca.pem`,
+        postgresUrl,
+        "postgresql://clinic_runtime@[::1]:5432/clinic_os",
+      ])
+        expect(production({ CLINIC_DATABASE_URL: url }).database).toEqual({
+          mode: "postgres",
+          url,
+        })
+    })
+  })
 })
