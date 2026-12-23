@@ -2,6 +2,7 @@ import type { Hono } from "hono"
 import type { HttpEnv } from "../lib/http.ts"
 import { registerAppointmentRoutes } from "../modules/appointments/routes.ts"
 import type { AuthSetup } from "../modules/auth/routes.ts"
+import { appointmentDepositPort } from "../modules/booking/deposits.ts"
 import { registerWaitingRoomRoutes } from "../modules/waiting-room/routes.ts"
 import { registerWorkingHoursRoutes } from "../modules/working-hours/routes.ts"
 
@@ -48,6 +49,8 @@ export function registerScheduling(
   registerAppointmentRoutes(app, {
     database: auth.database,
     config: auth.config,
+    // Always on: deposit rows bind staff even while online booking is off.
+    deposits: appointmentDepositPort,
     ...(deps.appointments ?? {}),
   })
   registerWaitingRoomRoutes(app, {

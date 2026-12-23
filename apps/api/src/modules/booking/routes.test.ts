@@ -5,6 +5,7 @@ import { memberships, providers, users } from "@clinic-os/db/schema/staff"
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
+import type { BookingSetup } from "./routes.ts"
 
 const id = (n: number) =>
   `018f2f0f-0000-7000-8000-${String(n).padStart(12, "0")}`
@@ -88,6 +89,7 @@ function buildApp(withSms = true) {
       ...(withSms
         ? {
             sms: {
+              synthetic: true,
               async send({ code }) {
                 lastCode = code
               },
@@ -198,6 +200,22 @@ describe("public booking routes", () => {
     expect(cancelled.data.manageToken).toBeNull()
   })
 
+  it("refuses to start with live texts and no bot check", () => {
+    const mount = (extra: Partial<BookingSetup>) =>
+      createApp({
+        logger: () => undefined,
+        booking: { database: db.database, secret, otpSecret, ...extra },
+      })
+    const live = { send: async () => undefined }
+    const botCheck = { verify: async () => true }
+    expect(() => mount({ sms: live })).toThrow("Live SMS requires a bot check")
+    expect(() => mount({ requireBotCheck: true })).toThrow(
+      "bot check is required",
+    )
+    expect(() => mount({ sms: live, botCheck })).not.toThrow()
+    expect(() => mount({ sms: { ...live, synthetic: true } })).not.toThrow()
+  })
+
   it("fails closed when sms port is omitted on challenges", async () => {
     const app = buildApp(false)
     const res = await app.request(
@@ -205,5 +223,52 @@ describe("public booking routes", () => {
       json({ phoneE164: "+201112345678" }),
     )
     expect(res.status).toBe(500)
+  })
+
+  it("passes the visitor's token to the bot check and sends nothing when it fails", async () => {
+    const seen: unknown[] = []
+    let texts = 0
+    // A day later, so the client quota spent by the other tests has ended.
+    const dayAfter = new Date(Date.parse(now) + 86_400_000)
+    const app = createApp({
+      logger: () => undefined,
+      booking: {
+        database: db.database,
+        secret,
+        otpSecret,
+        clock: () => dayAfter,
+        newId: () => id(sequence++),
+        sms: {
+          send: async () => {
+            texts += 1
+          },
+        },
+        botCheck: {
+          verify: async (input) => {
+            seen.push(input)
+            return input.token === "synthetic-good-token"
+          },
+        },
+      },
+    })
+    const ask = (body: object) =>
+      app.request("/v1/public/clinics/route-test/challenges", json(body))
+    const phoneE164 = "+201212345678"
+    expect((await ask({ phoneE164 })).status).toBe(403)
+    expect((await ask({ phoneE164, botToken: "bad" })).status).toBe(403)
+    expect(texts).toBe(0)
+    const accepted = await ask({ phoneE164, botToken: "synthetic-good-token" })
+    expect(accepted.status).toBe(200)
+    expect(texts).toBe(1)
+    expect(seen.at(-1)).toMatchObject({
+      token: "synthetic-good-token",
+      slug: "route-test",
+    })
+
+    // The paid check itself is limited per client as well.
+    const checks = seen.length
+    for (let attempt = 0; attempt < 12; attempt += 1)
+      await ask({ phoneE164, botToken: "bad" })
+    expect(seen.length - checks).toBeLessThan(10)
   })
 })

@@ -47,12 +47,21 @@ Waiting list
 - Decline, expiry, a failed send or staff removal passes the slot on. The same
   person is not asked twice about the same time.
 - Accepted bookings have source `online` and follow the clinic booking mode and
-  deposit setting (`booked` when approval or a deposit is needed). No deposit
-  record and no patient manage link are created.
+  deposit setting (`booked` when approval or a deposit is needed). A required
+  deposit is requested in the same transaction, through the port online booking
+  uses; if the request fails, nothing is booked. No patient manage link is
+  created. Deposits are set per clinic; services have no deposit of their own.
 - Sending uses the messaging channel port: clinic reminder channel, SMS fallback
   if enabled, 3 attempts, one idempotency key per offer. Phones that opted out of
   reminders are skipped. The text is fixed Arabic, not an editable template.
-  Offers are not rows in `outbound_messages`.
+  Offers are not rows in `outbound_messages`. A STOP reply to an offer opts the
+  phone out; delivery reports for offers change nothing.
+- Offer texts count against the same clinic and system ceilings as booking
+  codes. At a ceiling the offer waits (retried every 10 minutes) and may expire.
+  Reminder and follow-up texts are not counted.
+- A restore withdraws pending offers, requeues their patients and revokes open
+  pre-visit links.
+- Reception cannot link a phone match once the booking has a pre-visit form.
 - Only the fake channels exist. The runtime sends every 60 seconds, and only when
   the synthetic booking runtime is configured, for its configured clinics. The
   link is `<trusted origin>/waitlist#<token>`; that page does not exist yet.
@@ -78,8 +87,6 @@ Skipped locally, run by the Clinic CI workflow:
 The public link routes count one quota, per caller address. Nothing is keyed by
 clinic, link or phone, so a stranger cannot spend a patient's or a clinic's
 allowance. Callers behind one shared address (carrier NAT) share that counter.
-The booking phone-quota fix on `task/security-fixes-2` (0129962) is not part of
-this branch; both edit `booking/limits.ts` and `booking/routes.ts`.
 
 ## Still needed
 

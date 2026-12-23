@@ -12,10 +12,11 @@ import { v7 as uuidv7 } from "uuid"
 import { AppError, type HttpEnv, jsonBody, parseInput } from "../../lib/http.ts"
 import { type BookingPorts, createBookingService } from "./booking-service.ts"
 import { getPublicCatalog, getPublicSlots } from "./catalog-service.ts"
+import { holdsOpenChallenge } from "./challenge-service.ts"
 import { enforcePublicLimit, resolveBookingClientAddress } from "./limits.ts"
 import { createManageService, type ManagePorts } from "./manage.ts"
 import { type BotCheckPort, deliverOtp, type SmsPort } from "./otp.ts"
-import { withPublished } from "./scope.ts"
+import { lookupPublished, withPublished } from "./scope.ts"
 
 export interface BookingSetup {
   readonly database: Database
@@ -75,6 +76,13 @@ export function mountBookingRoutes(
   app: Hono<HttpEnv>,
   setup: BookingSetup,
 ): void {
+  // Both checks run at startup, so a missing bot check cannot go unnoticed.
+  if (setup.botCheck === undefined) {
+    if (setup.requireBotCheck === true)
+      throw new Error("A bot check is required but none is configured")
+    if (setup.sms !== undefined && setup.sms.synthetic !== true)
+      throw new Error("Live SMS requires a bot check")
+  }
   const clock = setup.clock ?? (() => new Date())
   const newId = setup.newId ?? uuidv7
   const newCode = setup.newCode ?? defaultOtpCode
@@ -149,9 +157,12 @@ export function mountBookingRoutes(
       "body",
       16 * 1024,
     )
-    if (setup.requireBotCheck && !setup.botCheck) {
-      throw new AppError("INTERNAL_ERROR")
-    }
+    await enforcePublicLimit(setup.database, {
+      operation: "challenge-client",
+      secret: setup.secret,
+      client,
+      nowMs: clock().getTime(),
+    })
     if (setup.botCheck) {
       const botOk = await setup.botCheck.verify({
         ...(input.botToken === undefined ? {} : { token: input.botToken }),
@@ -160,6 +171,8 @@ export function mountBookingRoutes(
       })
       if (!botOk) throw new AppError("FORBIDDEN")
     }
+    // Phone quotas are shared, so an unknown clinic must fail before them.
+    await lookupPublished(setup.database, slug)
     await enforcePublicLimit(setup.database, {
       operation: "challenge",
       secret: setup.secret,
@@ -205,6 +218,20 @@ export function mountBookingRoutes(
       slug,
       phoneE164: input.phoneE164,
     })
+    // The shared phone quota counts only callers who hold the live challenge.
+    // book() repeats the check under a lock and rejects everyone else.
+    const holdsChallenge = await withPublished(setup.database, slug, (scope) =>
+      holdsOpenChallenge(scope, input, clock().toISOString(), setup.otpSecret),
+    )
+    if (holdsChallenge) {
+      await enforcePublicLimit(setup.database, {
+        operation: "otp-verify-phone",
+        secret: setup.secret,
+        nowMs: clock().getTime(),
+        slug,
+        phoneE164: input.phoneE164,
+      })
+    }
     const receipt = await book(setup.database, slug, input, setup.otpSecret)
     return context.json({ data: receipt }, 201)
   })

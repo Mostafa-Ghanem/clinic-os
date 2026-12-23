@@ -347,6 +347,7 @@ export async function claimUnsentOffers(
       attempts: waitlistOffers.sendAttempts,
       phoneE164: patients.phoneE164,
       clinicName: clinics.name,
+      clinicSlug: clinics.slug,
       channel: clinics.reminderChannel,
       smsFallback: clinics.smsFallback,
     })

@@ -10,6 +10,7 @@ import type { Hono } from "hono"
 import { requirePermission } from "../../lib/guard.ts"
 import { type HttpEnv, jsonBody, parseInput } from "../../lib/http.ts"
 import type { AuthConfig } from "../auth/instance.ts"
+import type { BookingPorts } from "../booking/booking-service.ts"
 import {
   limitPatientLink,
   PATIENT_LINK_BODY_BYTES,
@@ -22,6 +23,7 @@ export interface WaitlistSetup {
   readonly trustedRelays?: ReadonlySet<string>
   readonly clock?: () => Date
   readonly newId?: () => Id
+  readonly reserveDeposit?: BookingPorts["reserveDeposit"]
 }
 
 export function registerWaitlistRoutes(
@@ -33,6 +35,9 @@ export function registerWaitlistRoutes(
     secret: setup.config.secret,
     clock,
     ...(setup.newId === undefined ? {} : { newId: setup.newId }),
+    ...(setup.reserveDeposit === undefined
+      ? {}
+      : { reserveDeposit: setup.reserveDeposit }),
   })
   const limits = {
     database: setup.database,

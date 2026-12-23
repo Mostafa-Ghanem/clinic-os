@@ -2,6 +2,8 @@ import { createHash } from "node:crypto"
 import type { Id } from "@clinic-os/shared/base"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { registerAppointmentRoutes } from "../appointments/routes.ts"
+import { createFakeDepositPort } from "../booking/deposits.ts"
+import { processMessageCallback } from "../messaging/callbacks.ts"
 import { createFakeChannels } from "../messaging/channels.ts"
 import {
   A,
@@ -20,6 +22,10 @@ import { registerWaitlistRoutes } from "./routes.ts"
 
 let fixture: Fixture
 let nowMs = Date.now()
+let depositRequestFails = false
+const deposits = createFakeDepositPort({
+  capability: { enabled: true, provider: "fake" },
+})
 
 const staff = `/v1/clinics/${A.clinic}`
 const second = fid(0xa300)
@@ -31,6 +37,11 @@ beforeAll(async () => {
       database: db.database,
       config,
       clock: () => new Date(nowMs),
+      reserveDeposit: async (...args) => {
+        await deposits.reserveDeposit(...args)
+        // Fails after writing, so only a shared transaction can undo it.
+        if (depositRequestFails) throw new Error("synthetic deposit failure")
+      },
     })
     registerAppointmentRoutes(app, { database: db.database, config })
   })
@@ -48,6 +59,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   nowMs = Date.now()
+  depositRequestFails = false
+  await fixture.db.admin.query("DELETE FROM booking_deposits")
+  await fixture.db.admin.query(
+    "UPDATE clinics SET deposit_piastres = 0, reminder_channel = 'chat', sms_fallback = false, published = false",
+  )
   for (const table of [
     "sign_in_limits",
     "waitlist_offers",
@@ -121,12 +137,16 @@ async function offers() {
   return result.rows
 }
 
-function dispatcher(channels = createFakeChannels()) {
+function dispatcher(
+  channels = createFakeChannels(),
+  reserveText: (slug: string) => Promise<boolean> = async () => true,
+) {
   const tick = createWaitlistDispatcher({
     runInClinic: (clinicId, fn) =>
       inClinic(fixture.db, clinicId, (tx) => fn({ clinicId, orm: tx.orm })),
     channels,
     secret: config.secret,
+    reserveText,
     publicOrigin: ORIGIN,
     now: () => new Date(nowMs).toISOString(),
   })
@@ -304,6 +324,153 @@ describe("waiting list", () => {
       { status: "withdrawn" },
       { entry_id: next, status: "pending" },
     ])
+  })
+
+  const requireDeposit = () =>
+    fixture.db.admin.query(
+      "UPDATE clinics SET deposit_piastres = 5000, booking_mode = 'instant' WHERE id = $1",
+      [A.clinic],
+    )
+
+  async function offeredToken(): Promise<string> {
+    await join(second)
+    await cancelAppointment()
+    const { channels, tick } = dispatcher()
+    await tick()
+    return linkIn(channels.chat.accepted[0]?.text)
+  }
+
+  const depositRows = async () =>
+    (
+      await fixture.db.admin.query<{
+        status: string
+        amount_piastres: number
+        appointment_status: string
+      }>(
+        `SELECT d.status, d.amount_piastres, a.status AS appointment_status
+         FROM booking_deposits d
+         JOIN appointments a ON a.clinic_id = d.clinic_id AND a.id = d.appointment_id`,
+      )
+    ).rows
+
+  // Every fixture clinic is unpublished, so this also covers that case.
+  it("requests the clinic's deposit when an offer is accepted", async () => {
+    await requireDeposit()
+    const token = await offeredToken()
+    const accepted = await respond(token, "accept")
+    expect(accepted.status).toBe(200)
+    expect(await accepted.json()).toMatchObject({
+      data: { status: "booked", depositStatus: "pending" },
+    })
+    expect(await depositRows()).toEqual([
+      {
+        status: "pending",
+        amount_piastres: 5000,
+        appointment_status: "booked",
+      },
+    ])
+    expect((await respond(token, "accept")).status).toBe(400)
+    expect(await depositRows()).toHaveLength(1)
+  })
+
+  it("books nothing when the deposit request fails", async () => {
+    await requireDeposit()
+    const token = await offeredToken()
+    depositRequestFails = true
+    expect((await respond(token, "accept")).status).toBe(500)
+    expect(await depositRows()).toEqual([])
+    const booked = await fixture.db.admin.query(
+      "SELECT 1 FROM appointments WHERE patient_id = $1",
+      [second],
+    )
+    expect(booked.rows).toHaveLength(0)
+    expect((await offers())[0]?.status).toBe("pending")
+
+    depositRequestFails = false
+    expect((await respond(token, "accept")).status).toBe(200)
+  })
+
+  it("holds a text while a ceiling is full, without spending an attempt", async () => {
+    await fixture.db.admin.query("UPDATE clinics SET reminder_channel = 'sms'")
+    await join(second)
+    await cancelAppointment()
+    const channels = createFakeChannels()
+    const full = dispatcher(channels, async () => false)
+    expect(await full.tick()).toEqual({ sent: 0 })
+    expect(channels.sms.accepted).toHaveLength(0)
+    expect((await offers())[0]).toMatchObject({
+      status: "pending",
+      send_status: "pending",
+    })
+    const attempts = await fixture.db.admin.query<{ n: number }>(
+      "SELECT send_attempts::int AS n FROM waitlist_offers",
+    )
+    expect(attempts.rows[0]?.n).toBe(0)
+
+    nowMs += 11 * 60_000
+    const slugs: string[] = []
+    const open = dispatcher(channels, async (slug) => {
+      slugs.push(slug)
+      return true
+    })
+    expect(await open.tick()).toEqual({ sent: 1 })
+    expect(slugs).toEqual([`engagement-${0xa000}`])
+    expect(channels.sms.accepted).toHaveLength(1)
+  })
+
+  it("applies the ceiling to the text that replaces a rejected chat message", async () => {
+    await fixture.db.admin.query("UPDATE clinics SET sms_fallback = true")
+    await join(second)
+    await cancelAppointment()
+    const channels = createFakeChannels()
+    channels.chat.failNext("rejected")
+    await dispatcher(channels, async () => false).tick()
+    expect(channels.sms.accepted).toHaveLength(0)
+    expect((await offers())[0]).toMatchObject({ status: "pending" })
+  })
+
+  it("honours a STOP reply to an offer text", async () => {
+    await join(second)
+    await cancelAppointment()
+    const { channels, tick } = dispatcher()
+    await tick()
+    const sent = await fixture.db.admin.query<{ provider_msg_id: string }>(
+      "SELECT provider_msg_id FROM waitlist_offers",
+    )
+    expect(channels.chat.accepted).toHaveLength(1)
+    const report = (status: "delivered" | "stop", eventId: string) =>
+      processMessageCallback("{}", "synthetic", {
+        runInClinic: (clinicId, fn) =>
+          inClinic(fixture.db, clinicId, (tx) => fn({ clinicId, orm: tx.orm })),
+        verifier: {
+          verify: () => ({
+            clinicId: A.clinic,
+            eventId,
+            providerMessageId: sent.rows[0]?.provider_msg_id ?? "",
+            channel: "chat",
+            occurredAt: new Date(nowMs).toISOString(),
+            signedAt: new Date(nowMs).toISOString(),
+            status,
+          }),
+        },
+        newId: () => fid(eventId === "stop" ? 0xa500 : 0xa501),
+        clock: () => new Date(nowMs),
+      })
+
+    expect(await report("delivered", "delivered")).toMatchObject({
+      ok: true,
+      applied: false,
+    })
+    expect(await report("stop", "stop")).toMatchObject({
+      ok: true,
+      applied: true,
+    })
+    const stopped = await fixture.db.admin.query(
+      "SELECT 1 FROM reminder_preferences WHERE phone_e164 = '+201000000001' AND stopped_at IS NOT NULL",
+    )
+    expect(stopped.rows).toHaveLength(1)
+    await fixture.db.admin.query("DELETE FROM reminder_preferences")
+    await fixture.db.admin.query("DELETE FROM callback_events")
   })
 
   it("enforces permissions, validation and clinic isolation", async () => {

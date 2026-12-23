@@ -263,6 +263,7 @@ describe.skipIf(!isPostgresMode)(
           }),
         channels: createFakeChannels(),
         secret: config.secret,
+        reserveText: async () => true,
         publicOrigin: config.trustedOrigin,
         now: () => new Date(Date.now() + 3 * 60 * 60_000).toISOString(),
       })(A.clinic)

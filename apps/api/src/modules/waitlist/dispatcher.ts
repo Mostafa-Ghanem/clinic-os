@@ -12,6 +12,7 @@ import { waitlistToken } from "./token.ts"
 const LEASE_MS = 60_000
 const RETRY_MS = 60_000
 const MAX_ATTEMPTS = 3
+const CEILING_RETRY_MS = 10 * 60_000
 
 export interface WaitlistDispatcherDeps {
   readonly runInClinic: <T>(
@@ -20,6 +21,8 @@ export interface WaitlistDispatcherDeps {
   ) => Promise<T>
   readonly channels: MessageChannels
   readonly secret: string
+  // Spends one text from the clinic and system ceilings; false when full.
+  readonly reserveText: (clinicSlug: string) => Promise<boolean>
   readonly publicOrigin: string
   readonly now: () => Instant
   readonly newId?: () => Id
@@ -56,13 +59,39 @@ export function createWaitlistDispatcher(deps: WaitlistDispatcherDeps) {
           link: `${deps.publicOrigin}/waitlist#${token}`,
         }),
       }
-      let result: SendResult = await deps.channels[offer.channel].send(request)
+      const sendText = async (): Promise<SendResult | undefined> =>
+        (await deps.reserveText(offer.clinicSlug))
+          ? deps.channels.sms.send(request)
+          : undefined
+      let result: SendResult | undefined =
+        offer.channel === "sms"
+          ? await sendText()
+          : await deps.channels.chat.send(request)
       if (
-        result.kind === "permanent" &&
+        result?.kind === "permanent" &&
         offer.channel === "chat" &&
         offer.smsFallback
       ) {
-        result = await deps.channels.sms.send(request)
+        result = await sendText()
+      }
+      // A full ceiling is not a failed send: wait, and let the offer expire.
+      if (result === undefined) {
+        const held = deps.now()
+        await deps.runInClinic(clinicId, (scope) =>
+          recordSend(
+            scope,
+            offer.id,
+            {
+              sendStatus: "pending",
+              sendAttempts: offer.attempts,
+              nextSendAt: new Date(
+                Date.parse(held) + CEILING_RETRY_MS,
+              ).toISOString(),
+            },
+            held,
+          ),
+        )
+        continue
       }
       const attempts = offer.attempts + 1
       const at = deps.now()

@@ -73,6 +73,10 @@ export function registerMessageCallbackRoutes(
           return fn({ clinicId, orm: tx.orm })
         }),
     })
+    if (!result.ok && result.reason === "unknown_message") {
+      context.header("Retry-After", "30")
+      return context.json({ ok: false }, 503)
+    }
     if (!result.ok) {
       throw new AppError(
         result.reason === "invalid_body"

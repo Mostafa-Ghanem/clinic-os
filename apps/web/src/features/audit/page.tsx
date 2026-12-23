@@ -198,6 +198,9 @@ export function formatAuditSummary(
   locale: Locale,
 ): string {
   const parts: string[] = []
+  if (summary.needsReview === true) {
+    parts.push(auditT(locale, "needsReview"))
+  }
   if (summary.amountPiastres !== undefined) {
     parts.push(
       `${auditT(locale, "summaryAmount")}: ${formatEgp(summary.amountPiastres, locale)}`,

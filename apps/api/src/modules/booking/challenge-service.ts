@@ -3,6 +3,7 @@ import { bookingChallengeRequestSchema } from "@clinic-os/shared/booking"
 import {
   createChallenge,
   lockChallenge,
+  readChallenge,
   updateChallenge,
 } from "./challenge-repo.ts"
 import type { PublishedClinicContext } from "./scope.ts"
@@ -129,13 +130,15 @@ export async function issueChallenge(
   return { challengeId: row.id, generation, challengeHandle, expiresAt, code }
 }
 
-export async function verifyAndConsume(
-  scope: PublishedClinicContext,
-  input: { phoneE164: string; challengeHandle: string; code: string },
+type ChallengeRow = NonNullable<Awaited<ReturnType<typeof readChallenge>>>
+
+function acceptsHandle(
+  row: ChallengeRow | undefined,
+  clinicId: string,
+  challengeHandle: string,
   now: string,
   secret: Buffer,
-): Promise<ChallengeVerification> {
-  const row = await lockChallenge(scope, input.phoneE164)
+): row is ChallengeRow {
   if (
     row === undefined ||
     row.consumedAt !== null ||
@@ -144,17 +147,42 @@ export async function verifyAndConsume(
     row.attempts >= 5 ||
     (row.lockedUntil !== null && Date.parse(row.lockedUntil) > Date.parse(now))
   )
-    return invalid
-  if (!/^[A-Za-z0-9_-]{43}$/.test(input.challengeHandle)) return invalid
-  const expectedHandle = Buffer.from(
-    createChallengeHandle(secret, scope.clinicId, row.id, row.generation),
-    "utf8",
+    return false
+  if (!/^[A-Za-z0-9_-]{43}$/.test(challengeHandle)) return false
+  return timingSafeEqual(
+    Buffer.from(
+      createChallengeHandle(secret, clinicId, row.id, row.generation),
+      "utf8",
+    ),
+    Buffer.from(challengeHandle, "utf8"),
   )
-  const suppliedHandle = Buffer.from(input.challengeHandle, "utf8")
-  if (
-    expectedHandle.length !== suppliedHandle.length ||
-    !timingSafeEqual(expectedHandle, suppliedHandle)
+}
+
+// True when the caller holds the handle of an open challenge for this phone.
+// It takes no lock and proves nothing about the code; verifyAndConsume decides.
+export async function holdsOpenChallenge(
+  scope: PublishedClinicContext,
+  input: { phoneE164: string; challengeHandle: string },
+  now: string,
+  secret: Buffer,
+): Promise<boolean> {
+  return acceptsHandle(
+    await readChallenge(scope, input.phoneE164),
+    scope.clinicId,
+    input.challengeHandle,
+    now,
+    secret,
   )
+}
+
+export async function verifyAndConsume(
+  scope: PublishedClinicContext,
+  input: { phoneE164: string; challengeHandle: string; code: string },
+  now: string,
+  secret: Buffer,
+): Promise<ChallengeVerification> {
+  const row = await lockChallenge(scope, input.phoneE164)
+  if (!acceptsHandle(row, scope.clinicId, input.challengeHandle, now, secret))
     return invalid
   if (!/^[0-9]{6}$/.test(input.code)) return invalid
   const actual = digest(

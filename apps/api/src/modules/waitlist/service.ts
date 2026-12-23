@@ -16,6 +16,8 @@ import {
 } from "../appointments/mutation-repo.ts"
 import { insertAppointment, slotInputs } from "../appointments/repo.ts"
 import { generateBookingCode } from "../appointments/service.ts"
+import type { BookingPorts } from "../booking/booking-service.ts"
+import { getClinicDepositPiastres } from "../booking/deposit-repo.ts"
 import { bookingPolicy } from "../booking/patient-repo.ts"
 import { outboxRepository } from "../messaging/outbox-repo.ts"
 import { reconcileAppointment } from "../messaging/outbox-service.ts"
@@ -46,6 +48,8 @@ export interface WaitlistServiceDeps {
   readonly clock?: () => Date
   readonly newId?: () => Id
   readonly bookingCode?: () => string
+  // The same port online booking uses to request a deposit.
+  readonly reserveDeposit?: BookingPorts["reserveDeposit"]
 }
 
 function causeChain(
@@ -124,8 +128,10 @@ export function createWaitlistService(deps: WaitlistServiceDeps) {
       return null
     }
     const policy = await bookingPolicy(scope)
+    // Read without the publication filter: unpublishing must not waive it.
+    const depositPiastres = (await getClinicDepositPiastres(scope)) ?? 0
     const status =
-      policy?.bookingMode === "instant" && policy.depositPiastres === 0
+      policy?.bookingMode === "instant" && depositPiastres === 0
         ? ("confirmed" as const)
         : ("booked" as const)
     const appointmentId = newId()
@@ -146,6 +152,11 @@ export function createWaitlistService(deps: WaitlistServiceDeps) {
       createdAt: now,
       updatedAt: now,
     })
+    if (depositPiastres > 0) {
+      // Without a way to request it, nothing is booked.
+      if (!deps.reserveDeposit) throw new AppError("INTERNAL_ERROR")
+      await deps.reserveDeposit(scope, appointmentId, depositPiastres, now)
+    }
     await appendSystemEvent(scope, {
       id: newId(),
       appointmentId,
@@ -171,6 +182,8 @@ export function createWaitlistService(deps: WaitlistServiceDeps) {
       bookingCode: code,
       startsAt: slot.startsAt,
       status,
+      depositStatus:
+        depositPiastres > 0 ? ("pending" as const) : ("none" as const),
     }
   }
 

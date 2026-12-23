@@ -436,6 +436,7 @@ describe("waiting room, audit and medical access contracts", () => {
       discountPiastres: 500,
       differencePiastres: -10,
       kind: "consultation",
+      needsReview: true as const,
     }
     for (const role of AUDIT_ROLES) {
       expect(auditSummarySchema.parse({ role })).toEqual({ role })

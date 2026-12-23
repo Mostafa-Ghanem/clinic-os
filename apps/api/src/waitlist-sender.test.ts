@@ -52,6 +52,10 @@ beforeAll(async () => {
     dateTo: FUTURE_DATE,
   })
   expect(joined.status).toBe(201)
+  await fixture.db.admin.query(
+    "UPDATE clinics SET deposit_piastres = 5000, reminder_channel = 'sms' WHERE id = $1",
+    [A.clinic],
+  )
   const cancelled = await fixture.request(
     "secretary",
     `${staff}/appointments/${A.appointment}`,
@@ -82,6 +86,7 @@ async function start(booking: boolean) {
         ? {
             CLINIC_BOOKING_ENABLED: "true",
             CLINIC_SYNTHETIC_MODE: "true",
+            CLINIC_DEPOSIT_ENABLED: "true",
             CLINIC_BOOKING_SECRET: "synthetic-sender-booking-secret-32-ch",
             CLINIC_BOOKING_OTP_SECRET: "synthetic-sender-otp-secret-32-chars",
             CLINIC_MESSAGING_CLINIC_IDS: A.clinic,
@@ -111,13 +116,13 @@ describe("waiting list sender in the running server", () => {
     const { server, channels, origin } = await start(true)
     try {
       await vi.advanceTimersByTimeAsync(59_000)
-      expect(channels.chat.accepted).toHaveLength(0)
+      expect(channels.sms.accepted).toHaveLength(0)
       await vi.advanceTimersByTimeAsync(1_000)
-      await vi.waitFor(() => expect(channels.chat.accepted).toHaveLength(1), {
+      await vi.waitFor(() => expect(channels.sms.accepted).toHaveLength(1), {
         timeout: 10_000,
       })
 
-      const text = channels.chat.accepted[0]?.text ?? ""
+      const text = channels.sms.accepted[0]?.text ?? ""
       expect(text).toContain(`${origin}/waitlist#`)
       const accepted = await fetch(`${origin}/v1/public/waitlist/respond`, {
         method: "POST",
@@ -128,9 +133,22 @@ describe("waiting list sender in the running server", () => {
         }),
       })
       expect(accepted.status).toBe(200)
+      // The real composition hands online booking's deposit port to offers.
+      expect(await accepted.json()).toMatchObject({
+        data: { status: "booked", depositStatus: "pending" },
+      })
+      const deposits = await fixture.db.admin.query(
+        "SELECT amount_piastres FROM booking_deposits",
+      )
+      expect(deposits.rows).toEqual([{ amount_piastres: 5000 }])
+      // The text was counted: four ceiling rows beside the link quota.
+      const quotas = await fixture.db.admin.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM sign_in_limits",
+      )
+      expect(quotas.rows[0]?.n).toBeGreaterThanOrEqual(5)
 
       await vi.advanceTimersByTimeAsync(120_000)
-      expect(channels.chat.accepted).toHaveLength(1)
+      expect(channels.sms.accepted).toHaveLength(1)
     } finally {
       await server.stop()
     }

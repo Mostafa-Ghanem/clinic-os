@@ -163,6 +163,23 @@ export function requestContext(
   }
 }
 
+// The API serves data only, so nothing in a response may load, run or be
+// framed. HSTS is sent only when the deployment itself uses HTTPS.
+export function safeHeaders(https: boolean): MiddlewareHandler<HttpEnv> {
+  return async (context, next) => {
+    context.header("X-Content-Type-Options", "nosniff")
+    context.header("X-Frame-Options", "DENY")
+    context.header("Referrer-Policy", "no-referrer")
+    context.header("Cross-Origin-Resource-Policy", "same-origin")
+    context.header(
+      "Content-Security-Policy",
+      "default-src 'none'; frame-ancestors 'none'",
+    )
+    if (https) context.header("Strict-Transport-Security", "max-age=31536000")
+    await next()
+  }
+}
+
 export const onError: ErrorHandler<HttpEnv> = (error, context) => {
   const appError =
     error instanceof AppError ? error : new AppError("INTERNAL_ERROR")

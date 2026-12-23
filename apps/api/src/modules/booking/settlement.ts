@@ -16,6 +16,7 @@ import {
   lockForSettlement,
   markDepositFailed,
   markDepositPaid,
+  type SettlementContext,
 } from "./settlement-repo.ts"
 
 export interface VerifiedFakePaymentEvent {
@@ -31,8 +32,11 @@ export interface VerifiedFakePaymentEvent {
 export interface SettlementResult {
   readonly outcome: "settled" | "failed" | "duplicate"
   readonly depositStatus: "paid" | "failed"
-  readonly appointmentStatus: "booked" | "confirmed" | "cancelled"
+  readonly appointmentStatus: SettlementContext["appointmentStatus"]
   readonly paymentId: Id | null
+  // The money is recorded, but the booking had moved on. Staff must decide what
+  // to do with it; the audit entry of the appointment carries the same flag.
+  readonly needsReview: boolean
 }
 
 /**
@@ -111,27 +115,27 @@ export function createFakeSettlementService(
           throw new AppError("VALIDATION_ERROR")
         }
         if (ctx.depositStatus === "paid" && event.outcome === "paid") {
-          const apptStatus =
-            ctx.appointmentStatus === "confirmed" ? "confirmed" : "booked"
           return {
             outcome: "duplicate",
             depositStatus: "paid",
-            appointmentStatus: apptStatus,
+            appointmentStatus: ctx.appointmentStatus,
             paymentId: ctx.paymentId,
+            needsReview: false,
           }
         }
         if (ctx.depositStatus === "failed" && event.outcome === "failed") {
           return {
             outcome: "duplicate",
             depositStatus: "failed",
-            appointmentStatus: "cancelled",
+            appointmentStatus: ctx.appointmentStatus,
             paymentId: null,
+            needsReview: false,
           }
         }
-        if (
-          ctx.depositStatus !== "pending" ||
-          ctx.appointmentStatus !== "booked"
-        ) {
+        const conflict =
+          ctx.depositStatus !== "pending" || ctx.appointmentStatus !== "booked"
+        // A failure moves no money, so a conflicting one is still refused.
+        if (conflict && event.outcome === "failed") {
           throw new AppError("CONFLICT")
         }
 
@@ -148,9 +152,8 @@ export function createFakeSettlementService(
             createdAt: now,
           })
           await markDepositPaid(scope, ctx.depositId, paymentId, now)
-          const nextStatus: "confirmed" | "booked" =
-            ctx.bookingMode === "instant" ? "confirmed" : "booked"
-          if (nextStatus === "confirmed") {
+          const confirms = !conflict && ctx.bookingMode === "instant"
+          if (confirms) {
             await updateAppointment(
               scope,
               ctx.appointmentId,
@@ -173,15 +176,24 @@ export function createFakeSettlementService(
               source: "fake_deposit_settlement",
               outcome: "paid",
               amountPiastres: ctx.depositAmountPiastres,
+              ...(conflict
+                ? {
+                    needsReview: true,
+                    appointmentStatus: ctx.appointmentStatus,
+                    previousDepositStatus: ctx.depositStatus,
+                  }
+                : {}),
             },
             createdAt: now,
           })
-          await options.reconcile?.(scope, ctx.appointmentId, now)
+          if (!conflict)
+            await options.reconcile?.(scope, ctx.appointmentId, now)
           return {
             outcome: "settled",
             depositStatus: "paid",
-            appointmentStatus: nextStatus,
+            appointmentStatus: confirms ? "confirmed" : ctx.appointmentStatus,
             paymentId,
+            needsReview: conflict,
           }
         }
 
@@ -213,6 +225,7 @@ export function createFakeSettlementService(
           depositStatus: "failed",
           appointmentStatus: "cancelled",
           paymentId: null,
+          needsReview: false,
         }
       },
     )

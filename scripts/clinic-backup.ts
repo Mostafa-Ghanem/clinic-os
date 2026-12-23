@@ -1,20 +1,20 @@
 // Operator-only backup and restore. Run it only while the API, SSE and jobs are
 // stopped. Credentials come from environment variables, never from arguments.
-import { execFile } from "node:child_process"
-import { createHash, randomUUID } from "node:crypto"
-import { createReadStream, constants as fsConstants } from "node:fs"
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises"
+import { execFile, spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { createReadStream, createWriteStream } from "node:fs"
+import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises"
 import { basename, dirname, join, resolve } from "node:path"
+import { Readable, type Writable } from "node:stream"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import {
+  BackupAuthenticationError,
+  collect,
+  discard,
+  openSealed,
+  parseBackupKey,
+  sealStream,
+} from "./backup-crypto.ts"
 
 const OBJECT_KEY_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -22,8 +22,8 @@ const SQL_IDENTIFIER = /^[a-z_][a-z0-9_]*$/
 const DB_NAME = /^[A-Za-z0-9_]+$/
 const SHA256 = /^[0-9a-f]{64}$/
 const MIGRATION_FILE = /^\d{4}_.*\.sql$/
-const DUMP_NAME = "database.dump"
-const MANIFEST_NAME = "manifest.json"
+const DUMP_NAME = "database.dump.enc"
+const MANIFEST_NAME = "manifest.json.enc"
 const BLOB_DIR = "blobs"
 const PG_MAJOR = 16
 const NOLOGIN_ROLES = ["clinic_app", "clinic_auth", "clinic_public"] as const
@@ -34,9 +34,21 @@ export type RunTool = (
   env: Readonly<Record<string, string>>,
 ) => Promise<string>
 
+// Runs a tool whose output or input is a database dump. The dump only ever
+// moves through a pipe, so its plaintext is never written to disk.
+export type PipeTool = (
+  file: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string>>,
+  io: {
+    readonly fromStdout?: (stdout: Readable) => Promise<void>
+    readonly toStdin?: (stdin: Writable) => Promise<void>
+  },
+) => Promise<void>
+
 export interface Deps {
   readonly run: RunTool
-  readonly copyFile: (source: string, destination: string) => Promise<void>
+  readonly pipe: PipeTool
   readonly newId: () => string
   readonly migrationsDir: string
 }
@@ -49,7 +61,7 @@ export interface BlobEntry {
 
 export interface Manifest {
   readonly format: "clinic-os-backup"
-  readonly version: 1
+  readonly version: 2
   readonly createdAt: string
   readonly pgServerMajor: number
   readonly schemaRevision: string
@@ -119,17 +131,7 @@ async function queryRows(
     .map((line) => line.split("\t"))
 }
 
-async function digestFile(
-  path: string,
-): Promise<{ bytes: number; sha256: string }> {
-  const hash = createHash("sha256")
-  let bytes = 0
-  for await (const chunk of createReadStream(path)) {
-    hash.update(chunk)
-    bytes += Buffer.byteLength(chunk)
-  }
-  return { bytes, sha256: hash.digest("hex") }
-}
+const blobName = (key: string): string => `${BLOB_DIR}/${key}`
 
 async function regularFile(path: string, missing: string): Promise<number> {
   const entry = await lstat(path).catch(() => null)
@@ -219,12 +221,13 @@ async function countTables(
   return counts
 }
 
-// Copies only the blobs referenced by active attachments, after checking each one.
+// Seals only the blobs referenced by active attachments, after checking each one.
 async function collectBlobs(
   deps: Deps,
   conn: Connection,
   attachmentRoot: string,
   staging: string,
+  archiveKey: Buffer,
 ): Promise<BlobEntry[]> {
   const rows = await queryRows(
     deps,
@@ -248,9 +251,15 @@ async function collectBlobs(
     if (actual !== Number(size)) {
       throw new Error("referenced attachment blob size does not match its row")
     }
-    const destination = join(staging, BLOB_DIR, key)
-    await deps.copyFile(source, destination)
-    const digest = await digestFile(destination)
+    const digest = await sealStream(
+      createReadStream(source),
+      join(staging, BLOB_DIR, key),
+      archiveKey,
+      blobName(key),
+    )
+    if (digest.bytes !== actual) {
+      throw new Error("attachment blob changed during the backup")
+    }
     blobs.push({ key, size: digest.bytes, sha256: digest.sha256 })
   }
   return blobs
@@ -262,6 +271,8 @@ export interface BackupOptions {
   readonly synthetic: boolean
   readonly sourceUrl: string
   readonly attachmentRoot: string
+  // Held outside the archive. It is never logged, stored or passed to a tool.
+  readonly key: Buffer
 }
 
 export async function runBackup(
@@ -289,23 +300,29 @@ export async function runBackup(
       conn,
       resolve(options.attachmentRoot),
       staging,
+      options.key,
     )
     const rowCounts = await countTables(deps, conn)
-    const dumpPath = join(staging, DUMP_NAME)
-    await deps.run(
+    let dump = { bytes: 0, sha256: "" }
+    await deps.pipe(
       "pg_dump",
-      [
-        "--format=custom",
-        "--no-owner",
-        "--serializable-deferrable",
-        `--file=${dumpPath}`,
-      ],
+      ["--format=custom", "--no-owner", "--serializable-deferrable"],
       conn.env,
+      {
+        fromStdout: async (stdout) => {
+          dump = await sealStream(
+            stdout,
+            join(staging, DUMP_NAME),
+            options.key,
+            DUMP_NAME,
+          )
+        },
+      },
     )
-    const dump = await digestFile(dumpPath)
+    if (dump.bytes === 0) throw new Error("pg_dump produced no data")
     const manifest: Manifest = {
       format: "clinic-os-backup",
-      version: 1,
+      version: 2,
       createdAt: new Date().toISOString(),
       pgServerMajor: PG_MAJOR,
       schemaRevision: await latestMigration(deps.migrationsDir),
@@ -315,12 +332,11 @@ export async function runBackup(
       rowCounts,
       blobs,
     }
-    await writeFile(
+    await sealStream(
+      Readable.from([Buffer.from(JSON.stringify(manifest), "utf8")]),
       join(staging, MANIFEST_NAME),
-      `${JSON.stringify(manifest, null, 2)}\n`,
-      {
-        mode: 0o600,
-      },
+      options.key,
+      MANIFEST_NAME,
     )
     await rename(staging, out)
     return manifest
@@ -345,7 +361,8 @@ function isManifest(value: unknown): value is Manifest {
   const m = value as Record<string, unknown>
   return (
     m.format === "clinic-os-backup" &&
-    m.version === 1 &&
+    m.version === 2 &&
+    typeof m.createdAt === "string" &&
     typeof m.schemaRevision === "string" &&
     m.pgServerMajor === PG_MAJOR &&
     typeof m.sourceDatabase === "string" &&
@@ -358,25 +375,31 @@ function isManifest(value: unknown): value is Manifest {
   )
 }
 
-// Every digest and size is checked before the restore target is touched.
-export async function verifyArchive(from: string): Promise<Manifest> {
-  let raw: unknown
+// Every file is authenticated in full before the restore target is touched.
+export async function verifyArchive(
+  from: string,
+  key: Buffer,
+): Promise<Manifest> {
+  const manifestPath = join(from, MANIFEST_NAME)
+  await regularFile(manifestPath, "backup manifest is missing")
+  const plain = collect()
   try {
-    raw = JSON.parse(await readFile(join(from, MANIFEST_NAME), "utf8"))
+    await openSealed(manifestPath, key, MANIFEST_NAME, plain.sink)
   } catch {
-    throw new Error("backup manifest is missing or unreadable")
+    throw new Error("backup manifest failed authentication; check the key")
   }
+  const raw: unknown = JSON.parse(plain.text())
   if (!isManifest(raw))
     throw new Error("backup manifest is not a valid clinic-os backup")
   const manifest = raw
   if (manifest.dump.file !== DUMP_NAME)
     throw new Error("manifest names an unexpected dump file")
   const dumpPath = join(from, DUMP_NAME)
-  const dumpSize = await regularFile(dumpPath, "backup dump is missing")
-  const dump = await digestFile(dumpPath)
+  await regularFile(dumpPath, "backup dump is missing")
+  const dump = await openSealed(dumpPath, key, DUMP_NAME, discard())
   if (
     dump.sha256 !== manifest.dump.sha256 ||
-    dumpSize !== manifest.dump.bytes
+    dump.bytes !== manifest.dump.bytes
   ) {
     throw new Error("backup dump digest does not match the manifest")
   }
@@ -388,9 +411,9 @@ export async function verifyArchive(from: string): Promise<Manifest> {
     if (keys.has(blob.key)) throw new Error("manifest lists a blob twice")
     keys.add(blob.key)
     const path = join(from, BLOB_DIR, blob.key)
-    const size = await regularFile(path, "backup blob is missing")
-    const digest = await digestFile(path)
-    if (size !== blob.size || digest.sha256 !== blob.sha256) {
+    await regularFile(path, "backup blob is missing")
+    const digest = await openSealed(path, key, blobName(blob.key), discard())
+    if (digest.bytes !== blob.size || digest.sha256 !== blob.sha256) {
       throw new Error("backup blob digest does not match the manifest")
     }
   }
@@ -403,6 +426,58 @@ export interface RestoreOptions {
   readonly targetRoot: string
   readonly sourceUrl?: string | undefined
   readonly synthetic: boolean
+  // Real records need the source database name typed out by the operator.
+  readonly confirmRealRestore?: string | undefined
+  readonly key: Buffer
+}
+
+// A restore brings back every credential that was live at backup time, even if
+// it was revoked since. Sessions go; one-time tokens stay as closed history.
+// The same roles and the same refusal as migration 0000. Roles belong to the
+// whole cluster, so a looser one would also block migrating another database.
+export const PREPARE_ROLES = `DO $$ DECLARE r text; BEGIN
+  FOREACH r IN ARRAY ARRAY[${NOLOGIN_ROLES.map((role) => `'${role}'`).join(", ")}] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS', r);
+    ELSIF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r AND (rolcanlogin OR rolinherit OR rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) THEN
+      RAISE EXCEPTION 'Existing role % has incompatible privilege flags', r;
+    END IF;
+  END LOOP;
+END $$`
+
+export const INVALIDATE_CREDENTIALS = [
+  "DELETE FROM public.sessions",
+  "DELETE FROM public.verifications",
+  "UPDATE public.staff_invitations SET revoked_at = greatest(now(), created_at) WHERE used_at IS NULL AND revoked_at IS NULL",
+  "UPDATE public.staff_password_resets SET revoked_at = greatest(now(), created_at) WHERE consumed_at IS NULL AND revoked_at IS NULL",
+  "UPDATE public.booking_manage_tokens SET used_at = greatest(now(), created_at) WHERE used_at IS NULL",
+  "UPDATE public.booking_phone_challenges SET expires_at = created_at + interval '1 microsecond' WHERE consumed_at IS NULL",
+  "UPDATE public.previsit_forms SET status = 'revoked' WHERE status = 'issued'",
+  // Offer links are derived from the auth secret, not stored, so a restored
+  // pending offer would answer an old link. Close it and requeue the patient.
+  "UPDATE public.waitlist_offers SET status = 'withdrawn' WHERE status = 'pending'",
+  "UPDATE public.waitlist_entries SET status = 'waiting' WHERE status = 'offered'",
+].join("; ")
+
+export const LIVE_CREDENTIALS = `SELECT
+  (SELECT count(*) FROM public.sessions)
+  + (SELECT count(*) FROM public.verifications)
+  + (SELECT count(*) FROM public.staff_invitations WHERE used_at IS NULL AND revoked_at IS NULL)
+  + (SELECT count(*) FROM public.staff_password_resets WHERE consumed_at IS NULL AND revoked_at IS NULL)
+  + (SELECT count(*) FROM public.booking_manage_tokens WHERE used_at IS NULL)
+  + (SELECT count(*) FROM public.booking_phone_challenges WHERE consumed_at IS NULL AND expires_at > now())
+  + (SELECT count(*) FROM public.previsit_forms WHERE status = 'issued')
+  + (SELECT count(*) FROM public.waitlist_offers WHERE status = 'pending')`
+
+async function invalidateCredentials(
+  deps: Deps,
+  conn: Connection,
+): Promise<void> {
+  await queryRows(deps, conn, INVALIDATE_CREDENTIALS)
+  const live = await queryRows(deps, conn, LIVE_CREDENTIALS)
+  if (live[0]?.[0] !== "0") {
+    throw new Error("restored sessions or one-time tokens are still valid")
+  }
 }
 
 async function revokeConnect(deps: Deps, conn: Connection): Promise<void> {
@@ -418,15 +493,25 @@ export async function runRestore(
   options: RestoreOptions,
   deps: Deps,
 ): Promise<void> {
-  if (!options.synthetic) {
+  if (options.synthetic === (options.confirmRealRestore !== undefined)) {
     throw new Error(
-      "restore is limited to synthetic fixtures until the owner approves a restore drill",
+      "restore needs either --synthetic or --confirm-real-restore <source database>",
     )
   }
   const from = resolve(options.fromDir)
-  const manifest = await verifyArchive(from)
-  if (!manifest.synthetic) {
-    throw new Error("restore archive is not marked as a synthetic fixture")
+  const manifest = await verifyArchive(from, options.key)
+  if (options.synthetic !== manifest.synthetic) {
+    throw new Error(
+      manifest.synthetic
+        ? "restore archive is a synthetic fixture, not real records"
+        : "restore archive is not marked as a synthetic fixture",
+    )
+  }
+  if (
+    !manifest.synthetic &&
+    options.confirmRealRestore !== manifest.sourceDatabase
+  ) {
+    throw new Error("confirmation does not name the archive's source database")
   }
   const target = connectionOf(options.targetUrl)
   if (target.database === manifest.sourceDatabase) {
@@ -452,22 +537,17 @@ export async function runRestore(
   if (populated[0]?.[0] !== "0")
     throw new Error("restore target database must be empty")
 
-  const roleList = NOLOGIN_ROLES.map((role) => `'${role}'`).join(", ")
-  await queryRows(
-    deps,
-    target,
-    `DO $$ DECLARE r text; BEGIN FOREACH r IN ARRAY ARRAY[${roleList}] LOOP IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN', r); END IF; END LOOP; END $$`,
-  )
+  await queryRows(deps, target, PREPARE_ROLES)
   try {
-    await deps.run(
+    await deps.pipe(
       "pg_restore",
-      [
-        "--no-owner",
-        "--exit-on-error",
-        `--dbname=${target.database}`,
-        join(from, DUMP_NAME),
-      ],
+      ["--no-owner", "--exit-on-error", `--dbname=${target.database}`],
       target.env,
+      {
+        toStdin: async (stdin) => {
+          await openSealed(join(from, DUMP_NAME), options.key, DUMP_NAME, stdin)
+        },
+      },
     )
     const counts = await countTables(deps, target)
     const expected = JSON.stringify(sortKeys(manifest.rowCounts))
@@ -488,11 +568,15 @@ export async function runRestore(
         "restored attachment references do not match the manifest",
       )
     }
+    await invalidateCredentials(deps, target)
     await mkdir(root, { mode: 0o700 })
     for (const blob of manifest.blobs) {
-      const destination = join(root, blob.key)
-      await deps.copyFile(join(from, BLOB_DIR, blob.key), destination)
-      const digest = await digestFile(destination)
+      const digest = await openSealed(
+        join(from, BLOB_DIR, blob.key),
+        options.key,
+        blobName(blob.key),
+        createWriteStream(join(root, blob.key), { flags: "wx", mode: 0o600 }),
+      )
       if (digest.sha256 !== blob.sha256)
         throw new Error("restored blob digest does not match")
     }
@@ -530,14 +614,20 @@ export type Command =
       readonly fromDir: string
       readonly targetRoot: string
       readonly synthetic: boolean
+      readonly confirmRealRestore?: string
     }
+  | { readonly kind: "verify"; readonly fromDir: string }
 
 const USAGE = `Usage:
   clinic-backup backup --out <new-dir> --quiesced [--synthetic]
     env: CLINIC_BACKUP_DATABASE_URL (BYPASSRLS login), CLINIC_ATTACHMENT_ROOT
-  clinic-backup restore --from <archive-dir> --target-root <new-dir> --synthetic
+  clinic-backup verify --from <archive-dir>
+  clinic-backup restore --from <archive-dir> --target-root <new-dir>
+      (--synthetic | --confirm-real-restore <source database>)
     env: CLINIC_RESTORE_DATABASE_URL (empty database), optional CLINIC_BACKUP_DATABASE_URL
-Run only while the API, SSE and jobs are stopped. Dumps and blobs are sensitive.
+Every command needs CLINIC_BACKUP_KEY: 32 random bytes in base64. Keep the key
+apart from the archives; without it an archive cannot be read by anyone.
+Run only while the API, SSE and jobs are stopped. Restored files are sensitive.
 `
 
 // Each subcommand accepts a fixed set of options. Anything else is an error.
@@ -556,7 +646,11 @@ export function parseArgs(argv: readonly string[]): Command {
     { value: readonly string[]; bool: readonly string[] }
   > = {
     backup: { value: ["--out"], bool: ["--quiesced", "--synthetic"] },
-    restore: { value: ["--from", "--target-root"], bool: ["--synthetic"] },
+    verify: { value: ["--from"], bool: [] },
+    restore: {
+      value: ["--from", "--target-root", "--confirm-real-restore"],
+      bool: ["--synthetic"],
+    },
   }
   const allowed = flagsFor[subcommand]
   if (allowed === undefined) throw new Error(`unknown command: ${subcommand}`)
@@ -585,7 +679,12 @@ export function parseArgs(argv: readonly string[]): Command {
     }
   }
   const fromDir = options.get("--from")
+  if (subcommand === "verify") {
+    if (typeof fromDir !== "string") throw new Error("verify needs --from")
+    return { kind: "verify", fromDir }
+  }
   const targetRoot = options.get("--target-root")
+  const confirmRealRestore = options.get("--confirm-real-restore")
   if (typeof fromDir !== "string" || typeof targetRoot !== "string") {
     throw new Error("restore needs --from and --target-root")
   }
@@ -594,10 +693,62 @@ export function parseArgs(argv: readonly string[]): Command {
     fromDir,
     targetRoot,
     synthetic: options.get("--synthetic") === true,
+    ...(typeof confirmRealRestore === "string" ? { confirmRealRestore } : {}),
   }
 }
 
 export const usage = (): string => USAGE
+
+// Tools get their own connection settings and none of this app's secrets.
+function toolEnv(env: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
+  const inherited = Object.entries(process.env).filter(
+    ([name]) => !name.toUpperCase().startsWith("CLINIC_"),
+  )
+  return { ...Object.fromEntries(inherited), ...env }
+}
+
+export const pipeTool: PipeTool = async (file, args, env, io) => {
+  const child = spawn(file, [...args], {
+    env: toolEnv(env),
+    stdio: [
+      io.toStdin === undefined ? "ignore" : "pipe",
+      io.fromStdout === undefined ? "ignore" : "pipe",
+      "ignore",
+    ],
+    windowsHide: true,
+  })
+  const exited = new Promise<void>((resolveExit, rejectExit) => {
+    // The message names the tool only, never arguments, env or tool output.
+    child.once("error", () => rejectExit(new Error(`${file} failed`)))
+    child.once("close", (code) => {
+      if (code === 0) resolveExit()
+      else rejectExit(new Error(`${file} failed`))
+    })
+  })
+  const streams: Promise<void>[] = []
+  if (io.fromStdout !== undefined && child.stdout !== null)
+    streams.push(io.fromStdout(child.stdout))
+  if (io.toStdin !== undefined && child.stdin !== null)
+    streams.push(io.toStdin(child.stdin))
+  const [exit, ...moved] = await Promise.allSettled([
+    exited,
+    ...streams.map((stream) =>
+      stream.catch((error: unknown) => {
+        child.kill()
+        throw error
+      }),
+    ),
+  ])
+  // A tool that dies also breaks its pipe, so its own failure comes first. A
+  // failed authentication is the exception: there the tool was stopped by us.
+  const failures = [exit, ...moved].flatMap((result) =>
+    result.status === "rejected" ? [result.reason as unknown] : [],
+  )
+  const cause =
+    failures.find((reason) => reason instanceof BackupAuthenticationError) ??
+    failures[0]
+  if (cause !== undefined) throw cause
+}
 
 export const runTool: RunTool = (file, args, env) =>
   new Promise((resolveRun, rejectRun) => {
@@ -605,7 +756,7 @@ export const runTool: RunTool = (file, args, env) =>
       file,
       [...args],
       {
-        env: { ...process.env, ...env },
+        env: toolEnv(env),
         maxBuffer: 64 * 1024 * 1024,
         windowsHide: true,
       },
@@ -620,8 +771,7 @@ export const runTool: RunTool = (file, args, env) =>
 export function defaultDeps(): Deps {
   return {
     run: runTool,
-    copyFile: (source, destination) =>
-      copyFile(source, destination, fsConstants.COPYFILE_EXCL),
+    pipe: pipeTool,
     newId: () => randomUUID(),
     migrationsDir: fileURLToPath(
       new URL("../packages/db/drizzle/", import.meta.url),
@@ -644,6 +794,11 @@ function requireEnv(name: string): string {
 export async function main(argv: readonly string[]): Promise<string> {
   const command = parseArgs(argv)
   if (command.kind === "help") return usage()
+  const key = parseBackupKey(requireEnv("CLINIC_BACKUP_KEY"))
+  if (command.kind === "verify") {
+    const manifest = await verifyArchive(resolve(command.fromDir), key)
+    return `archive verified: source ${manifest.sourceDatabase}, created ${manifest.createdAt}, schema ${manifest.schemaRevision}, ${manifest.synthetic ? "synthetic" : "real records"}`
+  }
   if (command.kind === "backup") {
     const manifest = await runBackup(
       {
@@ -652,6 +807,7 @@ export async function main(argv: readonly string[]): Promise<string> {
         synthetic: command.synthetic,
         sourceUrl: requireEnv("CLINIC_BACKUP_DATABASE_URL"),
         attachmentRoot: requireEnv("CLINIC_ATTACHMENT_ROOT"),
+        key,
       },
       defaultDeps(),
     )
@@ -665,10 +821,14 @@ export async function main(argv: readonly string[]): Promise<string> {
       targetRoot: command.targetRoot,
       ...(sourceUrl ? { sourceUrl } : {}),
       synthetic: command.synthetic,
+      ...(command.confirmRealRestore === undefined
+        ? {}
+        : { confirmRealRestore: command.confirmRealRestore }),
+      key,
     },
     defaultDeps(),
   )
-  return "restore verified"
+  return "restore verified; restored sessions and one-time tokens are invalid"
 }
 
 if (

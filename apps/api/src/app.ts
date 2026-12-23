@@ -27,9 +27,11 @@ import {
   onError,
   type RequestLogger,
   requestContext,
+  safeHeaders,
 } from "./lib/http.ts"
 import { centralOriginGuard } from "./lib/origin.ts"
 import { type AuthSetup, mountAuthRoutes } from "./modules/auth/routes.ts"
+import type { BookingPorts } from "./modules/booking/booking-service.ts"
 import type { BookingSetup } from "./modules/booking/routes.ts"
 import type { CallbackRoutesSetup } from "./modules/messaging/callback-routes.ts"
 import {
@@ -61,6 +63,8 @@ export interface FeatureDependencies {
   readonly services?: ServicesSetup
   readonly localAttachmentStorage: boolean
   readonly attachmentRoot?: string
+  // Lets other booking paths request deposits the way online booking does.
+  readonly bookingPorts?: BookingPorts
 }
 
 export interface AppDependencies {
@@ -102,6 +106,10 @@ export function createApp({
     "*",
     requestContext(logger, undefined, () => performance.now()),
   )
+  app.use(
+    "*",
+    safeHeaders(auth?.config.trustedOrigin.startsWith("https:") ?? false),
+  )
   app.onError(onError)
   app.notFound(notFound)
   if (auth !== undefined) {
@@ -120,6 +128,9 @@ export function createApp({
   const deps: FeatureDependencies = {
     ...(auth === undefined ? {} : { auth }),
     ...(services === undefined ? {} : { services }),
+    ...(booking?.bookingPorts === undefined
+      ? {}
+      : { bookingPorts: booking.bookingPorts }),
     localAttachmentStorage,
     ...(attachmentRoot === undefined ? {} : { attachmentRoot }),
   }

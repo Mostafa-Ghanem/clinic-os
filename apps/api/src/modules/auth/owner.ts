@@ -1,4 +1,4 @@
-import type { Database } from "@clinic-os/db/db"
+import type { Database, Transaction } from "@clinic-os/db/db"
 import { branches, clinics } from "@clinic-os/db/schema/locations"
 import { memberships, providers } from "@clinic-os/db/schema/staff"
 import { v7 as uuidv7 } from "uuid"
@@ -39,6 +39,7 @@ export async function registerOwner(
   database: Database,
   config: AuthConfig,
   input: OwnerRegistrationInput,
+  claim?: (tx: Transaction) => Promise<boolean>,
 ): Promise<OwnerRegistrationResult> {
   const clinicId = uuidv7()
   const branchId = uuidv7()
@@ -48,6 +49,8 @@ export async function registerOwner(
   try {
     return await database.transaction(async (tx) => {
       await tx.setRole("clinic_auth")
+      if (claim !== undefined && !(await claim(tx)))
+        throw new AppError("FORBIDDEN")
       const identity = await createIdentity(tx, config, {
         name: input.name,
         email: input.email,

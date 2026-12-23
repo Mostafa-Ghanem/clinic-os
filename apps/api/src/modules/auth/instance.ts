@@ -82,6 +82,8 @@ function createAuth(
     baseURL: config.trustedOrigin,
     trustedOrigins: [config.trustedOrigin],
     secret: config.secret,
+    // Its free-text lines would bypass the structured request log.
+    logger: { disabled: true },
     database: drizzleAdapter(tx.orm, {
       provider: "pg",
       schema: {
