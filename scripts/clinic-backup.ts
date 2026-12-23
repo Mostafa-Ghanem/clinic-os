@@ -433,6 +433,18 @@ export interface RestoreOptions {
 
 // A restore brings back every credential that was live at backup time, even if
 // it was revoked since. Sessions go; one-time tokens stay as closed history.
+// The same roles and the same refusal as migration 0000. Roles belong to the
+// whole cluster, so a looser one would also block migrating another database.
+export const PREPARE_ROLES = `DO $$ DECLARE r text; BEGIN
+  FOREACH r IN ARRAY ARRAY[${NOLOGIN_ROLES.map((role) => `'${role}'`).join(", ")}] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS', r);
+    ELSIF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r AND (rolcanlogin OR rolinherit OR rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) THEN
+      RAISE EXCEPTION 'Existing role % has incompatible privilege flags', r;
+    END IF;
+  END LOOP;
+END $$`
+
 export const INVALIDATE_CREDENTIALS = [
   "DELETE FROM public.sessions",
   "DELETE FROM public.verifications",
@@ -518,12 +530,7 @@ export async function runRestore(
   if (populated[0]?.[0] !== "0")
     throw new Error("restore target database must be empty")
 
-  const roleList = NOLOGIN_ROLES.map((role) => `'${role}'`).join(", ")
-  await queryRows(
-    deps,
-    target,
-    `DO $$ DECLARE r text; BEGIN FOREACH r IN ARRAY ARRAY[${roleList}] LOOP IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN', r); END IF; END LOOP; END $$`,
-  )
+  await queryRows(deps, target, PREPARE_ROLES)
   try {
     await deps.pipe(
       "pg_restore",

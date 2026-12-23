@@ -18,10 +18,13 @@ import {
   INVALIDATE_CREDENTIALS,
   LIVE_CREDENTIALS,
   type Manifest,
+  PREPARE_ROLES,
   runBackup,
   runRestore,
   verifyArchive,
 } from "../../../scripts/clinic-backup.ts"
+import { openPglite } from "../src/db.ts"
+import { runMigrations } from "../src/migrate.ts"
 import { createTestDatabase, type TestDatabase } from "./database.ts"
 
 // Runs only where PostgreSQL 16 is available (CI). Locally it is skipped.
@@ -166,6 +169,33 @@ function urlFor(
   }
   return next.toString()
 }
+
+describe("roles created by a restore", () => {
+  it("lets another new database in the cluster be migrated afterwards", async () => {
+    const client = await openPglite()
+    try {
+      await client.exec(PREPARE_ROLES)
+      await client.exec(PREPARE_ROLES)
+      await runMigrations({ mode: "pglite", client })
+      const { rows } = await client.query("SELECT to_regclass('clinics') AS t")
+      expect(rows).toEqual([{ t: "clinics" }])
+    } finally {
+      await client.close()
+    }
+  })
+
+  it("refuses to restore beside a role with extra privileges", async () => {
+    const client = await openPglite()
+    try {
+      await client.exec("CREATE ROLE clinic_app NOLOGIN INHERIT")
+      await expect(client.exec(PREPARE_ROLES)).rejects.toThrow(
+        /incompatible privilege flags/,
+      )
+    } finally {
+      await client.close()
+    }
+  })
+})
 
 describe("credentials after a restore", () => {
   let testDb: TestDatabase
