@@ -13,6 +13,8 @@ export interface CallbackRoutesSetup {
   readonly database: Database
   readonly verifier: DeliveryCallbackVerifier
   readonly newId?: () => Id
+  readonly clock?: () => Date
+  readonly maxSkewMs?: number
 }
 
 async function readBoundedBody(request: Request): Promise<string | undefined> {
@@ -62,6 +64,8 @@ export function registerMessageCallbackRoutes(
     const result = await processMessageCallback(rawBody, signature, {
       verifier: setup.verifier,
       newId,
+      ...(setup.clock === undefined ? {} : { clock: setup.clock }),
+      ...(setup.maxSkewMs === undefined ? {} : { maxSkewMs: setup.maxSkewMs }),
       runInClinic: (clinicId, fn) =>
         setup.database.transaction(async (tx) => {
           await tx.setRole("clinic_app")

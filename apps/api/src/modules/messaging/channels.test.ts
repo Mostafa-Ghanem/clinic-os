@@ -60,6 +60,7 @@ describe("fake callback verifier", () => {
     clinicId: "untrusted-clinic",
     eventId: "event-1",
     providerMessageId: "chat-1",
+    channel: "chat",
     occurredAt: "2026-01-07T07:00:00.000Z",
     status: "stop",
   })
@@ -69,6 +70,7 @@ describe("fake callback verifier", () => {
       clinicId: "clinic-a",
       eventId: "event-1",
       providerMessageId: "chat-1",
+      channel: "chat",
       occurredAt: "2026-01-07T07:00:00.000Z",
       status: "stop",
     })

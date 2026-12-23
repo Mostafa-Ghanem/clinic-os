@@ -34,6 +34,18 @@ export interface SettlementResult {
   readonly paymentId: Id | null
 }
 
+/**
+ * Provider-agnostic deposit settlement port. When a live payment provider is
+ * chosen, verify its webhook signature, timestamp freshness, and event_id
+ * deduplication (via callback_events) before calling settle().
+ */
+export interface PaymentSettlementPort {
+  settle(
+    database: Database,
+    event: VerifiedFakePaymentEvent,
+  ): Promise<SettlementResult>
+}
+
 export interface SettlementServiceOptions {
   readonly clock?: () => Date
   readonly newId?: () => Id

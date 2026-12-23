@@ -25,6 +25,7 @@ export interface VerifiedCallback {
   readonly clinicId: string
   readonly eventId: string
   readonly providerMessageId: string
+  readonly channel: Channel
   readonly occurredAt: string
   readonly status: "delivered" | "failed" | "stop"
 }
@@ -111,6 +112,7 @@ export function createFakeCallbackVerifier(
         !event.eventId ||
         typeof event.providerMessageId !== "string" ||
         !event.providerMessageId ||
+        (event.channel !== "chat" && event.channel !== "sms") ||
         typeof event.occurredAt !== "string" ||
         Number.isNaN(Date.parse(event.occurredAt)) ||
         !["delivered", "failed", "stop"].includes(event.status)
@@ -122,6 +124,7 @@ export function createFakeCallbackVerifier(
         clinicId,
         eventId: event.eventId,
         providerMessageId: event.providerMessageId,
+        channel: event.channel,
         occurredAt: event.occurredAt,
         status: event.status,
       }

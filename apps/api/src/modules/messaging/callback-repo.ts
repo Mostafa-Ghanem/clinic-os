@@ -49,50 +49,49 @@ const rowSchema = z.strictObject({
 })
 
 export const callbackRepository = {
+  async claimEvent(
+    scope: CallbackScope,
+    input: {
+      readonly id: Id
+      readonly provider: string
+      readonly eventId: string
+      readonly occurredAt: Instant
+    },
+  ): Promise<boolean> {
+    const rows = await scope.orm.execute(sql`
+      INSERT INTO callback_events (id, clinic_id, provider, event_id, occurred_at)
+      VALUES (${input.id}, ${scope.clinicId}, ${input.provider}, ${input.eventId}, ${input.occurredAt})
+      ON CONFLICT (clinic_id, provider, event_id) DO NOTHING
+      RETURNING id
+    `)
+    return rows.length === 1
+  },
+
   async findByProviderMessageId(
     scope: CallbackScope,
     providerMessageId: string,
-    channel?: Channel,
+    channel: Channel,
   ): Promise<CallbackMessageRow | undefined> {
     const rows = z.array(rowSchema).parse(
-      channel === undefined
-        ? await scope.orm.execute(sql`
-            SELECT
-              m.id,
-              m.appointment_id,
-              m.kind,
-              m.channel,
-              m.to_e164,
-              m.status,
-              m.idempotency_key,
-              c.sms_fallback
-            FROM outbound_messages m
-            JOIN clinics c ON c.id = m.clinic_id
-            WHERE m.clinic_id = ${scope.clinicId}
-              AND m.provider_msg_id = ${providerMessageId}
-              AND m.deleted_at IS NULL
-            LIMIT 1
-            FOR UPDATE OF m
-          `)
-        : await scope.orm.execute(sql`
-            SELECT
-              m.id,
-              m.appointment_id,
-              m.kind,
-              m.channel,
-              m.to_e164,
-              m.status,
-              m.idempotency_key,
-              c.sms_fallback
-            FROM outbound_messages m
-            JOIN clinics c ON c.id = m.clinic_id
-            WHERE m.clinic_id = ${scope.clinicId}
-              AND m.channel = ${channel}
-              AND m.provider_msg_id = ${providerMessageId}
-              AND m.deleted_at IS NULL
-            LIMIT 1
-            FOR UPDATE OF m
-          `),
+      await scope.orm.execute(sql`
+        SELECT
+          m.id,
+          m.appointment_id,
+          m.kind,
+          m.channel,
+          m.to_e164,
+          m.status,
+          m.idempotency_key,
+          c.sms_fallback
+        FROM outbound_messages m
+        JOIN clinics c ON c.id = m.clinic_id
+        WHERE m.clinic_id = ${scope.clinicId}
+          AND m.channel = ${channel}
+          AND m.provider_msg_id = ${providerMessageId}
+          AND m.deleted_at IS NULL
+        LIMIT 1
+        FOR UPDATE OF m
+      `),
     )
     const row = rows[0]
     if (row === undefined) return undefined

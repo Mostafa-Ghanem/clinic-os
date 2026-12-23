@@ -224,6 +224,7 @@ describe("booking runtime wiring", () => {
           sender: clinicA,
           eventId: "evt-1",
           providerMessageId: "msg-1",
+          channel: "chat",
           occurredAt: "2026-02-01T00:00:00.000Z",
           status: "delivered",
         }),

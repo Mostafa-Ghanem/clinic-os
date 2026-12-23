@@ -71,9 +71,9 @@ function createTestVerifier(
         clinicId: mappedClinic,
         eventId: parsed.eventId,
         providerMessageId: parsed.providerMessageId,
+        channel: parsed.channel,
         occurredAt: parsed.occurredAt,
         status: parsed.status,
-        ...(parsed.channel === undefined ? {} : { channel: parsed.channel }),
         ...(parsed.destination === undefined
           ? {}
           : { destination: parsed.destination }),
@@ -229,6 +229,8 @@ describe("delivery callbacks", () => {
       database: db.database,
       verifier,
       newId: nextId,
+      clock: () => new Date("2026-09-01T09:10:00.000Z"),
+      maxSkewMs: 30 * 60_000,
     })
   })
 
@@ -365,6 +367,7 @@ describe("delivery callbacks", () => {
       sender: "sender-a",
       eventId: "e-wrong-phone",
       providerMessageId: "p-stop-1",
+      channel: "chat",
       destination: OTHER_PHONE,
       occurredAt: "2026-09-01T09:20:00.000Z",
       status: "stop",
@@ -379,6 +382,7 @@ describe("delivery callbacks", () => {
       sender: "sender-a",
       eventId: "e-stop-ok",
       providerMessageId: "p-stop-1",
+      channel: "chat",
       destination: PHONE,
       occurredAt: "2026-09-01T09:25:00.000Z",
       status: "stop",
@@ -407,6 +411,7 @@ describe("delivery callbacks", () => {
       sender: "sender-a",
       eventId: "e-stop-stale",
       providerMessageId: "p-stop-1",
+      channel: "chat",
       destination: PHONE,
       occurredAt: "2026-09-01T09:25:00.000Z",
       status: "stop",
@@ -415,5 +420,42 @@ describe("delivery callbacks", () => {
       preferencesRepository.read({ clinicId: CLINIC_A, orm }, PHONE),
     )
     expect(reOptedIn.optedIn).toBe(true)
+  })
+
+  it("rejects stale callbacks outside freshness window and deduplicates eventId per clinic", async () => {
+    const msg = await seedSent({ providerMsgId: "p-fresh-1", channel: "chat" })
+    const stale = await postCallback({
+      sender: "sender-a",
+      eventId: "e-very-old",
+      providerMessageId: "p-fresh-1",
+      channel: "chat",
+      occurredAt: "2026-09-01T08:00:00.000Z",
+      status: "delivered",
+    })
+    expect(stale.status).toBe(401)
+    expect((await readRow(msg.messageId))?.status).toBe("sent")
+
+    const first = await postCallback({
+      sender: "sender-a",
+      eventId: "e-dedup-1",
+      providerMessageId: "p-fresh-1",
+      channel: "chat",
+      occurredAt: "2026-09-01T09:10:00.000Z",
+      status: "delivered",
+    })
+    expect(first.status).toBe(200)
+    expect((await readRow(msg.messageId))?.status).toBe("delivered")
+
+    const dup = await postCallback({
+      sender: "sender-a",
+      eventId: "e-dedup-1",
+      providerMessageId: "p-fresh-1",
+      channel: "chat",
+      occurredAt: "2026-09-01T09:10:00.000Z",
+      status: "read",
+    })
+    expect(dup.status).toBe(200)
+    // Duplicate eventId was ignored, so status stays delivered (not read).
+    expect((await readRow(msg.messageId))?.status).toBe("delivered")
   })
 })

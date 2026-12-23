@@ -9,10 +9,12 @@ import type { Channel, VerifiedCallback } from "./channels.ts"
 import { optOut } from "./preferences.ts"
 
 export const MAX_CALLBACK_BYTES = 16 * 1024
+export const DEFAULT_MAX_CALLBACK_SKEW_MS = 5 * 60_000
 
 export interface DeliveryCallback extends Omit<VerifiedCallback, "status"> {
   readonly status: "delivered" | "read" | "failed" | "stop"
-  readonly channel?: Channel
+  readonly channel: Channel
+  readonly provider?: string
   readonly destination?: string
 }
 
@@ -27,12 +29,14 @@ export interface CallbackDependencies {
   ) => Promise<T>
   readonly verifier: DeliveryCallbackVerifier
   readonly newId: () => Id
+  readonly clock?: () => Date
+  readonly maxSkewMs?: number
 }
 
 export type CallbackProcessResult =
   | {
       readonly ok: false
-      readonly reason: "invalid_signature" | "invalid_body"
+      readonly reason: "invalid_signature" | "invalid_body" | "stale_event"
     }
   | {
       readonly ok: true
@@ -72,8 +76,23 @@ export async function processMessageCallback(
 
   const clinicId = clinicParsed.data
   const occurredAt = occurredParsed.data
+  const clock = deps.clock ?? (() => new Date())
+  const maxSkewMs = deps.maxSkewMs ?? DEFAULT_MAX_CALLBACK_SKEW_MS
+  if (Math.abs(clock().getTime() - Date.parse(occurredAt)) > maxSkewMs) {
+    return { ok: false, reason: "stale_event" }
+  }
+  const provider = verified.provider ?? verified.channel
 
   return deps.runInClinic(clinicId, async (scope) => {
+    const claimed = await callbackRepository.claimEvent(scope, {
+      id: deps.newId(),
+      provider,
+      eventId: verified.eventId,
+      occurredAt,
+    })
+    if (!claimed) {
+      return { ok: true, applied: false, fallbackEnqueued: false }
+    }
     const message = await callbackRepository.findByProviderMessageId(
       scope,
       verified.providerMessageId,
