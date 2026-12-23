@@ -16,7 +16,7 @@ import { isPlanningDate, patchAppointment } from "./doctor-day.tsx"
 import arMessages from "./reschedule/ar.json" with { type: "json" }
 import enMessages from "./reschedule/en.json" with { type: "json" }
 
-const rescheduleT = featureTranslator(arMessages, enMessages)
+export const rescheduleT = featureTranslator(arMessages, enMessages)
 export type RescheduleKey = keyof typeof arMessages
 
 export const NOTES_LIMIT = 500

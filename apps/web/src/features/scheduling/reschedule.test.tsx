@@ -8,12 +8,13 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "../../lib/client.ts"
 import { patchAppointment } from "./doctor-day.tsx"
-import { ReceptionAppointments } from "./reception.tsx"
+import { hasMoreMatches, ReceptionAppointments } from "./reception.tsx"
 import {
   canOfferReschedule,
   notesPatch,
   rescheduleErrorKey,
   reschedulePatch,
+  rescheduleT,
   slotScopeFor,
 } from "./reschedule.tsx"
 
@@ -179,5 +180,18 @@ describe("notes request", () => {
   it("sends null when the text is cleared", () => {
     expect(notesPatch("")).toEqual({ action: "notes", notes: null })
     expect(notesPatch("   ")).toEqual({ action: "notes", notes: null })
+  })
+})
+
+describe("patient search overflow", () => {
+  it("notices when the server has more matches than the page shows", () => {
+    expect(hasMoreMatches(21, 20)).toBe(true)
+    expect(hasMoreMatches(20, 20)).toBe(false)
+    expect(hasMoreMatches(0, 0)).toBe(false)
+  })
+
+  it("has the Arabic and English notice text", () => {
+    expect(rescheduleT("ar", "moreMatches")).toContain("أكثر")
+    expect(rescheduleT("en", "moreMatches")).toContain("more matches")
   })
 })

@@ -41,7 +41,7 @@ import {
 } from "./doctor-day.tsx"
 import arMessages from "./reception/ar.json" with { type: "json" }
 import enMessages from "./reception/en.json" with { type: "json" }
-import { NotesAction, RescheduleAction } from "./reschedule.tsx"
+import { NotesAction, RescheduleAction, rescheduleT } from "./reschedule.tsx"
 
 const receptionT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -316,6 +316,11 @@ export function createAppointment(
     dataEnvelope(appointmentSchema),
     { method: "POST", body },
   )
+}
+
+// More matches than the page shows: the user must narrow the search.
+export function hasMoreMatches(total: number, shown: number): boolean {
+  return total > shown
 }
 
 export function receptionErrorKey(error: unknown): TranslationKey {
@@ -779,6 +784,13 @@ function ReceptionScreen({
                   ))}
                 </ul>
               )}
+
+              {search !== null &&
+              hasMoreMatches(searchQuery.data?.total ?? 0, matches.length) ? (
+                <p role="status" className="text-sm">
+                  {rescheduleT(locale, "moreMatches")}
+                </p>
+              ) : null}
 
               {conflict ? (
                 <p role="alert" className="text-sm text-red-700">
