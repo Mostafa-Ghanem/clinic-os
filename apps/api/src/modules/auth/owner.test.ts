@@ -1,5 +1,5 @@
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { createApp } from "../../app.ts"
 import { type AuthSetup, createLimiter } from "./routes.ts"
 
@@ -254,6 +254,30 @@ describe("owner onboarding and auth routes", () => {
         })
       ).status,
     ).toBe(401)
+  })
+
+  it("writes nothing to the console when a sign-in fails", async () => {
+    const written: unknown[][] = []
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map(
+      (method) =>
+        vi.spyOn(console, method).mockImplementation((...args) => {
+          written.push(args)
+        }),
+    )
+    try {
+      for (const address of [email, "nobody@example.test"]) {
+        const response = await request(
+          app,
+          "/v1/auth/sign-in",
+          { email: address, password: "Synthetic-wrong-password" },
+          { bootstrap: null },
+        )
+        expect(response.status).toBe(401)
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+    expect(written).toEqual([])
   })
 
   it("rate limits the sixth bad sign-in attempt in a 15-minute window", async () => {
