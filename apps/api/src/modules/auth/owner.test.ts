@@ -121,7 +121,12 @@ describe("owner onboarding and auth routes", () => {
       ).status,
     ).toBe(403)
     expect(
-      (await app.request("/v1/auth/sign-up/email", { method: "POST" })).status,
+      (
+        await app.request("/v1/auth/sign-up/email", {
+          method: "POST",
+          headers: { origin },
+        })
+      ).status,
     ).toBe(404)
 
     const created = await request(app, "/v1/auth/register-owner", registration)
