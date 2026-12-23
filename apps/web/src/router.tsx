@@ -11,6 +11,7 @@ import {
   redirect,
 } from "@tanstack/react-router"
 import { ClinicSession, type StaffMembership } from "./clinic-session.tsx"
+import { BookingPage } from "./features/booking/page.tsx"
 import {
   laneNav as administrationNav,
   buildAdministrationRoutes,
@@ -146,7 +147,14 @@ export function makeRouter(
   const bookingRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/book/$clinicSlug",
-    component: () => <Shell locale={locale} section="booking" />,
+    component: () => {
+      const { clinicSlug } = bookingRoute.useParams()
+      return (
+        <Shell locale={locale} section="booking">
+          <BookingPage locale={locale} slug={clinicSlug} />
+        </Shell>
+      )
+    },
   })
 
   const uiDemoRoutes = includeUiDemo
