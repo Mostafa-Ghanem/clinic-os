@@ -387,38 +387,42 @@ describe("patient service", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
 
-  it("maps Arabic-Indic and Eastern Arabic-Indic digits to ASCII in name search", async () => {
+  it("maps Arabic-Indic and Eastern Arabic-Indic digits to ASCII in stored lookup, search, and duplicates", async () => {
     const svc = service()
-    await run(CLINIC_A, OWNER_A, (scope) =>
-      svc.create(scope, {
-        ...SECOND,
-        fullName: "مريض 1",
-        phoneE164: null,
-        nationalId: null,
-      }),
-    )
-    await run(CLINIC_A, OWNER_A, (scope) =>
-      svc.create(scope, {
-        ...SECOND,
-        fullName: "مريض ٢",
-        phoneE164: null,
-        nationalId: null,
-      }),
-    )
+    const savedNames = ["مريض 2", "مريض ٢", "مريض ۲"] as const
+    for (const fullName of savedNames) {
+      const created = await run(CLINIC_A, OWNER_A, (scope) =>
+        svc.create(scope, {
+          ...SECOND,
+          fullName,
+          birthDate: "1995-03-04",
+          phoneE164: null,
+          nationalId: null,
+        }),
+      )
+      expect(created.fullName).toBe(fullName)
+    }
 
-    // ASCII-digit stored name matches Arabic-Indic, Eastern Arabic-Indic, and ASCII queries.
-    for (const q of ["مريض ١", "مريض ۱", "مريض 1"]) {
+    for (const q of savedNames) {
       const res = await run(CLINIC_A, OWNER_A, (scope) =>
         svc.list(scope, { q, page: 1, pageSize: 20 }),
       )
-      expect(res.data.map((p) => p.fullName)).toEqual(["مريض 1"])
+      expect(res.data.map((p) => p.fullName).sort()).toEqual(
+        [...savedNames].sort(),
+      )
     }
 
-    // Stored normalized names from normalizePatientName() preserve Arabic-Indic digits,
-    // so an ASCII-mapped search ("مريض 2") does not match stored "مريض ٢".
-    const arabicStored = await run(CLINIC_A, OWNER_A, (scope) =>
-      svc.list(scope, { q: "مريض ٢", page: 1, pageSize: 20 }),
+    const dupes = await run(CLINIC_A, OWNER_A, (scope) =>
+      svc.duplicates(scope, {
+        fullName: "مريض ٢",
+        birthDate: "1995-03-04",
+        phoneE164: null,
+        nationalId: null,
+      }),
     )
-    expect(arabicStored.total).toBe(0)
+    expect(dupes.map((d) => d.fullName).sort()).toEqual([...savedNames].sort())
+    expect(
+      dupes.every((d) => d.matchedOn.includes("fullNameAndBirthDate")),
+    ).toBe(true)
   })
 })
