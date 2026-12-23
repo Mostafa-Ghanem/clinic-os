@@ -195,7 +195,11 @@ export function createBookingService(options: BookingServiceOptions = {}) {
           manageToken: token,
         }
       })
-      if (!result) throw new AppError("VALIDATION_ERROR")
+      // One answer for every failed check, so it never tells which part failed.
+      if (!result)
+        throw new AppError("VALIDATION_ERROR", [
+          { path: "body.code", code: "invalid_code" },
+        ])
       return result
     } catch (error) {
       conflictOutsideTransaction(error)

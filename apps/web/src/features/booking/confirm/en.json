@@ -21,5 +21,6 @@
   "expired": "The code expired. Request a new code",
   "bookingError": "Could not complete the booking",
   "botCheckFailed": "We could not confirm that you are not a bot. Try again",
-  "slotTaken": "This time is no longer available. Choose another time"
+  "slotTaken": "This time is no longer available. Choose another time",
+  "wrongCode": "The code is wrong or no longer valid. Check it, or enter your mobile number again to request a new code"
 }

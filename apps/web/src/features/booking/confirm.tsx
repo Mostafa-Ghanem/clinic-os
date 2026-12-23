@@ -108,6 +108,11 @@ export function confirmationError(error: unknown): ErrorKey {
   if (error instanceof ApiError && error.status === 429) return "rateLimited"
   if (error instanceof ApiError && error.status === 409) return "slotTaken"
   if (error instanceof ApiError && error.status === 403) return "botCheckFailed"
+  if (
+    error instanceof ApiError &&
+    error.details?.some((detail) => detail.code === "invalid_code")
+  )
+    return "wrongCode"
   return "bookingError"
 }
 
@@ -318,7 +323,8 @@ export function BookingConfirmation({
           <p ref={errorRef} role="alert" tabIndex={-1}>
             {error === "slotTaken" ||
             error === "expired" ||
-            error === "botCheckFailed"
+            error === "botCheckFailed" ||
+            error === "wrongCode"
               ? t(locale, error)
               : error === "invalid"
                 ? translate(locale, "errors.validation")

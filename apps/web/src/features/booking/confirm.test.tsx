@@ -64,6 +64,17 @@ describe("public booking confirmation", () => {
     ).toBe("botCheckFailed")
   })
 
+  it("tells the visitor when the code is wrong, and only then", () => {
+    const refused = (details?: { path: string; code: string }[]) =>
+      confirmationError(
+        new ApiError(400, "VALIDATION_ERROR", "errors.validation", details),
+      )
+    expect(refused([{ path: "body.code", code: "invalid_code" }])).toBe(
+      "wrongCode",
+    )
+    expect(refused()).toBe("bookingError")
+  })
+
   it("renders labelled RTL and LTR forms with unchecked consent and Cairo time", () => {
     const render = (locale: "ar" | "en") =>
       renderToStaticMarkup(

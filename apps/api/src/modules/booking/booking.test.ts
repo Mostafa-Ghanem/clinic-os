@@ -128,9 +128,15 @@ it("creates a distinct patient and appointment, then rejects replay", async () =
   expect(
     rows.filter((row) => row.phoneE164 === phone).map((row) => row.fullName),
   ).toContain("مريض تجريبي ج")
-  await expect(
-    book(db.database, "online-test", input, secret),
-  ).rejects.toMatchObject({ code: "VALIDATION_ERROR" })
+  // A used code and an unknown handle get the same answer, so the page can say
+  // that the code is the problem without telling which part failed.
+  for (const attempt of [input, { ...input, challengeHandle: "x".repeat(43) }])
+    await expect(
+      book(db.database, "online-test", attempt, secret),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      details: [{ path: "body.code", code: "invalid_code" }],
+    })
 })
 
 it("rolls back OTP consumption when a slot is occupied", async () => {
