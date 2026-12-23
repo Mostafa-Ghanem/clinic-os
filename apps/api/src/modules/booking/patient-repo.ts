@@ -1,8 +1,9 @@
+import { bookingPhoneMatches } from "@clinic-os/db/schema/booking-phone-matches"
 import { clinics } from "@clinic-os/db/schema/locations"
 import { patients } from "@clinic-os/db/schema/patients"
 import { reminderPreferences } from "@clinic-os/db/schema/reminder-preferences"
 import { normalizePatientName } from "@clinic-os/shared/patients"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 import type { PublishedClinicContext } from "./scope.ts"
 
 export async function bookingPolicy(scope: PublishedClinicContext) {
@@ -42,6 +43,52 @@ export async function insertOnlinePatient(
     createdAt: input.now,
     updatedAt: input.now,
   })
+}
+
+export async function flagPhoneMatches(
+  scope: PublishedClinicContext,
+  input: {
+    appointmentId: string
+    newPatientId: string
+    phoneE164: string
+    now: string
+    newId: () => string
+  },
+): Promise<number> {
+  const existing = await scope.orm
+    .select({ id: patients.id })
+    .from(patients)
+    .where(
+      and(
+        eq(patients.clinicId, scope.clinicId),
+        eq(patients.phoneE164, input.phoneE164),
+        ne(patients.id, input.newPatientId),
+        isNull(patients.deletedAt),
+      ),
+    )
+    .limit(20)
+  for (const row of existing) {
+    await scope.orm
+      .insert(bookingPhoneMatches)
+      .values({
+        id: input.newId(),
+        clinicId: scope.clinicId,
+        appointmentId: input.appointmentId,
+        newPatientId: input.newPatientId,
+        matchedPatientId: row.id,
+        status: "pending",
+        createdAt: input.now,
+        updatedAt: input.now,
+      })
+      .onConflictDoNothing({
+        target: [
+          bookingPhoneMatches.clinicId,
+          bookingPhoneMatches.appointmentId,
+          bookingPhoneMatches.matchedPatientId,
+        ],
+      })
+  }
+  return existing.length
 }
 
 export async function recordReminderPreference(

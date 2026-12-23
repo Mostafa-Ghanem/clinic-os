@@ -8,6 +8,7 @@ import {
   type PrivateStorage,
 } from "../modules/attachments/storage.ts"
 import type { AuthSetup } from "../modules/auth/routes.ts"
+import { registerPhoneMatchRoutes } from "../modules/booking/phone-matches.ts"
 import { registerConsentRoutes } from "../modules/consents/routes.ts"
 import { registerPatientHealthRoutes } from "../modules/patient-health/routes.ts"
 import { registerPatientRoutes } from "../modules/patients/routes.ts"
@@ -51,6 +52,7 @@ export function registerPatients(
   if (deps.auth === undefined) return
   const shared = { database: deps.auth.database, config: deps.auth.config }
   registerPatientRoutes(app, shared)
+  registerPhoneMatchRoutes(app, shared)
   registerConsentRoutes(app, shared)
   registerPatientHealthRoutes(app, shared)
   registerAttachmentRoutes(app, shared, attachmentStorageFor(deps))

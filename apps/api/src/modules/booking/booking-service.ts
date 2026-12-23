@@ -17,6 +17,7 @@ import { lockAndRequirePublicSlot } from "./catalog-service.ts"
 import { verifyAndConsume } from "./challenge-service.ts"
 import {
   bookingPolicy,
+  flagPhoneMatches,
   insertOnlinePatient,
   recordReminderPreference,
 } from "./patient-repo.ts"
@@ -132,6 +133,15 @@ export function createBookingService(options: BookingServiceOptions = {}) {
           notes: null,
           createdAt: now,
           updatedAt: now,
+        })
+        // Flag any existing patient rows sharing this phone for reception review.
+        // Never auto-link or reveal the match in the public receipt.
+        await flagPhoneMatches(scope, {
+          appointmentId,
+          newPatientId: patientId,
+          phoneE164: input.phoneE164,
+          now,
+          newId,
         })
         if (policy.depositPiastres > 0) {
           if (!ports.reserveDeposit) throw new AppError("INTERNAL_ERROR")
