@@ -1,0 +1,23 @@
+{
+  "title": "Allergies and conditions",
+  "allergies": "Allergies",
+  "conditions": "Chronic conditions",
+  "substance": "Substance",
+  "reaction": "Reaction",
+  "severity": "Severity",
+  "mild": "Mild",
+  "moderate": "Moderate",
+  "severe": "Severe",
+  "unknownSeverity": "Not specified",
+  "none": "No known allergies",
+  "notAsked": "Allergies not asked yet",
+  "loadFailed": "Could not load allergies",
+  "onset": "Onset date",
+  "active": "Active",
+  "resolved": "Resolved",
+  "addAllergy": "Add allergy",
+  "addCondition": "Add condition",
+  "removeError": "Delete wrong entry",
+  "condition": "Condition",
+  "retry": "Try again"
+}
