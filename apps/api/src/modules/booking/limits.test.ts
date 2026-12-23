@@ -81,9 +81,15 @@ describe("public booking quotas", () => {
 
   it("limits challenges across slugs and applies the per-phone cap and cooldown", async () => {
     const client = "198.51.100.2"
+    const attempt = {
+      operation: "challenge-client",
+      secret: SECRET,
+      client,
+      nowMs: BASE_MS,
+    } as const
     for (let index = 0; index < CHALLENGE_CLIENT_LIMIT; index += 1)
-      await enforce(challengeInput(client, `synthetic-clinic-${index}`, index))
-    await limited(challengeInput(client, "synthetic-clinic-extra", 20))
+      await enforce(attempt)
+    await limited(attempt)
 
     const pairClient = "198.51.100.3"
     const pair = (

@@ -12,10 +12,11 @@ import { v7 as uuidv7 } from "uuid"
 import { AppError, type HttpEnv, jsonBody, parseInput } from "../../lib/http.ts"
 import { type BookingPorts, createBookingService } from "./booking-service.ts"
 import { getPublicCatalog, getPublicSlots } from "./catalog-service.ts"
+import { holdsOpenChallenge } from "./challenge-service.ts"
 import { enforcePublicLimit, resolveBookingClientAddress } from "./limits.ts"
 import { createManageService, type ManagePorts } from "./manage.ts"
 import { type BotCheckPort, deliverOtp, type SmsPort } from "./otp.ts"
-import { withPublished } from "./scope.ts"
+import { lookupPublished, withPublished } from "./scope.ts"
 
 export interface BookingSetup {
   readonly database: Database
@@ -160,6 +161,14 @@ export function mountBookingRoutes(
       })
       if (!botOk) throw new AppError("FORBIDDEN")
     }
+    // Phone quotas are shared, so an unknown clinic must fail before them.
+    await enforcePublicLimit(setup.database, {
+      operation: "challenge-client",
+      secret: setup.secret,
+      client,
+      nowMs: clock().getTime(),
+    })
+    await lookupPublished(setup.database, slug)
     await enforcePublicLimit(setup.database, {
       operation: "challenge",
       secret: setup.secret,
@@ -205,6 +214,20 @@ export function mountBookingRoutes(
       slug,
       phoneE164: input.phoneE164,
     })
+    // The shared phone quota counts only callers who hold the live challenge.
+    // book() repeats the check under a lock and rejects everyone else.
+    const holdsChallenge = await withPublished(setup.database, slug, (scope) =>
+      holdsOpenChallenge(scope, input, clock().toISOString(), setup.otpSecret),
+    )
+    if (holdsChallenge) {
+      await enforcePublicLimit(setup.database, {
+        operation: "otp-verify-phone",
+        secret: setup.secret,
+        nowMs: clock().getTime(),
+        slug,
+        phoneE164: input.phoneE164,
+      })
+    }
     const receipt = await book(setup.database, slug, input, setup.otpSecret)
     return context.json({ data: receipt }, 201)
   })

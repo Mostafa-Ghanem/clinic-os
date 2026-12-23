@@ -32,6 +32,7 @@ interface PublicLimitBase {
 export type PublicLimitInput =
   | (PublicLimitBase & { readonly operation: "read" })
   | (PublicLimitBase & { readonly operation: "booking-management" })
+  | (PublicLimitBase & { readonly operation: "challenge-client" })
   | (PublicLimitBase & {
       readonly operation: "challenge"
       readonly slug: PublicClinicSlug
@@ -39,6 +40,11 @@ export type PublicLimitInput =
     })
   | (PublicLimitBase & {
       readonly operation: "otp-verify"
+      readonly slug: PublicClinicSlug
+      readonly phoneE164: string
+    })
+  | (Omit<PublicLimitBase, "client"> & {
+      readonly operation: "otp-verify-phone"
       readonly slug: PublicClinicSlug
       readonly phoneE164: string
     })
@@ -70,6 +76,10 @@ function limitDigest(
 
 export const resolveBookingClientAddress = resolveClientAddress
 
+// Quotas shared by everyone who names a phone ("challenge" and
+// "otp-verify-phone") may only be spent once the caller has shown a published
+// clinic, and for verification also a live challenge handle. Otherwise a
+// stranger could spend them and lock the phone's owner out.
 export async function enforcePublicLimit(
   database: Database,
   input: PublicLimitInput,
@@ -117,32 +127,34 @@ export async function enforcePublicLimit(
     }
 
     if (input.operation === "otp-verify") {
-      const clientPair = `${input.client}\0${input.slug}\0${input.phoneE164}`
-      const clinicPhone = `${input.slug}\0${input.phoneE164}`
-      const clientPairAllowed = await consume(
+      return consume(
         "otp-verify-client-pair",
-        clientPair,
+        `${input.client}\0${input.slug}\0${input.phoneE164}`,
         OTP_VERIFY_CLIENT_PAIR_LIMIT,
         OTP_VERIFY_WINDOW_MS,
       )
-      const clinicPhoneAllowed = await consume(
+    }
+
+    if (input.operation === "otp-verify-phone") {
+      return consume(
         "otp-verify-clinic-phone",
-        clinicPhone,
+        `${input.slug}\0${input.phoneE164}`,
         OTP_VERIFY_CLINIC_PHONE_LIMIT,
         OTP_VERIFY_WINDOW_MS,
       )
-      return clientPairAllowed && clinicPhoneAllowed
+    }
+
+    if (input.operation === "challenge-client") {
+      return consume(
+        "challenge-client",
+        input.client,
+        CHALLENGE_CLIENT_LIMIT,
+        CHALLENGE_WINDOW_MS,
+      )
     }
 
     const pair = `${input.client}\0${input.slug}\0${input.phoneE164}`
     const clinicPhone = `${input.slug}\0${input.phoneE164}`
-    const clientAllowed = await consume(
-      "challenge-client",
-      input.client,
-      CHALLENGE_CLIENT_LIMIT,
-      CHALLENGE_WINDOW_MS,
-    )
-    if (!clientAllowed) return false
     const cooldownAllowed = await consume(
       "challenge-cooldown",
       pair,
