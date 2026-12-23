@@ -31,6 +31,20 @@ export function canonicalAddress(value: string): string | undefined {
   return host.slice(1, -1)
 }
 
+// The limit key for a canonical client address. One IPv6 subscriber controls a
+// whole /64, so its addresses count as one client. IPv4 stays exact.
+function clientNetwork(address: string): string {
+  if (isIP(address) !== 6) return address
+  const [head = "", tail] = address.split("::")
+  const groups = head === "" ? [] : head.split(":")
+  if (tail !== undefined) {
+    const last = tail === "" ? [] : tail.split(":")
+    while (groups.length + last.length < 8) groups.push("0")
+    groups.push(...last)
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`
+}
+
 // Parses CLINIC_TRUSTED_RELAYS once at startup. Errors never echo the value.
 export function readTrustedRelays(
   env: Readonly<Record<string, string | undefined>>,
@@ -56,6 +70,7 @@ export function readTrustedRelays(
 // Only the transport peer is trusted unless relays are configured. Behind a
 // configured relay, the peer must be listed and send exactly one valid
 // X-Real-IP header; a repeated header is joined by Headers.get and fails.
+// The result is a limit key, not an address to connect to or to trust.
 export function resolveClientAddress(
   peer: string | undefined,
   headers: Headers,
@@ -63,7 +78,9 @@ export function resolveClientAddress(
 ): string {
   const peerAddress = peer === undefined ? undefined : canonicalAddress(peer)
   if (trustedRelays === undefined) {
-    return peerAddress ?? UNKNOWN_CLIENT
+    return peerAddress === undefined
+      ? UNKNOWN_CLIENT
+      : clientNetwork(peerAddress)
   }
   if (peerAddress === undefined || !trustedRelays.has(peerAddress)) {
     throw new AppError("FORBIDDEN")
@@ -73,7 +90,7 @@ export function resolveClientAddress(
   if (client === undefined) {
     throw new AppError("FORBIDDEN")
   }
-  return client
+  return clientNetwork(client)
 }
 
 export const INVITE_LIMIT = 5
@@ -88,7 +105,8 @@ export function quotaDigest(
     | "pair"
     | "invite-accept"
     | "password-change"
-    | "reset-address",
+    | "reset-address"
+    | "bootstrap-token",
   value: string,
 ): Buffer {
   const key = createHmac("sha256", secret)
@@ -128,6 +146,33 @@ export async function countInviteStart(
     },
     nowIso,
     expiresIso,
+  )
+}
+
+const BOOTSTRAP_CLAIM_MS = 100 * 365 * 24 * 60 * MINUTE_MS
+
+// Spends the bootstrap token for good: one attempt in a window that outlives
+// the deployment, stored as a digest. It runs in the registration transaction,
+// so a failed registration leaves the token usable and two concurrent ones
+// cannot both win. Rotating the auth secret forgets spent tokens.
+export async function claimBootstrapToken(
+  tx: Transaction,
+  input: {
+    readonly secret: string
+    readonly token: string
+    readonly nowMs: number
+  },
+): Promise<boolean> {
+  return consumeQuota(
+    tx,
+    {
+      scope: "client",
+      digest: quotaDigest(input.secret, "bootstrap-token", input.token),
+      limit: 1,
+      windowMs: BOOTSTRAP_CLAIM_MS,
+    },
+    new Date(input.nowMs).toISOString(),
+    new Date(input.nowMs + BOOTSTRAP_CLAIM_MS).toISOString(),
   )
 }
 

@@ -232,6 +232,15 @@ export function cairoDate(instant: string): string {
   return formatCalendarDate(cairoFieldsAt(parseInstant(instant)))
 }
 
+// ISO weekday and wall-clock hour of an instant in Cairo.
+export function cairoWeekdayHour(instant: string): {
+  weekday: number
+  hour: number
+} {
+  const fields = cairoFieldsAt(parseInstant(instant))
+  return { weekday: isoWeekdayOf(fields), hour: fields.hour }
+}
+
 export function resolveCairoMinute(date: string, time: string): string | null {
   const calendarDate = parseCalendarDate(date)
   const minuteOfDay = parseMinuteOfDay(time, false)

@@ -16,6 +16,7 @@ import {
 } from "./invite.ts"
 import { registerOwner } from "./owner.ts"
 import {
+  claimBootstrapToken,
   countInviteStart,
   countSignInAttempt,
   resolveClientAddress,
@@ -195,7 +196,7 @@ function clientAddressOf(context: Context<HttpEnv>, setup: AuthSetup): string {
 function requireBootstrapToken(
   expectedToken: string | undefined,
   suppliedToken: string | undefined,
-): void {
+): string {
   if (expectedToken === undefined || suppliedToken === undefined) {
     throw new AppError("FORBIDDEN")
   }
@@ -211,6 +212,7 @@ function requireBootstrapToken(
   ) {
     throw new AppError("FORBIDDEN")
   }
+  return expectedToken
 }
 
 async function withAuthTransaction<Result>(
@@ -235,14 +237,24 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
 
   app.post("/v1/auth/register-owner", async (context) => {
     requireOrigin(context, setup.config.trustedOrigin)
-    requireBootstrapToken(
+    const token = requireBootstrapToken(
       setup.config.bootstrapToken,
       context.req.header("x-clinic-bootstrap"),
     )
     const input = await jsonBody(context.req, registrationSchema, "body")
     const client = clientAddressOf(context, setup)
     limiter.attempt("owner-registration", input.email, client)
-    const result = await registerOwner(setup.database, setup.config, input)
+    const result = await registerOwner(
+      setup.database,
+      setup.config,
+      input,
+      (tx) =>
+        claimBootstrapToken(tx, {
+          secret: setup.config.secret,
+          token,
+          nowMs: (setup.clock ?? Date.now)(),
+        }),
+    )
     return context.json({ data: result }, 201)
   })
 

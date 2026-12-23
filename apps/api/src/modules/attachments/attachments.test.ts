@@ -300,6 +300,7 @@ describe("attachment HTTP routes", () => {
       'attachment; filename="attachment.pdf"',
     )
     expect(content.headers.get("x-content-type-options")).toBe("nosniff")
+    expect(content.headers.get("x-frame-options")).toBe("DENY")
     expect(content.headers.get("cache-control")).toBe("no-store")
     expect(new Uint8Array(await content.arrayBuffer())).toEqual(bytes)
   })

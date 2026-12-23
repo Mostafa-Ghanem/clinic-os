@@ -107,6 +107,28 @@ export const callbackRepository = {
     }
   },
 
+  // Waiting-list texts are tracked on the offer, not in the outbox.
+  async findOfferRecipient(
+    scope: CallbackScope,
+    providerMessageId: string,
+  ): Promise<Mobile | undefined> {
+    const rows = z.array(z.strictObject({ to_e164: mobileSchema })).parse(
+      await scope.orm.execute(sql`
+        SELECT p.phone_e164 AS to_e164
+        FROM waitlist_offers o
+        JOIN waitlist_entries e
+          ON e.clinic_id = o.clinic_id AND e.id = o.entry_id
+        JOIN patients p
+          ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
+        WHERE o.clinic_id = ${scope.clinicId}
+          AND o.provider_msg_id = ${providerMessageId}
+          AND p.phone_e164 IS NOT NULL
+        LIMIT 1
+      `),
+    )
+    return rows[0]?.to_e164
+  },
+
   async advanceStatus(
     scope: CallbackScope,
     messageId: Id,

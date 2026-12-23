@@ -20,6 +20,23 @@ export async function lockChallenge(
   return row
 }
 
+export async function readChallenge(
+  scope: PublishedClinicContext,
+  phoneE164: string,
+) {
+  const [row] = await scope.orm
+    .select()
+    .from(bookingPhoneChallenges)
+    .where(
+      and(
+        eq(bookingPhoneChallenges.clinicId, scope.clinicId),
+        eq(bookingPhoneChallenges.phoneE164, phoneE164),
+      ),
+    )
+    .limit(1)
+  return row
+}
+
 export async function createChallenge(
   scope: PublishedClinicContext,
   input: {

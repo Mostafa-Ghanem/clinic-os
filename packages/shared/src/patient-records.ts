@@ -234,6 +234,8 @@ export const AUDIT_ENTITIES = [
   "cashbox_session",
   "expense",
   "medical_file_view",
+  "previsit_form",
+  "waitlist_entry",
 ] as const
 export const auditEntitySchema = z.enum(AUDIT_ENTITIES)
 
@@ -277,6 +279,8 @@ export const auditSummarySchema = z.strictObject({
   discountPiastres: moneySchema.optional(),
   differencePiastres: z.int().optional(),
   kind: nonEmptyTrimmedText.optional(),
+  // Money was recorded against a booking that had already moved on.
+  needsReview: z.literal(true).optional(),
 })
 
 export const auditEventSchema = z.strictObject({
@@ -296,6 +300,7 @@ export const MEDICAL_ACCESS_SOURCES = [
   "attachment_download",
   "visits",
   "prescription",
+  "previsit_form",
 ] as const
 export const medicalAccessSourceSchema = z.enum(MEDICAL_ACCESS_SOURCES)
 

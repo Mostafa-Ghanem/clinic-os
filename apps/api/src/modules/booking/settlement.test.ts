@@ -274,7 +274,7 @@ it("keeps approval booking as booked and rolls back on injected failure", async 
   })
 })
 
-it("failed event leaves no credit, cancels held slot, and rejects late payment", async () => {
+it("failed event leaves no credit, cancels held slot, and a late payment is still recorded", async () => {
   const dep = await bookWithDeposit(
     "set-instant",
     0,
@@ -308,7 +308,7 @@ it("failed event leaves no credit, cancels held slot, and rejects late payment",
       .where(eq(appointments.id, dep.appointmentId)),
   )
   expect(appt?.status).toBe("cancelled")
-  // Late paid event after failure is rejected
+  // Money captured after the failure is recorded and flagged, never dropped.
   await expect(
     settle(db.database, {
       verified: true,
@@ -319,5 +319,10 @@ it("failed event leaves no credit, cancels held slot, and rejects late payment",
       currency: "EGP",
       outcome: "paid",
     }),
-  ).rejects.toMatchObject({ code: "CONFLICT" })
+  ).resolves.toMatchObject({
+    outcome: "settled",
+    depositStatus: "paid",
+    appointmentStatus: "cancelled",
+    needsReview: true,
+  })
 })

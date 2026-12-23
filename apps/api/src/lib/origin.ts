@@ -16,6 +16,9 @@ export const MUTATION_METHODS: ReadonlySet<string> = new Set([
 export const ORIGIN_EXEMPT_MUTATION_PATTERNS: readonly RegExp[] = [
   /^\/v1\/callbacks\/messages$/,
   /^\/v1\/public\/clinics\/[^/]+\/(challenges|bookings|manage)$/,
+  // Single-purpose patient links: the secret travels in the body, never a cookie.
+  /^\/v1\/public\/previsit(\/view)?$/,
+  /^\/v1\/public\/waitlist\/(view|respond)$/,
 ]
 
 export function isOriginExemptMutation(

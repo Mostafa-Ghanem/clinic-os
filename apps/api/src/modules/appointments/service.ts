@@ -27,6 +27,7 @@ import {
   reconcileAppointment,
 } from "../messaging/outbox-service.ts"
 import { preferencesRepository } from "../messaging/preferences-repo.ts"
+import { offerFreedSlot } from "../waitlist/offers.ts"
 import {
   appendAudit,
   appendEvent,
@@ -61,13 +62,15 @@ const CONFLICT_23505_CONSTRAINTS = new Set([
 
 export type AppointmentDepositState = "none" | "pending" | "paid" | "cancelled"
 
+type DepositScope = Pick<TenantContext, "clinicId" | "orm">
+
 export interface AppointmentDepositPort {
   getState(
-    scope: TenantContext,
+    scope: DepositScope,
     appointmentId: Id,
   ): Promise<AppointmentDepositState>
   cancelPending(
-    scope: TenantContext,
+    scope: DepositScope,
     appointmentId: Id,
     now: Instant,
   ): Promise<void>
@@ -88,6 +91,8 @@ export interface AppointmentsServiceDeps {
     scope: TenantContext,
     input: AppointmentReconcileInput,
   ) => Promise<void>
+  // Offers a slot that a cancellation or reschedule just released.
+  readonly slotFreed?: typeof offerFreedSlot
 }
 
 async function readClinicMessagingSettings(
@@ -194,6 +199,7 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
   const clock = deps.clock ?? (() => new Date())
   const newId = deps.newId ?? (() => uuidv7())
   const bookingCode = deps.bookingCode ?? generateBookingCode
+  const slotFreed = deps.slotFreed ?? offerFreedSlot
   const reconcile =
     deps.reconcile ??
     (async (scope: TenantContext, input: AppointmentReconcileInput) => {
@@ -412,6 +418,9 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
           newlyConfirmed:
             input.status === "confirmed" && locked.status !== "confirmed",
         })
+        if (input.status === "cancelled") {
+          await slotFreed(scope, locked, now, newId)
+        }
         return requireAppointmentDto(scope, id)
       }
 
@@ -460,6 +469,7 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
             now,
             newlyConfirmed: false,
           })
+          await slotFreed(scope, locked, now, newId)
           return requireAppointmentDto(scope, id)
         } catch (error) {
           mapConflictError(error)

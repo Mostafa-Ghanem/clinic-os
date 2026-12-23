@@ -17,6 +17,7 @@ import {
   buildAuditQueryString,
   canReadAudit,
   entityLabel,
+  formatAuditSummary,
   getAuditEvents,
   getMedicalAccessHistory,
   getStaffDirectory,
@@ -103,6 +104,16 @@ describe("audit history and medical access history", () => {
     expect(entityLabel("en", "payment_refund")).toBe("Payment refund")
     expect(entityLabel("ar", "charge_void")).toBe("إلغاء رسوم")
     expect(entityLabel("en", "charge_void")).toBe("Charge void")
+  })
+
+  it("puts a deposit that needs review first in the summary", () => {
+    const summary = { amountPiastres: 5000, needsReview: true } as const
+    expect(formatAuditSummary(summary, "ar")).toMatch(
+      /^عربون مدفوع يحتاج مراجعة/,
+    )
+    expect(formatAuditSummary(summary, "en")).toMatch(
+      /^Paid deposit needs review/,
+    )
   })
 
   it("renders refund 1500, cash difference -10, missing actor as النظام, and Cairo time", () => {

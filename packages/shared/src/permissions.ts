@@ -26,6 +26,7 @@ export const PERMISSIONS = [
   "billing:read",
   "billing:write",
   "audit:read",
+  "reports:read",
 ] as const
 
 export const roleSchema = z.enum(ROLES)

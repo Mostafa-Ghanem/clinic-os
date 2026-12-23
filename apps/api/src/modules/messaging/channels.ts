@@ -13,6 +13,8 @@ export interface SendRequest {
 }
 
 export interface SendAdapter {
+  // Set only by fakes that reach no phone. Anything else counts as live.
+  readonly synthetic?: true
   send(request: SendRequest): Promise<SendResult>
 }
 
@@ -27,6 +29,9 @@ export interface VerifiedCallback {
   readonly providerMessageId: string
   readonly channel: Channel
   readonly occurredAt: string
+  // When the provider signed this request. It must be covered by the signature
+  // and renewed on every redelivery; occurredAt stays the time of the event.
+  readonly signedAt: string
   readonly status: "delivered" | "failed" | "stop"
 }
 
@@ -53,6 +58,7 @@ export function createFakeChannel(channel: Channel): FakeChannel {
     | "rejected"
     | undefined
   return {
+    synthetic: true,
     accepted,
     failNext(kind) {
       nextFailure = kind
@@ -115,6 +121,8 @@ export function createFakeCallbackVerifier(
         (event.channel !== "chat" && event.channel !== "sms") ||
         typeof event.occurredAt !== "string" ||
         Number.isNaN(Date.parse(event.occurredAt)) ||
+        typeof event.signedAt !== "string" ||
+        Number.isNaN(Date.parse(event.signedAt)) ||
         !["delivered", "failed", "stop"].includes(event.status)
       )
         return undefined
@@ -126,6 +134,7 @@ export function createFakeCallbackVerifier(
         providerMessageId: event.providerMessageId,
         channel: event.channel,
         occurredAt: event.occurredAt,
+        signedAt: event.signedAt,
         status: event.status,
       }
     },

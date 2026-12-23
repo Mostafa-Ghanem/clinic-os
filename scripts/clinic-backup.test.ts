@@ -1,4 +1,5 @@
-import { existsSync, constants as fsConstants, writeFileSync } from "node:fs"
+import { randomBytes } from "node:crypto"
+import { existsSync } from "node:fs"
 import {
   copyFile,
   mkdir,
@@ -10,12 +11,21 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Readable } from "node:stream"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import {
+  collect,
+  openSealed,
+  parseBackupKey,
+  sealStream,
+} from "./backup-crypto.ts"
 import {
   connectionOf,
   type Deps,
   type Manifest,
+  type PipeTool,
   parseArgs,
+  pipeTool,
   type RunTool,
   runBackup,
   runRestore,
@@ -29,6 +39,8 @@ const TARGET_URL =
 const KEY_ONE = "0196f0a0-0000-7000-8000-000000000001"
 const KEY_MISSING = "0196f0a0-0000-7000-8000-000000000002"
 const PDF_BYTES = "%PDF-1.4\n"
+const DUMP_BYTES = "PGDMP-synthetic"
+const KEY = randomBytes(32)
 
 interface Call {
   readonly file: string
@@ -41,11 +53,15 @@ interface FakeOptions {
   readonly quarantine?: boolean
   readonly attachments?: readonly (readonly [string, string])[]
   readonly targetPopulated?: number
+  readonly dumpFails?: boolean
+  readonly liveCredentials?: number
 }
 
 interface Fake {
   readonly calls: Call[]
   readonly run: RunTool
+  readonly pipe: PipeTool
+  readonly restored: () => string
 }
 
 // Answers the tool calls the script makes against a synthetic database.
@@ -60,15 +76,6 @@ function fakeRunner(options: FakeOptions = {}): Fake {
       return "pg_dump (PostgreSQL) 16.4\n"
     if (file === "pg_restore" && args[0] === "--version")
       return "pg_restore (PostgreSQL) 16.4\n"
-    if (file === "pg_dump") {
-      const target = args
-        .find((arg) => arg.startsWith("--file="))
-        ?.slice("--file=".length)
-      if (target === undefined) throw new Error("pg_dump needs --file")
-      writeFileSync(target, "PGDMP-synthetic")
-      return ""
-    }
-    if (file === "pg_restore") return ""
     if (file !== "psql") throw new Error(`unexpected tool ${file}`)
     const sql = args[args.length - 1] ?? ""
     if (sql.includes("rolbypassrls"))
@@ -76,6 +83,8 @@ function fakeRunner(options: FakeOptions = {}): Fake {
     if (sql.includes("server_version_num")) return "160004\n"
     if (sql.includes("pg_has_role(current_user"))
       return options.quarantine === false ? "f\n" : "t\n"
+    if (sql.includes("+ (SELECT count(*) FROM public.verifications)"))
+      return `${options.liveCredentials ?? 0}\n`
     if (sql.includes("ORDER BY tablename")) return "attachments\npatients\n"
     if (sql.includes("count(*) FROM public"))
       return "attachments\t1\npatients\t2\n"
@@ -86,14 +95,25 @@ function fakeRunner(options: FakeOptions = {}): Fake {
     }
     return ""
   }
-  return { calls, run }
+  let restored = ""
+  const pipe: PipeTool = async (file, args, env, io) => {
+    calls.push({ file, args: [...args], env })
+    if (file === "pg_dump") {
+      await io.fromStdout?.(Readable.from([Buffer.from(DUMP_BYTES)]))
+      if (options.dumpFails === true) throw new Error("pg_dump failed")
+      return
+    }
+    const input = collect()
+    await io.toStdin?.(input.sink)
+    restored = input.text()
+  }
+  return { calls, run, pipe, restored: () => restored }
 }
 
-function depsFor(fake: Fake, migrationsDir: string, copy = copyFile): Deps {
+function depsFor(fake: Fake, migrationsDir: string): Deps {
   return {
     run: fake.run,
-    copyFile: (source, destination) =>
-      copy(source, destination, fsConstants.COPYFILE_EXCL),
+    pipe: fake.pipe,
     newId: () => "stage1",
     migrationsDir,
   }
@@ -124,7 +144,27 @@ describe("clinic-backup", () => {
     synthetic: true,
     sourceUrl: SOURCE_URL,
     attachmentRoot,
+    key: KEY,
   })
+
+  // Rewrites the manifest the way only a holder of the key could.
+  const resealManifest = async (
+    from: string,
+    change: (manifest: Manifest) => unknown,
+    key = KEY,
+  ) => {
+    const path = join(from, "manifest.json.enc")
+    const plain = collect()
+    await openSealed(path, KEY, "manifest.json.enc", plain.sink)
+    const next = change(JSON.parse(plain.text()) as Manifest)
+    await rm(path)
+    await sealStream(
+      Readable.from([Buffer.from(JSON.stringify(next))]),
+      path,
+      key,
+      "manifest.json.enc",
+    )
+  }
 
   describe("connection and arguments", () => {
     it("moves the password into env and keeps it out of the identity", () => {
@@ -205,10 +245,9 @@ describe("clinic-backup", () => {
       for (const call of fake.calls) {
         expect(call.args.join(" ")).not.toContain("s3cret-synthetic")
       }
-      expect(await readFile(join(out, "blobs", KEY_ONE), "utf8")).toBe(
-        PDF_BYTES,
+      expect((await verifyArchive(out, KEY)).dump.file).toBe(
+        "database.dump.enc",
       )
-      expect((await verifyArchive(out)).dump.file).toBe("database.dump")
       expect(existsSync(join(tmp, "backup.staging-stage1"))).toBe(false)
     })
 
@@ -246,20 +285,56 @@ describe("clinic-backup", () => {
       ).rejects.toThrow("not a UUIDv7")
     })
 
-    it("cleans up an interrupted staging copy and never publishes the output", async () => {
-      const fake = fakeRunner()
+    it("cleans up an interrupted staging directory and never publishes the output", async () => {
+      const fake = fakeRunner({ dumpFails: true })
       const out = join(tmp, "backup")
-      const failingCopy = async (): Promise<void> => {
-        throw new Error("disk went away")
-      }
       await expect(
-        runBackup(
-          backupOptions(out),
-          depsFor(fake, migrationsDir, failingCopy),
-        ),
-      ).rejects.toThrow("disk went away")
+        runBackup(backupOptions(out), depsFor(fake, migrationsDir)),
+      ).rejects.toThrow("pg_dump failed")
       expect(existsSync(out)).toBe(false)
       expect(existsSync(join(tmp, "backup.staging-stage1"))).toBe(false)
+    })
+
+    it("writes nothing readable without the key and never passes the key on", async () => {
+      const fake = fakeRunner()
+      const out = join(tmp, "backup")
+      await runBackup(backupOptions(out), depsFor(fake, migrationsDir))
+      const files = [
+        "manifest.json.enc",
+        "database.dump.enc",
+        join("blobs", KEY_ONE),
+      ]
+      const stored = Buffer.concat(
+        await Promise.all(files.map((file) => readFile(join(out, file)))),
+      )
+      for (const plain of [DUMP_BYTES, PDF_BYTES, "clinic_src", "patients"]) {
+        expect(stored.includes(plain)).toBe(false)
+      }
+      expect(stored.includes(KEY)).toBe(false)
+      const seen = JSON.stringify(fake.calls)
+      expect(seen).not.toContain(KEY.toString("base64"))
+      expect(seen).not.toContain(KEY.toString("hex"))
+      expect((await readdir(out)).sort()).toEqual([
+        "blobs",
+        "database.dump.enc",
+        "manifest.json.enc",
+      ])
+    })
+
+    it("accepts only a random 32-byte key and never echoes it", () => {
+      expect(parseBackupKey(KEY.toString("base64"))).toEqual(KEY)
+      const short = randomBytes(16).toString("base64")
+      const flat = Buffer.alloc(32, 7).toString("base64")
+      for (const bad of [undefined, "", "not-a-key", short, flat]) {
+        let message = ""
+        try {
+          parseBackupKey(bad)
+        } catch (error) {
+          message = String(error)
+        }
+        expect(message).toContain("CLINIC_BACKUP_KEY")
+        if (bad) expect(message).not.toContain(bad)
+      }
     })
 
     it("refuses an existing output directory", async () => {
@@ -275,47 +350,164 @@ describe("clinic-backup", () => {
   })
 
   describe("verification", () => {
-    async function archive(): Promise<{ out: string; manifest: Manifest }> {
+    async function archive(): Promise<{ out: string }> {
       const out = join(tmp, "backup")
-      const manifest = await runBackup(
-        backupOptions(out),
-        depsFor(fakeRunner(), migrationsDir),
-      )
-      return { out, manifest }
+      await runBackup(backupOptions(out), depsFor(fakeRunner(), migrationsDir))
+      return { out }
     }
 
-    it("rejects a dump whose bytes changed after the manifest was written", async () => {
+    const flipByte = async (path: string, offset: number) => {
+      const bytes = await readFile(path)
+      const at = offset < 0 ? bytes.length + offset : offset
+      bytes[at] = (bytes[at] ?? 0) ^ 1
+      await writeFile(path, bytes)
+    }
+
+    it("rejects any changed, cut or unencrypted file", async () => {
       const { out } = await archive()
-      await writeFile(join(out, "database.dump"), "tampered")
-      await expect(verifyArchive(out)).rejects.toThrow(
-        "dump digest does not match",
+      const files = [
+        "manifest.json.enc",
+        "database.dump.enc",
+        join("blobs", KEY_ONE),
+      ]
+      for (const file of files) {
+        const path = join(out, file)
+        const original = await readFile(path)
+        // Salt, nonce, first body byte and authentication tag.
+        for (const offset of [8, 40, 52, -1]) {
+          await flipByte(path, offset)
+          await expect(verifyArchive(out, KEY)).rejects.toThrow(
+            "failed authentication",
+          )
+          await writeFile(path, original)
+        }
+        await writeFile(path, original.subarray(0, -1))
+        await expect(verifyArchive(out, KEY)).rejects.toThrow(
+          "failed authentication",
+        )
+        await writeFile(path, "plain text")
+        await expect(verifyArchive(out, KEY)).rejects.toThrow(
+          "failed authentication",
+        )
+        await writeFile(path, original)
+      }
+      await expect(verifyArchive(out, KEY)).resolves.toMatchObject({
+        version: 2,
+      })
+    })
+
+    it("rejects an archive opened with another key", async () => {
+      const { out } = await archive()
+      await expect(verifyArchive(out, randomBytes(32))).rejects.toThrow(
+        "failed authentication; check the key",
       )
     })
 
-    it("rejects a blob whose bytes changed after the manifest was written", async () => {
+    it("rejects a forged manifest, and files swapped from another archive", async () => {
       const { out } = await archive()
-      await writeFile(join(out, "blobs", KEY_ONE), "%PDF-XXXX\n")
-      await expect(verifyArchive(out)).rejects.toThrow(
+      const other = join(tmp, "backup-other")
+      await writeFile(join(attachmentRoot, KEY_ONE), "%PDF-9.9\n")
+      await runBackup(
+        backupOptions(other),
+        depsFor(fakeRunner(), migrationsDir),
+      )
+
+      const blob = join("blobs", KEY_ONE)
+      const original = await readFile(join(out, blob))
+      await copyFile(join(other, blob), join(out, blob))
+      await expect(verifyArchive(out, KEY)).rejects.toThrow(
         "blob digest does not match",
+      )
+      await writeFile(join(out, blob), original)
+
+      // The same bytes under another name in the archive do not open either.
+      await copyFile(join(out, blob), join(out, "database.dump.enc"))
+      await expect(verifyArchive(out, KEY)).rejects.toThrow(
+        "failed authentication",
+      )
+      await resealManifest(out, (manifest) => manifest, randomBytes(32))
+      await expect(verifyArchive(out, KEY)).rejects.toThrow(
+        "manifest failed authentication",
       )
     })
 
     it("rejects a manifest entry with a bad key", async () => {
-      const { out, manifest } = await archive()
-      const tampered = {
+      const { out } = await archive()
+      await resealManifest(out, (manifest) => ({
         ...manifest,
         blobs: [{ ...manifest.blobs[0], key: "../escape" }],
-      }
-      await writeFile(join(out, "manifest.json"), JSON.stringify(tampered))
-      await expect(verifyArchive(out)).rejects.toThrow("invalid blob entry")
+      }))
+      await expect(verifyArchive(out, KEY)).rejects.toThrow(
+        "invalid blob entry",
+      )
     })
 
     it("rejects an archive with a missing required file", async () => {
       const { out } = await archive()
-      await rm(join(out, "database.dump"))
-      await expect(verifyArchive(out)).rejects.toThrow("backup dump is missing")
-      await rm(join(out, "manifest.json"))
-      await expect(verifyArchive(out)).rejects.toThrow("manifest is missing")
+      await rm(join(out, "database.dump.enc"))
+      await expect(verifyArchive(out, KEY)).rejects.toThrow(
+        "backup dump is missing",
+      )
+      await rm(join(out, "manifest.json.enc"))
+      await expect(verifyArchive(out, KEY)).rejects.toThrow(
+        "manifest is missing",
+      )
+    })
+  })
+
+  describe("tool pipes", () => {
+    const node = process.execPath
+    const secretName = "CLINIC_BACKUP_KEY"
+
+    it("moves data both ways and keeps app secrets out of the tool", async () => {
+      process.env[secretName] = "synthetic-parent-value"
+      try {
+        const output = collect()
+        await pipeTool(
+          node,
+          [
+            "-e",
+            "process.stdin.pipe(process.stdout); process.stdout.write(String(process.env.CLINIC_BACKUP_KEY) + process.env.PGHOST + ':')",
+          ],
+          { PGHOST: "synthetic-host" },
+          {
+            toStdin: async (stdin) => {
+              stdin.end("payload")
+            },
+            fromStdout: async (stdout) => {
+              for await (const chunk of stdout) output.sink.write(chunk)
+            },
+          },
+        )
+        expect(output.text()).toBe("undefinedsynthetic-host:payload")
+      } finally {
+        delete process.env[secretName]
+      }
+    })
+
+    it("reports a failing tool by name, and a failing stream by its own error", async () => {
+      await expect(
+        pipeTool(node, ["-e", "process.exit(3)"], {}, {}),
+      ).rejects.toThrow(`${node} failed`)
+      const path = join(tmp, "sealed")
+      await sealStream(
+        Readable.from([randomBytes(300_000)]),
+        path,
+        KEY,
+        "sealed",
+      )
+      await expect(
+        pipeTool(
+          node,
+          ["-e", "process.stdin.resume()"],
+          {},
+          {
+            toStdin: async (stdin) => {
+              await openSealed(path, randomBytes(32), "sealed", stdin)
+            },
+          },
+        ),
+      ).rejects.toThrow("failed authentication")
     })
   })
 
@@ -326,7 +518,7 @@ describe("clinic-backup", () => {
       return out
     }
 
-    it("refuses to restore anything but a synthetic fixture", async () => {
+    it("refuses a restore that names neither mode", async () => {
       const from = await archive()
       await expect(
         runRestore(
@@ -335,22 +527,19 @@ describe("clinic-backup", () => {
             targetUrl: TARGET_URL,
             targetRoot: join(tmp, "r"),
             synthetic: false,
+            key: KEY,
           },
           depsFor(fakeRunner(), migrationsDir),
         ),
-      ).rejects.toThrow("limited to synthetic fixtures")
+      ).rejects.toThrow("needs either --synthetic")
     })
 
     it("rejects an archive not marked synthetic before touching the target", async () => {
       const from = await archive()
-      const manifestPath = join(from, "manifest.json")
-      const manifest = JSON.parse(
-        await readFile(manifestPath, "utf8"),
-      ) as Manifest
-      await writeFile(
-        manifestPath,
-        JSON.stringify({ ...manifest, synthetic: false }),
-      )
+      await resealManifest(from, (manifest) => ({
+        ...manifest,
+        synthetic: false,
+      }))
       const fake = fakeRunner()
       await expect(
         runRestore(
@@ -359,6 +548,7 @@ describe("clinic-backup", () => {
             targetUrl: TARGET_URL,
             targetRoot: join(tmp, "r"),
             synthetic: true,
+            key: KEY,
           },
           depsFor(fake, migrationsDir),
         ),
@@ -377,6 +567,7 @@ describe("clinic-backup", () => {
             targetUrl: sameName,
             targetRoot: join(tmp, "r"),
             synthetic: true,
+            key: KEY,
           },
           depsFor(fakeRunner(), migrationsDir),
         ),
@@ -393,6 +584,7 @@ describe("clinic-backup", () => {
             targetUrl: TARGET_URL,
             targetRoot: join(tmp, "r"),
             synthetic: true,
+            key: KEY,
           },
           depsFor(fake, migrationsDir),
         ),
@@ -414,6 +606,7 @@ describe("clinic-backup", () => {
             targetUrl: TARGET_URL,
             targetRoot: join(tmp, "r"),
             synthetic: true,
+            key: KEY,
           },
           depsFor(fake, migrationsDir),
         ),
@@ -435,6 +628,7 @@ describe("clinic-backup", () => {
             targetUrl: TARGET_URL,
             targetRoot: join(tmp, "r"),
             synthetic: true,
+            key: KEY,
           },
           depsFor(fakeRunner(), migrationsDir),
         ),
@@ -451,6 +645,7 @@ describe("clinic-backup", () => {
           targetUrl: TARGET_URL,
           targetRoot: root,
           synthetic: true,
+          key: KEY,
         },
         depsFor(fake, migrationsDir),
       )
@@ -461,25 +656,70 @@ describe("clinic-backup", () => {
         "--no-owner",
         "--exit-on-error",
         "--dbname=clinic_empty",
-        join(from, "database.dump"),
       ])
+      expect(fake.restored()).toBe(DUMP_BYTES)
       expect(restore?.args).not.toContain("--enable-row-security")
       expect(await readFile(join(root, KEY_ONE), "utf8")).toBe(PDF_BYTES)
     })
 
-    it("reports a row-count mismatch after restore", async () => {
-      const from = await archive()
-      const manifestPath = join(from, "manifest.json")
-      const manifest = JSON.parse(
-        await readFile(manifestPath, "utf8"),
-      ) as Manifest
-      await writeFile(
-        manifestPath,
-        JSON.stringify({
-          ...manifest,
-          rowCounts: { attachments: 1, patients: 99 },
-        }),
+    it("restores real records only with the source database named, and closes credentials", async () => {
+      const from = join(tmp, "real")
+      await runBackup(
+        { ...backupOptions(from), synthetic: false },
+        depsFor(fakeRunner(), migrationsDir),
       )
+      const restore = (
+        fake: Fake,
+        mode: { synthetic: boolean; confirmRealRestore?: string },
+      ) =>
+        runRestore(
+          {
+            fromDir: from,
+            targetUrl: TARGET_URL,
+            targetRoot: join(tmp, "real-files"),
+            key: KEY,
+            ...mode,
+          },
+          depsFor(fake, migrationsDir),
+        )
+      const refused = fakeRunner()
+      await expect(restore(refused, { synthetic: true })).rejects.toThrow(
+        "not marked as a synthetic fixture",
+      )
+      await expect(
+        restore(refused, { synthetic: false, confirmRealRestore: "yes" }),
+      ).rejects.toThrow("does not name the archive's source database")
+      await expect(
+        restore(refused, { synthetic: true, confirmRealRestore: "clinic_src" }),
+      ).rejects.toThrow("needs either --synthetic")
+      expect(refused.calls).toHaveLength(0)
+
+      const fake = fakeRunner()
+      await restore(fake, {
+        synthetic: false,
+        confirmRealRestore: "clinic_src",
+      })
+      const order = fake.calls.map((call) =>
+        call.file === "pg_restore" ? "restore" : (call.args.at(-1) ?? ""),
+      )
+      const closed = order.findIndex((sql) =>
+        sql.includes("DELETE FROM public.sessions"),
+      )
+      expect(closed).toBeGreaterThan(order.lastIndexOf("restore"))
+      for (const table of [
+        "verifications",
+        "staff_invitations",
+        "staff_password_resets",
+        "booking_manage_tokens",
+        "booking_phone_challenges",
+      ]) {
+        expect(order[closed]).toContain(`public.${table}`)
+      }
+    })
+
+    it("quarantines the target when restored credentials are still valid", async () => {
+      const from = await archive()
+      const fake = fakeRunner({ liveCredentials: 1 })
       await expect(
         runRestore(
           {
@@ -487,6 +727,28 @@ describe("clinic-backup", () => {
             targetUrl: TARGET_URL,
             targetRoot: join(tmp, "r"),
             synthetic: true,
+            key: KEY,
+          },
+          depsFor(fake, migrationsDir),
+        ),
+      ).rejects.toThrow("still valid")
+      expect(fake.calls.at(-1)?.args.at(-1)).toContain("REVOKE CONNECT")
+    })
+
+    it("reports a row-count mismatch after restore", async () => {
+      const from = await archive()
+      await resealManifest(from, (manifest) => ({
+        ...manifest,
+        rowCounts: { attachments: 1, patients: 99 },
+      }))
+      await expect(
+        runRestore(
+          {
+            fromDir: from,
+            targetUrl: TARGET_URL,
+            targetRoot: join(tmp, "r"),
+            synthetic: true,
+            key: KEY,
           },
           depsFor(fakeRunner(), migrationsDir),
         ),

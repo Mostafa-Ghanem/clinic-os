@@ -121,6 +121,8 @@ const ENTITY_KEYS: Readonly<Record<AuditEntity, AuditKey>> = {
   cashbox_session: "entity_cashbox_session",
   expense: "entity_expense",
   medical_file_view: "entity_medical_file_view",
+  previsit_form: "entity_previsit_form",
+  waitlist_entry: "entity_waitlist_entry",
 }
 
 const ACTION_KEYS: Readonly<Record<AuditAction, AuditKey>> = {
@@ -137,6 +139,7 @@ const ACCESS_SOURCE_KEYS: Readonly<Record<MedicalAccessSource, AuditKey>> = {
   attachment_download: "source_attachment_download",
   visits: "source_visits",
   prescription: "source_prescription",
+  previsit_form: "source_previsit_form",
 }
 
 const AUDIT_ROLE_KEYS: Readonly<
@@ -195,6 +198,9 @@ export function formatAuditSummary(
   locale: Locale,
 ): string {
   const parts: string[] = []
+  if (summary.needsReview === true) {
+    parts.push(auditT(locale, "needsReview"))
+  }
   if (summary.amountPiastres !== undefined) {
     parts.push(
       `${auditT(locale, "summaryAmount")}: ${formatEgp(summary.amountPiastres, locale)}`,

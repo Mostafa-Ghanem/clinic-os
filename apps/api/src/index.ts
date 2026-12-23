@@ -9,18 +9,21 @@ import { createApp } from "./app.ts"
 import { createBookingRuntimeAdapters } from "./lanes/booking.ts"
 import { openLocalPrivateStorage } from "./modules/attachments/local-storage.ts"
 import { readTrustedRelays } from "./modules/auth/sign-in-limit.ts"
+import { consumeSmsCeiling } from "./modules/booking/limits.ts"
 import type { BookingSetup } from "./modules/booking/routes.ts"
 import type { CallbackRoutesSetup } from "./modules/messaging/callback-routes.ts"
 import {
   createFakeCallbackVerifier,
   createFakeChannels,
+  type MessageChannels,
 } from "./modules/messaging/channels.ts"
 import {
   createMemoryQueue,
   createMessagingWorker,
   type MessagingWorker,
 } from "./modules/messaging/queue.ts"
-import { readRuntimeConfig } from "./runtime-config.ts"
+import { createWaitlistDispatcher } from "./modules/waitlist/dispatcher.ts"
+import { type RuntimeEnvironment, readRuntimeConfig } from "./runtime-config.ts"
 
 function closeServer(server: ServerType): Promise<void> {
   return new Promise((resolveClose, rejectClose) => {
@@ -53,37 +56,104 @@ async function closeResources(
   await database.close()
 }
 
-export async function assertNonPrivilegedDbRole(
-  database: Database,
-): Promise<void> {
-  const rows = await database.transaction((tx) =>
-    tx.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
-      `SELECT r.rolsuper, r.rolbypassrls
-       FROM pg_roles r
-       WHERE r.rolname = current_user`,
-    ),
-  )
-  const role = rows.rows[0]
-  if (role === undefined || role.rolsuper || role.rolbypassrls) {
-    throw new Error("Database role must not have SUPERUSER or BYPASSRLS")
+// Runs waiting-list sending beside the messaging worker and stops with it.
+function withOfferSender(
+  worker: MessagingWorker,
+  clinicIds: readonly string[],
+  sendOffers: (clinicId: string) => Promise<unknown>,
+): MessagingWorker {
+  let active: Promise<void> | undefined
+  const timer = setInterval(() => {
+    active ??= (async () => {
+      for (const clinicId of clinicIds) {
+        // One clinic's failure waits for the next tick without blocking others.
+        await sendOffers(clinicId).catch(() => {
+          console.error("Waiting list tick failed")
+        })
+      }
+    })().finally(() => {
+      active = undefined
+    })
+  }, 60_000)
+  timer.unref()
+  return {
+    ...worker,
+    async stop() {
+      clearInterval(timer)
+      await active
+      await worker.stop()
+    },
   }
 }
 
-async function startServer(): Promise<void> {
-  const config = readRuntimeConfig(process.env)
+export async function assertNonPrivilegedDbRole(
+  database: Database,
+): Promise<void> {
+  // Every role the login can reach counts, whatever its INHERIT or SET options.
+  const result = await database.transaction((tx) =>
+    tx.query<{ privileged: boolean; foreign_role: boolean; owner: boolean }>(
+      `WITH RECURSIVE reachable (oid) AS (
+         SELECT oid FROM pg_roles WHERE rolname = session_user
+         UNION
+         SELECT m.roleid FROM pg_auth_members m JOIN reachable r ON r.oid = m.member
+       )
+       SELECT
+         bool_or(p.rolsuper OR p.rolbypassrls OR p.rolcreaterole OR p.rolreplication) AS privileged,
+         bool_or(p.rolname <> session_user
+           AND p.rolname NOT IN ('clinic_app', 'clinic_auth', 'clinic_public')) AS foreign_role,
+         EXISTS (
+           SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE c.relowner IN (SELECT oid FROM reachable)
+             AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema'
+         ) AS owner
+       FROM pg_roles p JOIN reachable r ON r.oid = p.oid`,
+    ),
+  )
+  const role = result.rows[0]
+  if (role === undefined || role.privileged !== false) {
+    throw new Error(
+      "Database role must not have or reach SUPERUSER, BYPASSRLS, CREATEROLE or REPLICATION",
+    )
+  }
+  if (role.foreign_role !== false) {
+    throw new Error("Database role may only be a member of the clinic roles")
+  }
+  if (role.owner !== false) {
+    throw new Error("Database role must not own tables")
+  }
+}
+
+export interface StartOptions {
+  readonly env?: RuntimeEnvironment
+  // Test seams. Production uses the configured database and the fake channels.
+  readonly database?: Database
+  readonly channels?: MessageChannels
+}
+
+export interface RunningServer {
+  stop(): Promise<void>
+}
+
+export async function startServer(
+  options: StartOptions = {},
+): Promise<RunningServer> {
+  const env = options.env ?? process.env
+  const config = readRuntimeConfig(env)
   if (config.nodeEnv === "unset") {
     console.error(
       "Warning: NODE_ENV is unset; set NODE_ENV=production in live deployments",
     )
   }
-  const trustedRelays = readTrustedRelays(process.env)
+  const trustedRelays = readTrustedRelays(env)
   let client: Awaited<ReturnType<typeof openPglite>> | undefined
   let database: Database | undefined
   let server: ServerType | undefined
   let worker: MessagingWorker | undefined
 
   try {
-    if (config.database.mode === "pglite") {
+    if (options.database !== undefined) {
+      database = options.database
+    } else if (config.database.mode === "pglite") {
       const dataDir =
         config.database.dataDir ??
         fileURLToPath(new URL("../../../.turbo/clinic-pg", import.meta.url))
@@ -120,13 +190,17 @@ async function startServer(): Promise<void> {
         syntheticMode: true,
         depositEnabled: bookingConfig.depositEnabled,
       })
-      const fakeChannels = createFakeChannels()
+      const fakeChannels = options.channels ?? createFakeChannels()
       booking = {
         database,
         secret: bookingConfig.secret,
         otpSecret: Buffer.from(bookingConfig.otpSecret, "utf8"),
         ...(trustedRelays === undefined ? {} : { trustedRelays }),
         sms: {
+          // An injected live channel needs a bot check, like any live sender.
+          ...(fakeChannels.sms.synthetic === true
+            ? { synthetic: true as const }
+            : {}),
           async send({ phoneE164, code }) {
             await fakeChannels.sms.send({
               idempotencyKey: uuidv7(),
@@ -165,6 +239,27 @@ async function startServer(): Promise<void> {
           newId: uuidv7,
         })
         await worker.start()
+
+        const sendOffers = createWaitlistDispatcher({
+          runInClinic: (clinicId, fn) =>
+            activeDb.transaction(async (tx) => {
+              await tx.setRole("clinic_app")
+              await tx.setLocal("app.clinic_id", clinicId)
+              return fn({ clinicId, orm: tx.orm })
+            }),
+          channels: fakeChannels,
+          secret: config.authSecret,
+          publicOrigin: config.trustedOrigin,
+          now: () => new Date().toISOString(),
+          // Offer texts count against the same ceilings as booking codes.
+          reserveText: (slug) =>
+            consumeSmsCeiling(activeDb, {
+              secret: bookingConfig.secret,
+              slug,
+              nowMs: Date.now(),
+            }),
+        })
+        worker = withOfferSender(worker, bookingConfig.clinicIds, sendOffers)
       }
     }
 
@@ -203,6 +298,8 @@ async function startServer(): Promise<void> {
     }
     let shutdownPromise: Promise<void> | undefined
     const shutdown = (): Promise<void> => {
+      process.removeListener("SIGINT", stop)
+      process.removeListener("SIGTERM", stop)
       shutdownPromise ??= closeResources(
         activeServer,
         activeDatabase,
@@ -218,6 +315,7 @@ async function startServer(): Promise<void> {
     process.once("SIGINT", stop)
     process.once("SIGTERM", stop)
     activeServer.once("error", stop)
+    return { stop: shutdown }
   } catch (error) {
     if (database !== undefined) {
       try {

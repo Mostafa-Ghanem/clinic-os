@@ -10,6 +10,8 @@ import { recordOtpOutcome, recordPendingOtp } from "./otp-repo.ts"
 import { withPublished } from "./scope.ts"
 
 export interface SmsPort {
+  // Set only by fakes that reach no phone. Anything else counts as live.
+  readonly synthetic?: true
   send(input: { phoneE164: string; code: string }): Promise<void>
 }
 
