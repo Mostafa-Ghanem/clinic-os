@@ -69,13 +69,14 @@ const publicPath = (slug: string) =>
   `/v1/public/clinics/${encodeURIComponent(booking.publicClinicSlugSchema.parse(slug))}`
 export const getPublicClinic = (slug: string, signal?: AbortSignal) =>
   apiRequest(publicPath(slug), envelope(booking.publicClinicSchema), { signal })
+// The caller may pass a whole picker selection; only the query fields are sent.
 export const getPublicSlots = (
   slug: string,
-  input: booking.PublicSlotsQuery,
+  { date, branchId, providerId, serviceId }: booking.PublicSlotsQuery,
   signal?: AbortSignal,
 ) =>
   apiRequest(
-    `${publicPath(slug)}/slots?${new URLSearchParams(booking.publicSlotsQuerySchema.parse(input))}`,
+    `${publicPath(slug)}/slots?${new URLSearchParams(booking.publicSlotsQuerySchema.parse({ date, branchId, providerId, serviceId }))}`,
     envelope(booking.publicSlotsResponseSchema),
     { signal },
   )
