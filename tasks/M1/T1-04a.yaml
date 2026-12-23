@@ -5,12 +5,12 @@ effort: max
 kind: ui
 depends_on:
   - "T1-04"
+  - "T0-12c"
 branch: task/T1-04a
 objective: "Mount the patient list, search and create workflow."
 files_allowed:
   - "apps/web/src/features/patients/page.tsx"
   - "apps/web/src/features/patients/page.test.tsx"
-  - "apps/web/src/router.tsx"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -24,7 +24,7 @@ files_readonly:
   - "packages/ui/src/data.tsx"
   - "packages/ui/src/overlays.tsx"
 context: |-
-  Register /app/clinics/$clinicId/patients and /reception/clinics/$clinicId/patients. Use signed-in clinic links and session selection under both shells; T1-05 adds detail targets.
+  Export PatientList and its link-renderer props for both planned /app and /reception clinic routes. T1-07c registers both paths and supplies the signed-in clinic links; T1-05 supplies detail targets.
 spec:
   - |-
     Authorize the selected route membership before queries, patients:read to view, patients:write for create. Query key ['patients',clinicId,'list',page,q], default page 1 pageSize 20. Search is submitted from a controlled field, empty omits q, changes reset page to 1; abort obsolete reads. Table shows name, phone and birth date, loading, empty, error and pagination. Reuse form with dialog, close after success and invalidate only A patient list keys. Reset dialog/query view on clinic change. Expose an onOpenPatient callback or link renderer for T1-05; render names as text until it supplies a target.

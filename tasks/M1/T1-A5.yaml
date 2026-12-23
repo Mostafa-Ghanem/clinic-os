@@ -1,0 +1,42 @@
+id: T1-A5
+title: "Implement own password changes and constrained staff resets"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-A4"
+  - "T1-A1"
+  - "T1-01b"
+branch: task/T1-A5
+objective: "Implement own password changes and constrained staff resets."
+files_allowed:
+  - "apps/api/src/modules/staff-password/repo.ts"
+  - "apps/api/src/modules/staff-password/service.ts"
+  - "apps/api/src/modules/staff-password/routes.ts"
+  - "apps/api/src/modules/staff-password/staff-password.test.ts"
+  - "apps/api/src/modules/staff-password/operator.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/modules/auth/instance.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "packages/db/src/schema/staff.ts"
+context: |-
+  Reuse transaction-bound approved Better Auth APIs for verification and password change, approved library password routines for reset/operator. No raw password storage, browser persistence, or wildcard auth route.
+spec:
+  - |-
+    Own POST /v1/auth/change-password requires valid session, exact Origin, strict {currentPassword,newPassword}, revokes all sessions after successful password update. Admin POST /v1/clinics/:clinicId/staff/:membershipId/password-reset requires staff:manage and scoped owner, active nonowner target bound to issuing clinic. Deny aliases/unmanaged identities with same safe 404. Generate random 32-byte token, store server digest only, 30-minute expiry, revoke prior live token; return 201 {data:{resetPath,expiresAt}} with relative /staff/reset-password#token=<token>. Owner manually gives link to staff, never send automatically. POST /v1/auth/staff-password-reset consumes strict body {token,newPassword} exact Origin; for missing/expired/replay/unavailable return generic 410. Hold credential and issuer/target membership locks and immediately revalidate using one server-controlled transaction with sequential roles; lock membership rows by ascending user UUID and do not expose guard/admin capabilities outside password module. Hash password using Better Auth approved routine, atomically consume and revoke all sessions; no auto login. Successful password changes/reset return 204 empty.
+  - |-
+    Operator command supports only local restricted initiation with migration/operator credential, interactive concealed password or stdin, no remote endpoint; require specific user UUID and explicit local config, target only an owner, replace password via same library and revoke sessions, no secrets in stdout or command-line flags. Document disaster recovery authorization in README. Abort on composition mismatch of auth transaction APIs.
+  - |-
+    Tests unmanaged account A+B cannot be reset by either, retains valid B session; A-managed target A doctor eligible, B owner forbidden, A owner target/nonmember denied. Wrong current password leaves sessions; successful own change invalidates all A/B sessions. Correct reset before 30m revokes all target sessions, token replay/at exact expiry 410. Revoked issuer/target or binding mismatch cannot reset. Artificial failure after digest consumption rolls password/sessions/reset state back. PG two consumers unique success and 410 under independent backend contention.
+acceptance:
+  - "pnpm test apps/api/src/modules/staff-password/staff-password.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

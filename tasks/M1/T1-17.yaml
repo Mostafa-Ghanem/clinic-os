@@ -1,0 +1,53 @@
+id: T1-17
+title: "Implement visit writes with versioned autosave and audit"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-15a"
+  - "T1-18"
+  - "T1-A8"
+  - "T1-01b"
+branch: task/T1-17
+objective: "Implement visit writes with versioned autosave and audit."
+files_allowed:
+  - "apps/api/src/modules/visits/repo.ts"
+  - "apps/api/src/modules/visits/service.ts"
+  - "apps/api/src/modules/visits/service.test.ts"
+  - "apps/api/src/modules/visits/routes.ts"
+  - "apps/api/src/modules/visits/visits.test.ts"
+files_readonly:
+  - "apps/api/src/modules/medical-access/service.ts"
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/visits.ts"
+  - "packages/db/src/schema/visit-details.ts"
+  - "packages/shared/src/visits.ts"
+  - "packages/db/src/schema/audit.ts"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lib/guard.ts"
+context: |-
+  Guarded staff scope; repos own all queries and project by role. Clock and UUIDs injected. No lab write API.
+  Export registerVisitRoutes(app,deps). GET and POST /v1/clinics/:clinicId/patients/:patientId/visits; GET and PATCH /:visitId. Inject mount in app.request tests.
+spec:
+  - |-
+    List/get active by clinic and patient, joined live parent, updated_at/id DESC with one-snapshot total. Record T1-A8 visits on each successful GET. Nurse repo reads only common + vitals fields, never query narrative/diagnoses. Doctors read full; owner or the active provider's doctor may create/patch that provider's visit. Creation checks active patient, provider/member/appointment and matching patient/provider if linked; appointment must be in_room or done. Use 404 foreign entity, 403 wrong provider write, 409 already associated or appointment state. Insert version 1. Visit creation and edits add exactly one audit with entity visit, scoped actor and {fields:[sorted changed keys],version}. No clinical values in diff.
+  - |-
+    PATCH validates current row/version (stale 409 even if input looks identical). Determine resulting value with complete vitals replacement and canonical diagnoses order primary first then code/text ascending. Issue conditional active UPDATE WHERE version=expectedVersion before writing dependent rows, bump once, then update vitals, soft-delete and replace diagnoses when changed. Existing row lock or CAS keeps parent/dependents consistent. Return existing DTO on exact no-op with no version/audit change. Known missing ICD -> 400 body.diagnoses; version overflow -> 409. Any dependent failure rolls back version, content and audit.
+  - |-
+    PGlite: create 201 equivalent version 1; patch complaint and temp '36.5' -> version 2, repeat expectedVersion 1 -> 409, identical expectedVersion 2 -> unchanged version 2 and audit count 2. Replace diagnoses with [] -> version 3. Inject child insert failure -> previous version and audit count unchanged. Nurse repository projection excludes requested narrative; missing or wrong-patient ID -> 404, B scope cannot read A. Doctor not owning provider -> 403. PostgreSQL two independent connections racing expectedVersion 1 -> exactly one version 2 and one 409, single winning dependent and audit entry.
+  - |-
+    GET medical:read, writes medical:write plus Origin; parse all exact path IDs, query and strict bodies. 201 with Location on create; 200 DTO otherwise; 409 version conflict safe envelope with body.expectedVersion/version_conflict so client refetches. Retain no-store and request IDs.
+  - |-
+    Hono cases anonymous 401; secretary 403; owner create version 1 and PATCH expectedVersion 1 -> version 2; stale repeat -> 409; nurse GET view vitals and keys exclude exam/complaint, PATCH 403; A doctor other provider PATCH 403; B to A clinic 403/B route with A visit 404; wrong Origin 403; unknown body field and duplicate page query 400. Clinic audit has exactly two rows.
+acceptance:
+  - "pnpm test apps/api/src/modules/visits/service.test.ts"
+  - "pnpm typecheck"
+  - "pnpm test apps/api/src/modules/visits/visits.test.ts apps/api/src/app.test.ts"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

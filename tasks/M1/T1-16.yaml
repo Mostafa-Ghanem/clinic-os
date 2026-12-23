@@ -1,0 +1,43 @@
+id: T1-16
+title: "Import and search a tiny synthetic ICD catalog"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-01a"
+  - "T1-01b"
+  - "T1-18"
+branch: task/T1-16
+objective: "Import and search a tiny synthetic ICD catalog."
+files_allowed:
+  - "packages/db/src/import-icd.ts"
+  - "apps/api/src/modules/icd/repo.ts"
+  - "apps/api/src/modules/icd/service.ts"
+  - "apps/api/src/modules/icd/routes.ts"
+  - "apps/api/src/modules/icd/icd.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/patient-records.ts"
+  - "packages/db/src/migrate.ts"
+  - "apps/api/src/app.ts"
+  - "packages/shared/src/visits.ts"
+  - "docs/open-questions.md"
+context: |-
+  GET /v1/clinics/:clinicId/icd10?q=...&page=...&pageSize=...; medical:read, no tenant catalog writes. Test composition via T1-01b. Registrar mounted by medical integration.
+spec:
+  - |-
+    Offline admin-only importer exports importSyntheticIcd(admin) using existing admin transaction, atomic fixed fixtures [{code:Z99.ZZ01,labelEn:'Synthetic Alpha',labelAr:'تشخيص تجريبي أ'},{code:Z99.ZZ02,labelEn:'Synthetic Beta',labelAr:null}]. Normalized search_text NFC/trim/lowercase Arabic label else English. Use deterministic upsert by code, no arbitrary sources or ingestion of real content. CLI accepts --memory, migrates then imports and prints inserted/updated fixture count only; no credentials on command line. API strict singleton query, required q 1–80 trimmed, escape LIKE, prefix code or normalized Arabic/English, stable code order, one-snapshot page and total. DTO {code,labelEn,labelAr}, base list envelope.
+  - |-
+    Run import twice -> two catalog rows and identical values, runtime INSERT -> 42501. q z99.zz -> both in code order; q 'تشخيص' -> first; q 'synthetic b' -> second; q '%' -> [] total 0; page 2 size 2 -> [] total 2; whitespace or repeated q -> 400. Secretary 403, nurse and doctor 200, foreign clinic 403. Test fixture marked synthetic in labels throughout.
+acceptance:
+  - "pnpm --filter @clinic-os/db exec node --experimental-strip-types src/import-icd.ts --memory"
+  - "pnpm test apps/api/src/modules/icd/icd.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

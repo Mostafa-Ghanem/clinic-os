@@ -1,0 +1,37 @@
+id: T1-15
+title: "Migrate visits and vitals with patient-safe attachment links"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T1-A4"
+branch: task/T1-15
+objective: "Migrate visits and vitals with patient-safe attachment links."
+files_allowed:
+  - "packages/db/src/schema/visits.ts"
+  - "packages/db/drizzle/0012_visits.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/visits.test.ts"
+  - "packages/db/src/schema/patient-records.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/patients.ts"
+  - "packages/db/src/schema/scheduling.ts"
+  - "packages/db/test/database.ts"
+context: |-
+  Journal index 12. Export visits and vitals. Use the model exactly. Add only the deferred attachment visit FK and constituent FK index to that mirror.
+spec:
+  - |-
+    Migration creates visits then vitals and adds attachment FK to visits(clinic_id,patient_id,id). Complete generic isolation matrix for both and negative control on visits. Attachment assigned to different A patient or B visit -> 23503, valid same tuple succeeds, null accepted. Visit referencing A appointment of a different patient or B provider -> 23503. Two active visits for same appointment -> 23505, reuse after soft delete succeeds. version 0 -> 23514. Vitals duplicate visit -> 23505, B visit -> 23503. BP 30/15, pulse 10, temp 20.0, SpO2 0, weight 0.10, height 10.0 pass. BP 301/80, 100/101, pulse 301, temp 50.1, SpO2 101, weight 0.09 or height 300.1 fail with 23514. Nulls pass.
+acceptance:
+  - "pnpm --filter @clinic-os/db db:migrate --memory"
+  - "pnpm test packages/db/test/visits.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

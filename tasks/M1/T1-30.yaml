@@ -1,0 +1,40 @@
+id: T1-30
+title: "Expose and verify redacted medical change audit history"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-17"
+  - "T1-23"
+  - "T1-01b"
+branch: task/T1-30
+objective: "Expose and verify redacted medical change audit history."
+files_allowed:
+  - "apps/api/src/modules/medical-audit/repo.ts"
+  - "apps/api/src/modules/medical-audit/service.ts"
+  - "apps/api/src/modules/medical-audit/routes.ts"
+  - "apps/api/src/modules/medical-audit/audit.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/audit.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "tasks/M1/T1-17.yaml"
+  - "tasks/M1/T1-23.yaml"
+context: |-
+  Use audit_log and audit:read. Medical lane mounts GET /v1/clinics/:clinicId/medical-audit with strict page query and optional entity enum visit|prescription|consent|attachment. Full audit filters owner only.
+spec:
+  - |-
+    Return 200 base list envelope ordered createdAt/id DESC; DTO {id,actorId,entity,entityId,action,createdAt,fields,version,itemCount} with unavailable summary fields null or [] as appropriate. Explicit safe allowlists per entity and field, no generic diff_json serialization, no IP, reasons, patient name, note/diagnosis text, prescription details or contact. Reuse one-snapshot page+total. Any roles without audit:read -> 403. GET is not a write or retention function.
+  - |-
+    Tests run authentic writes through injected registrars: one visit create and patch produce two, stale and no-op zero; one prescription save and print produce two; consent/attachment event projections omit values, including seeded legacy diff with private marker. Inject audit failure on visit and Rx, assert no changed records. A owner GET four rows sorted, page 2 size 4 [] total 4; secretary/doctor 403, B owner only own events, foreign clinic 403. Redacted logging request metadata exact. Admin medical-file access events are separate and documented in T1-A8.
+acceptance:
+  - "pnpm test apps/api/src/modules/medical-audit/audit.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

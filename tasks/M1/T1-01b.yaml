@@ -1,0 +1,41 @@
+id: T1-01b
+title: "Add API composition seams for the independent M1 feature lanes"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T0-14d"
+  - "T0-10f"
+  - "T1-A1"
+branch: task/T1-01b
+objective: "Add API composition seams for the independent M1 feature lanes."
+files_allowed:
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lanes/patients.ts"
+  - "apps/api/src/lanes/scheduling.ts"
+  - "apps/api/src/lanes/medical.ts"
+  - "apps/api/src/lanes/billing.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "tasks/M0/T0-09a.yaml"
+  - "tasks/M0/T0-14d.yaml"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/app.test.ts"
+context: |-
+  Shared scaffold after M0. Add five static lane registrar imports and preserve the runtime-dependent reference composition.
+spec:
+  - |-
+    Each lane file starts as a typed no-op registerPatients/registerScheduling/registerMedical/registerBilling(app,deps). Export registrar and resolved runtime types via app.ts with type-only imports from the stubs. Add optional mountFeatures(app,deps) override for tests: if supplied call it instead of defaults, after request/error middleware and established M0 routes. Without it invoke real lane registrars in patients/scheduling/medical/billing/administration order when runtime is available. Return the same synchronous app factory. Add optional localAttachmentStorage boolean to createApp configuration, false by default, and optional attachmentRoot string; pass both to resolved deps. No automatic scanning or implicit privileges.
+  - |-
+    Run existing app/service HTTP tests. Health still returns exact {data:{status:'ok'}}, M0 protected services still deny anonymous 401, and an unregistered M1 URL returns the existing 404 envelope. M1 route tests exercise override and lane finishers exercise default composition.
+acceptance:
+  - "pnpm test apps/api/src/app.test.ts apps/api/src/modules/services/services.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

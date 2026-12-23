@@ -1,0 +1,39 @@
+id: T1-A7
+title: "Implement private persistent local attachment storage"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-07a"
+  - "T1-A5a"
+branch: task/T1-A7
+objective: "Implement private persistent local attachment storage."
+files_allowed:
+  - "apps/api/src/modules/attachments/local-storage.ts"
+  - "apps/api/src/modules/attachments/local-storage.test.ts"
+  - "apps/api/src/runtime-config.ts"
+  - "apps/api/src/runtime-config.test.ts"
+  - "apps/api/src/index.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/modules/attachments/storage.ts"
+  - "apps/api/src/app.ts"
+  - "tasks/M1/T1-07c.yaml"
+context: |-
+  Keep PrivateStorage contract. Only server-generated UUIDv7 keys, no filenames or user input. T1-01b declares optional attachmentRoot runtime setting; patient registration selects disk when supplied, or fake only when explicitly flagged in synthetic local tests.
+spec:
+  - |-
+    Require a pre-created private directory configured by CLINIC_ATTACHMENT_ROOT outside web root/public/dist, not a symlink or reparse point, restrict filesystem control to operator/service accounts. Resolve configured absolute path and compare real paths, reject reserved configured paths/ancestor misuse. Store one file per validated bare UUIDv7, parse before joining, reject symlink/nonregular entries and out-of-root canonical result, no File URL or static handler. Exclusive create with private file mode on POSIX, no overwrite, cleanup only just-created file on write failure, fsync where supported, capped reads and close handles in finally. Staging order remains bytes then committed metadata. Idempotent remove of valid private file, orphan recovery only under quiesced operator backup procedure. Fail startup on insecure or inaccessible configured directory. Retain fake via injection only, no silent fallback when persistent mode requested.
+  - |-
+    Disposable directory tests restart adapter over same root preserves exact PDF bytes and removal persists; duplicate key leaves original unchanged; alternate invalid key shape rejected before I/O; symlink/nonregular objects fail without touching other files (host POSIX CI for symlink privilege), over-limit files fail bounded reads. App scoped content ACL remains covered by T1-07a. Test startup path inside web root/bare root/nonexistent denied and separate private root accepted.
+acceptance:
+  - "pnpm test apps/api/src/modules/attachments/local-storage.test.ts apps/api/src/runtime-config.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

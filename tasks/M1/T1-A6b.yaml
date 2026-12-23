@@ -1,0 +1,42 @@
+id: T1-A6b
+title: "Enforce clinic-managed custody when accepting a staff invitation"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-A4"
+  - "T1-A1"
+  - "T1-01b"
+  - "T0-10d"
+  - "T0-10e"
+branch: task/T1-A6b
+objective: "Enforce clinic-managed custody when accepting a staff invitation."
+files_allowed:
+  - "apps/api/src/modules/auth/invite.ts"
+  - "apps/api/src/modules/auth/invite-repo.ts"
+  - "apps/api/src/modules/auth/instance.ts"
+  - "apps/api/src/modules/staff-admin/managed-invites.ts"
+  - "apps/api/src/modules/staff-admin/managed-invites.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/invitations.ts"
+  - "packages/db/src/schema/staff.ts"
+  - "apps/api/src/lib/guard.ts"
+context: |-
+  Owner-only POST /v1/clinics/:clinicId/staff/managed-invites uses dedicated route adapter, exact Origin and existing invite service. General staff-invitations route remains unmanaged.
+spec:
+  - |-
+    Persist managed=true only for dedicated owner flow. Acceptance with that flag requires a brand new identity, ignores/rejects existing session identity and fails generically for already existing accounts, including unmanaged A+B. Pass managedClinicId via private transaction-bound createIdentity API and insert only in the identity creation transaction; never accept it from public sign-in/registration, and never UPDATE binding afterward. Preserve ISSUER lock, one-use, expiry, exact role and audit for membership change with no digest/token in audit. Any non-managed acceptance by an A-managed identity for B fails safely and rolls invite back. Audit role/name-free membership creation using actual actor or invitation issuer when unauthenticated.
+  - |-
+    App test A owner managed invite nurse -> 201; new accepted A identity -> 200 and binding A, ordinary A invite null; original B identity targeting managed A -> generic rejection and unchanged B account; own valid A-managed session cannot accept B ordinary invite; request client injects managedClinicId -> 400. Failure before membership persists no identity and token remains usable; replay/expired -> 410 and no second membership.
+acceptance:
+  - "pnpm test apps/api/src/modules/staff-admin/managed-invites.test.ts apps/api/src/modules/auth/invite.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

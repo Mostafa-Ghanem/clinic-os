@@ -1,0 +1,40 @@
+id: T1-24a
+title: "Build staff-only prescription print and copy-link views"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-24"
+branch: task/T1-24a
+objective: "Build staff-only prescription print and copy-link views."
+files_allowed:
+  - "apps/web/src/features/prescriptions/print.tsx"
+  - "apps/web/src/features/prescriptions/print.test.tsx"
+  - "apps/web/src/features/prescriptions/print/ar.json"
+  - "apps/web/src/features/prescriptions/print/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/features/prescriptions/api.ts"
+  - "packages/shared/src/prescriptions.ts"
+  - "tasks/M1/T1-23.yaml"
+context: |-
+  Medical registrar mounts /prescription/print under the patient visit for both staff shells. Query paper=a4|a5 strict, default a5. A share link is the authenticated same-origin print URL and grants no access.
+spec:
+  - |-
+    Read via guarded GET after medical role check; display patient name from approved patient DTO, visit date Cairo, localized item labels and positions, advice/next date. Force CSS @page size A5/A4 based on validated enum, hide chrome/actions, use RTL logical layout, no raw styles or untrusted HTML. Print button first records authorized print intent at current revision (fails visibly on 403/409) then calls injected window.print. Copy button copies explicit same-origin staff relative path resolved against current origin, with paper selection only, no session tokens or text. No public bearer grant or external sending.
+  - |-
+    Add print keys ar/en title=طباعة الروشتة / Print prescription; print=طباعة / Print; paper=مقاس الورق / Paper size; copy=نسخ رابط الموظفين / Copy staff link; copied=تم نسخ الرابط / Link copied; staffOnly=يتطلب تسجيل دخول الموظف / Staff sign-in required. Use existing synthetic Rx text for synthetic patients and retain print label.
+  - |-
+    SSR Arabic order and A5 rule default, explicit a4 A4 rule; bad paper -> localized 400 view without fetch. Copy exact current-origin staff URL ending ?paper=a4, no signed token or note. Anonymous/foreign clinic makes zero fetches; print mock 200 invokes callback once, 409 invokes zero. Defer browser print layout and clipboard.
+acceptance:
+  - "pnpm test apps/web/src/features/prescriptions/print.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

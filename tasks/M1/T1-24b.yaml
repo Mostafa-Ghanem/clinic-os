@@ -1,0 +1,44 @@
+id: T1-24b
+title: "Register and integrate the visits and prescriptions lane"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-04b"
+  - "T1-16"
+  - "T1-17"
+  - "T1-19"
+  - "T1-21"
+  - "T1-23"
+  - "T1-24a"
+  - "T1-30"
+branch: task/T1-24b
+objective: "Register and integrate the visits and prescriptions lane."
+files_allowed:
+  - "apps/api/src/lanes/medical.ts"
+  - "apps/web/src/lanes/medical.tsx"
+  - "apps/api/src/modules/visits/lane.test.ts"
+  - "apps/web/src/lanes/medical.test.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/app.ts"
+  - "apps/web/src/router.tsx"
+  - "tasks/M1/T1-18.yaml"
+  - "tasks/M1/T1-24a.yaml"
+context: |-
+  Mount ICD, visits, drug, prescriptions and audit APIs. Register protected child routes for both patient file roots plus audit staff page if provided by T1-30 API only via owner tests; no audit UI in this scope.
+spec:
+  - |-
+    Integrate nested routes without editing patient lane registration: expose medical children from medical lane builder against shared patient URL identifiers as siblings and render approved patient header/layout wrapper as needed. Patient tabs use known URLs and role gates, not cross-lane imports. Preserve source shell. Default createApp PGlite authenticates doctor and nurse; doctor creates visit, saves vitals version 2, stale conflict, synthetic ICD search, saves Rx with moderate warning, marks print and owner reads redacted audit; nurse sees vitals-only, Rx 403, B own clinic with A patient 404. SSR guards direct medical route and verifies print link points to same clinic.
+acceptance:
+  - "pnpm test apps/api/src/modules/visits/lane.test.ts apps/web/src/lanes/medical.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

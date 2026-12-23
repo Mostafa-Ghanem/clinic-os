@@ -1,0 +1,52 @@
+id: T1-28
+title: "Implement cashbox open, close, expenses and daily reconciliation"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-25a"
+  - "T1-25b"
+  - "T1-09"
+  - "T1-01b"
+branch: task/T1-28
+objective: "Implement cashbox open, close, expenses and daily reconciliation."
+files_allowed:
+  - "apps/api/src/modules/cashbox/repo.ts"
+  - "apps/api/src/modules/cashbox/service.ts"
+  - "apps/api/src/modules/cashbox/service.test.ts"
+  - "apps/api/src/modules/cashbox/routes.ts"
+  - "apps/api/src/modules/cashbox/cashbox.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/billing.ts"
+  - "packages/db/src/schema/billing-reversals.ts"
+  - "packages/shared/src/billing.ts"
+  - "packages/shared/src/free-slots.ts"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lib/guard.ts"
+context: |-
+  Coordinator reviews every money packet. Own cashbox per active clinic/branch/user. Repo owns transaction-bound locks and aggregate queries.
+  Coordinator also reviews money. Export registerCashboxRoutes. C=/v1/clinics/:clinicId. Inputs strict and cashbox owner server enforced.
+spec:
+  - |-
+    Find own open drawer by branch. Open uses one-row partial unique, existing open -> 409, actor and clock server derived. Close first locks box, checks same actor and live branch, sums expected and stores expected/counted. Repeated same counted -> existing result; different counted after close -> 409. Expense locks same row, same actor, no expense greater than expected, enforces idempotency key before open check so exact replay survives closure. Audit open/expense/close once, with figures only, no notes. No historical adjustment of closed drawer, no DELETE.
+  - |-
+    Daily branch report uses Cairo date inclusive-exclusive day bounds (T1-09) and qualifying movement timestamps, excludes noncash and other branches. Independently sum flow kinds (cash payment/refund/expense), counts sessions opened/closed on that day by their timestamps, sums counted−expected for closed set, reports net cash movement without opening. Wire convert checked aggregate. Validate active authorized branch before report.
+  - |-
+    Fixture opening 10000 + cash 7000 − refund 2000 − expense 1000 -> expected 14000, counted 13990 -> -10. Report on Cairo Jan 7 flows 7000/2000/1000 and net 4000, counts 1/1, difference -10; Jan 6 22:00Z included and Jan 7 22:00Z excluded. Noncash 8000 and B branch omitted. Closed writes 409; exact expense replay returns existing row, changed payload 409. Expense 14001 before close with 14000 available -> 409; another actor 403, foreign box 404. Audit failure rolls close back. PG two competing opens for same actor/branch -> one success; expense/close and cash payment/close -> only pre-close committed rows in expected, post-close attempt 409. Separate physical sessions, no timers.
+  - |-
+    GET C/cashboxes/open?branchId returns {data:Cashbox|null} for actor with billing:read. POST C/cashboxes -> 201, POST C/cashboxes/:cashboxId/expenses -> 201 or 200 replay, POST C/cashboxes/:cashboxId/close -> 200; writes billing:write + Origin. GET C/cashbox-report?branchId&date requires billing:read. Reject duplicate and stray query keys; date Gregorian 2000–2099. Return approved no-store envelopes.
+  - |-
+    App tests A secretary opens branch box 10000 then adds expense 1000 -> expected 9000, close counted 8900 -> -100. Report A contains expense 1000, close count 1, difference -100. Second close same -> 200 unchanged; wrong count -> 409. A accountant may read branch report but cannot close another user's box; B branch under A -> 404; doctor report 403; wrong Origin 403. Timestamp keys use UTC RFC3339 milliseconds.
+acceptance:
+  - "pnpm test apps/api/src/modules/cashbox/service.test.ts"
+  - "pnpm typecheck"
+  - "pnpm test apps/api/src/modules/cashbox/cashbox.test.ts apps/api/src/app.test.ts"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

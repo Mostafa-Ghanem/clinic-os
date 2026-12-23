@@ -4,16 +4,14 @@ model: luna
 effort: max
 kind: ui
 depends_on:
-  - "T1-06"
   - "T1-05"
 branch: task/T1-06a
 objective: "Add the consent form and printable patient view."
 files_allowed:
   - "apps/web/src/features/patients/consents.tsx"
   - "apps/web/src/features/patients/consents.test.tsx"
-  - "apps/web/src/router.tsx"
-  - "packages/i18n/src/ar.json"
-  - "packages/i18n/src/en.json"
+  - "apps/web/src/features/patients/consents/ar.json"
+  - "apps/web/src/features/patients/consents/en.json"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -22,10 +20,12 @@ files_readonly:
   - "docs/data-model.md"
   - "apps/web/src/features/patients/file.tsx"
   - "apps/web/src/features/services/api.ts"
-  - "apps/api/src/modules/consents/service.ts"
+  - "tasks/M1/T1-06.yaml"
 context: |-
-  Attach /consents and /consents/$consentId/print to both patient layouts with a guarded tab link. Reuse base typed envelopes and validate returned shape with strict local schema matching T1-06.
+  Export ConsentPage and ConsentPrint for /consents and /consents/$consentId/print; T1-07c adds patient layout links. Reuse base typed envelopes and validate returned shape with strict local schema matching the T1-06 packet. Mock the agreed API here.
 spec:
+  - |-
+    Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
     Display a synthetic banner, latest records in server order, and form for medical:write. Show five explicit yes/no choices with neither preselected; require all choices. Use Cairo birthday rule and injected now for guardian field display; server decides authoritatively. Omit guardian for adults; block unknown DOB with localized message; render server field errors without erasing choices. A successful save invalidates that patient consent list and links to printable record. Printable page shows patient display name, version, five historical choices, signer, guardian if supplied and Cairo signed time. Link is protected, with no public token or persistence. Use window.print from a click and CSS print utilities to hide staff navigation, actions and app chrome; retain consent document and synthetic banner.
   - |-

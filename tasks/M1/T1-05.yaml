@@ -10,9 +10,8 @@ objective: "Mount the patient file header and section navigation."
 files_allowed:
   - "apps/web/src/features/patients/file.tsx"
   - "apps/web/src/features/patients/file.test.tsx"
-  - "apps/web/src/router.tsx"
-  - "packages/i18n/src/ar.json"
-  - "packages/i18n/src/en.json"
+  - "apps/web/src/features/patients/file/ar.json"
+  - "apps/web/src/features/patients/file/en.json"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -24,10 +23,12 @@ files_readonly:
   - "apps/web/src/features/patients/form.tsx"
   - "apps/web/src/clinic-session.tsx"
 context: |-
-  Add patient child routes to both T1-04a staff URLs, with a header/layout + outlet. List and appointment links target /patients/$patientId within their own shell.
+  Export PatientFileLayout and PatientSummary for child routes under both T1-04a staff URLs. Accept outlet and section links as props for T1-07c. List and appointment links target /patients/$patientId within their own shell.
 spec:
   - |-
-    Guard before query; key ['patients',clinicId,'detail',patientId]. Show title, fullName, phone and patient ID in LTR islands, birth date as Gregorian Cairo calendar date without UTC date drift, and sex. Summary index shows contact demographics with null values omitted. Provide edit dialog for patients:write, invalidate detail and list keys on success. Use semantic navigation with aria-current for the Summary link; export a layout section-link slot for T1-06b and T1-07c. Register those links only once the child routes exist and the membership has medical:read. No medical data query in the header or placeholders for later features.
+    Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
+  - |-
+    Guard before query; key ['patients',clinicId,'detail',patientId]. Show title, fullName, phone and patient ID in LTR islands, birth date as Gregorian Cairo calendar date without UTC date drift, and sex. Summary index shows contact demographics with null values omitted. Provide edit dialog for patients:write, invalidate detail and list keys on success. Use semantic navigation with aria-current for the Summary link; export a layout section-link slot for T1-06b and T1-07c. The registration packet supplies child links; render them only when membership has medical:read. No medical data query in the header or placeholders for later features.
   - |-
     Add patients.file=ملف المريض / Patient file and patients.summary=الملخص / Summary. SSR fixture 2010-01-01 displays that date in English with no 2009-12-31; synthetic phone +201000000000 and UUID have direction ltr; summary link selected at index. Nurse can open summary and cannot edit, secretary can edit. Wrong clinic has no API call, 404 after authorized request displays errors.notFound. Mock edit success invalidates the correct clinic detail and list; rejected edit stays open. Verify row links preserve /reception versus /app and browser checks stay deferred.
 acceptance:

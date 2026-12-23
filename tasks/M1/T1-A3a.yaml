@@ -1,0 +1,43 @@
+id: T1-A3a
+title: "Build owner settings and working-hours screens"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-A1"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-13a"
+branch: task/T1-A3a
+objective: "Build owner settings and working-hours screens."
+files_allowed:
+  - "apps/web/src/features/administration/settings.tsx"
+  - "apps/web/src/features/administration/settings.test.tsx"
+  - "apps/web/src/features/administration/ar.json"
+  - "apps/web/src/features/administration/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/administration.ts"
+  - "tasks/M1/T1-A2.yaml"
+  - "tasks/M1/T1-A3.yaml"
+context: |-
+  Mock typed API until registration. Export AdministrationSettings for /app/clinics/$clinicId/settings. Owner only; mutation errors retained.
+spec:
+  - |-
+    Show clinic name edit, branch/room create/edit and working-hours/exceptions create/edit/remove with confirmation. Provider/branch selectors reuse active options contract. Native day/date/time controls LTR with Arabic labels, ISO weekday choices localized via Intl DateTimeFormat ar/en. Room branch immutable, off hides time fields, extra requires times. Don't start a second save while pending. Refresh scoped settings/schedule keys only after success. No base dictionary edits.
+  - |-
+    Use keys under settings ar/en: title=إعدادات العيادة / Clinic settings; clinicName=اسم العيادة / Clinic name; branch=الفرع / Branch; room=الغرفة / Room; consultation=كشف / Consultation; procedure=إجراء / Procedure; other=أخرى / Other; hours=ساعات العمل / Working hours; exceptions=استثناءات المواعيد / Schedule exceptions; weekday=يوم الأسبوع / Weekday; start=البداية / Start; end=النهاية / End; slot=دقائق الفترة / Slot minutes; off=عطلة / Day off; extra=ساعات إضافية / Extra hours; reason=السبب / Reason; provider=الطبيب / Provider; add=إضافة / Add; remove=حذف / Remove. Reuse base form keys.
+  - |-
+    SSR owner sees ساعات العمل, secretary no API call; mocked off request omits times, extra 09:00–10:00 requires them, weekdays reject 0, room patch omits branch; 409 keeps edits and does not mark success. Mock successful create refreshes only the selected clinic's keys.
+acceptance:
+  - "pnpm test apps/web/src/features/administration/settings.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

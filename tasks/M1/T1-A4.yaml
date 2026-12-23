@@ -1,0 +1,40 @@
+id: T1-A4
+title: "Migrate persistent auth limits and constrained staff recovery state"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T0-10a"
+  - "T0-10b"
+  - "T1-08a"
+branch: task/T1-A4
+objective: "Migrate persistent auth limits and constrained staff recovery state."
+files_allowed:
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/src/schema/invitations.ts"
+  - "packages/db/drizzle/0011_admin_auth.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/admin-auth.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/test/database.ts"
+  - "tasks/M0/T0-10a.yaml"
+context: |-
+  Journal index 11. Use exact administration credential model. Coordinator and independent reviewer review custody, trigger ownership and grants.
+spec:
+  - |-
+    Add users managed binding, invitation managed flag, auth-only password reset and limit tables, and custody guards. Set managed binding only on initial INSERT. BEFORE INSERT/UPDATE on memberships checks binding via minimal SECURITY DEFINER function owned by migration actor, pinned pg_catalog search_path, schema-qualified user lookup and no PUBLIC direct EXECUTE. Guard raises 23514 for mismatched clinic, even if membership inactive. Revoke defaults. Global credentials restricted to clinic_auth, including SELECT on token digest. DDL and runtime probes separate; existing users all null, existing invites false.
+  - |-
+    Tests permitted A-bound user/A membership; A-bound user/B insert, update or membership reactivation under B -> 23514; unmanaged identity belongs to both A and B; binding change null→A and A→B -> 23514. clinic_app/clinic_public cannot read/write reset or limiter -> 42501. clinic_auth can insert valid reset only for target and issuer memberships from its clinic, B actor -> 23503; second live record -> 23505, revoked old + new succeeds; expiresAt<=createdAt or both consumed/revoked -> 23514. Limit duplicate key -> 23505, negative attempts -> 23514. Prove migration replay and restricted PostgreSQL login.
+acceptance:
+  - "pnpm --filter @clinic-os/db db:migrate --memory"
+  - "pnpm test packages/db/test/admin-auth.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

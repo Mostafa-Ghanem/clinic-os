@@ -4,7 +4,7 @@ model: haiku
 effort: high
 kind: pure-function
 depends_on:
-  - "T0-14f"
+  - "T0-05"
 branch: task/T1-02
 objective: "Specify patient contracts and normalize Arabic names."
 files_allowed:

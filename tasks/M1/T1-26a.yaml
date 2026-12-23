@@ -1,0 +1,49 @@
+id: T1-26a
+title: "Implement locked partial refunds and full charge voids"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-26"
+  - "T1-01b"
+branch: task/T1-26a
+objective: "Implement locked partial refunds and full charge voids."
+files_allowed:
+  - "apps/api/src/modules/billing/reversal-repo.ts"
+  - "apps/api/src/modules/billing/reversal-service.ts"
+  - "apps/api/src/modules/billing/reversals.test.ts"
+  - "apps/api/src/modules/billing/routes.ts"
+  - "apps/api/src/modules/billing/billing.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/modules/billing/repo.ts"
+  - "packages/db/src/schema/billing-reversals.ts"
+  - "packages/shared/src/billing.ts"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lib/guard.ts"
+context: |-
+  Coordinator reviews every money packet. Corrections require billing:write and exact role owner/accountant. Never UPDATE the original ledger records.
+  Coordinator reviews money and permission checks. Export registerBillingRoutes. P=/v1/clinics/:clinicId/patients/:patientId. GET P/billing?page&..., GET P/payments/:paymentId/receipt and GET /v1/clinics/:clinicId/billing/patients?q=... need billing:read. Billing patient lookup returns BillingPatientList, not demographics.
+spec:
+  - |-
+    Take tenant patient lock before reading target/summing repayments; apply idempotency rule from T1-26 before freshness/box checks. Refund > original minus previous refund sum -> 409. Cash derives original branch from original box, then locks current open box owned by refund actor in that branch, and requires sufficient expected cash. Noncash requires null box, no provider call. Full void requires no prior void and net linked payment sum zero, sets amount exactly original amount−discount; append-only replacement charge then possible. Blank reason rejected before repo; retain reason in reversal table only. Audit entity payment_refund or charge_void includes safe amount and targetId, actor from scope, no reason or reference. Rollback audits and mutations together.
+  - |-
+    Cases: 9000 charge + 4000 payment -> 5000 due; void while allocated -> 409; refund 1500 -> due 6500, refund 2501 -> 409, final 2500 -> due 9000 then void 9000 -> due 0; second distinct void key -> 409; same key returns same result without audit. Original amounts and receipt unchanged; book same appointment/service replacement succeeds. Cash original box closed, new correct branch box 5000, refund 2000 -> expected 3000, insufficient 3001 or wrong branch -> conflict; another actor box -> forbidden. B target -> 404, secretary -> 403. Audit failure leaves corrected balances unchanged.
+  - |-
+    PostgreSQL 16 competing connections: 2 × 3000 refunds of 4000 -> one 201 equivalent and one 409, sum 3000. Refund linked full then void -> both success in that order; reverse acquisition -> void 409 until retried. Simultaneous linked payment vs void with zero allocation -> only one commits, either voided with no payment or active with payment, never both. Cash refund vs close: refund wins then close expected subtracts exactly once, or close wins then refund 409. Separate backends, synchronization before attempted lock, finite deadlines and no sleeps.
+  - |-
+    POST P/charges, P/payments need billing:write; P/payments/:paymentId/refunds and P/charges/:chargeId/voids also owner/accountant. All writes require Origin. Strict Zod. Creation 201 for first write, 200 for replay, {data:DTO}. Ledger 200 {data:Ledger}, receipt 200 {data:Receipt}. Never put payment references in a URL or suggest a processor refund. Use canonical request keys generated at client submit, not incoming request-ID.
+  - |-
+    App tests anonymous 401, A doctor 403, A secretary charge/payment 201 but refund/void 403; A accountant refunds partial 201, original receipt shows refund total 2000, replay 200 same id; close/limit conflicts 409; cross patient 404, cross clinic 403, missing Origin 403; safe domains and no-store. A owner void succeeds only after linked net zero and returns original net; rejected body amount on void 400.
+acceptance:
+  - "pnpm test apps/api/src/modules/billing/reversals.test.ts"
+  - "pnpm typecheck"
+  - "pnpm test apps/api/src/modules/billing/billing.test.ts apps/api/src/app.test.ts"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

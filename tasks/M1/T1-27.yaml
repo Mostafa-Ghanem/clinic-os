@@ -1,0 +1,46 @@
+id: T1-27
+title: "Build patient billing, receipts and reception quick pay"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-25b"
+  - "T1-02"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-13a"
+branch: task/T1-27
+objective: "Build patient billing, receipts and reception quick pay."
+files_allowed:
+  - "apps/web/src/features/billing/page.tsx"
+  - "apps/web/src/features/billing/api.ts"
+  - "apps/web/src/features/billing/page.test.tsx"
+  - "apps/web/src/features/billing/ar.json"
+  - "apps/web/src/features/billing/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/billing.ts"
+  - "packages/shared/src/patients.ts"
+  - "tasks/M1/T1-26a.yaml"
+  - "tasks/M1/T1-28.yaml"
+context: |-
+  Develop against typed mocks. Export PatientBilling, Receipt and QuickPay for billing integration. Guard billing:read on direct routes before query.
+spec:
+  - |-
+    Show charge/payment lists, signed balance and original receipt with refunded amount, patient billing tab under file; QuickPay in reception chooses existing patient via scoped billing-only name lookup (no demographic endpoint needed for accountant) and supports cash or recorded noncash tender. Link to a billing-only ledger under /reception/clinics/$clinicId/billing/patients/$patientId for accountant memberships without patient-demographics permission. Owner/accountant correction actions with reason and confirmation, secretary cannot see them. Select own open box for cash; if absent link to cashbox. Parse EGP with integer digits (Arabic digits and decimal mark accepted), wire piastres. Stable fresh requestKey per action intent, reuse on transient retry, replace only when payload changed. On 409 keep values and refresh ledger/cashbox. No card or external gateway data. Live copy/print of receipts not needed; use staff-only printable layout.
+  - |-
+    Keys billing ar/en title=الحسابات / Billing; quickPay=دفع سريع / Quick pay; charge=رسوم / Charge; payment=دفعة / Payment; receipt=إيصال / Receipt; balance=الرصيد / Balance; amount=المبلغ / Amount; discount=الخصم / Discount; refunded=المبلغ المسترد / Refunded; refund=استرداد / Refund; void=إلغاء الرسوم / Void charge; reason=السبب / Reason; cash=نقدي / Cash; card=بطاقة / Card; transfer=تحويل / Transfer; wallet=محفظة / Wallet; instapay=تحويل فوري / Instant transfer; openCashbox=افتح الخزنة / Open cashbox. Reuse patient search and base labels.
+  - |-
+    Fixture balance -1000 displays negative EGP 10.00 in English with LTR; ١٢٫٣٤ -> 1234 piastres, 1.234 invalid; null box cash zero submits, correct box sends stable key; retry same payload reuses key. Secretary direct refund UI absent, owner sees reason field, doctor zero ledger fetches. Receipt reflects original 4000 and refunded 2000; clinics switch clears cache. Browser quick pay/receipt print deferred.
+acceptance:
+  - "pnpm test apps/web/src/features/billing/page.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

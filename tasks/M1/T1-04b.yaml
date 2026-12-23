@@ -1,0 +1,41 @@
+id: T1-04b
+title: "Add independently owned web route registration slots"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T0-13c"
+  - "T0-14e"
+  - "T1-A1"
+branch: task/T1-04b
+objective: "Add independently owned web route registration slots."
+files_allowed:
+  - "apps/web/src/router.tsx"
+  - "apps/web/src/lanes/patients.tsx"
+  - "apps/web/src/lanes/scheduling.tsx"
+  - "apps/web/src/lanes/medical.tsx"
+  - "apps/web/src/lanes/billing.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "tasks/M0/T0-12b.yaml"
+  - "tasks/M0/T0-14f.yaml"
+  - "apps/web/src/clinic-session.tsx"
+context: |-
+  Small scaffold after M0. Static imports with one stub per lane. T1-A1 owns the fifth stub. Preserve M0 reference navigation through the T0-14e/T0-14f services registration seam documented in the runbook. Final registration packets are sole writers of their lane slots.
+spec:
+  - |-
+    Export root route type from the existing root construction. Each lane stub exports buildPatientsRoutes/buildSchedulingRoutes/buildMedicalRoutes/buildBillingRoutes/buildAdministrationRoutes(root) yielding typed readonly route tuples and laneNav(locale,membership) yielding read-authorized clinic link descriptors. The router combines all five tuples with the existing routes, and app/reception clinic selection renders links for eligible memberships in their own shell. Keep type-only root imports in lane modules. Keep navigation descriptors typed by shell and clinic, create unmounted pages via props and not central imports.
+  - |-
+    Run existing SSR shell, clinic-session and services page tests. /app and /reception preserve Arabic RTL, booking and gallery continue to resolve and M0 services remains usable. Empty stubs contribute zero links. No hard-coded feature strings in this scaffold.
+acceptance:
+  - "pnpm test apps/web/src/shell.test.tsx apps/web/src/clinic-session.test.tsx apps/web/src/features/services/page.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

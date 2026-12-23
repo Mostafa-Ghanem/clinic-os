@@ -4,7 +4,7 @@ model: haiku
 effort: high
 kind: pure-function
 depends_on:
-  - "T0-14f"
+  - "T0-05"
 branch: task/T1-10
 objective: "Define appointment contracts and the status transition table."
 files_allowed:

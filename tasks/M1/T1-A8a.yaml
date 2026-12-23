@@ -1,0 +1,44 @@
+id: T1-A8a
+title: "Register and integrate clinic administration"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-04b"
+  - "T1-A2"
+  - "T1-A3"
+  - "T1-A3a"
+  - "T1-A5"
+  - "T1-A5a"
+  - "T1-A6"
+  - "T1-A6a"
+  - "T1-A8"
+  - "T1-A6b"
+branch: task/T1-A8a
+objective: "Register and integrate clinic administration."
+files_allowed:
+  - "apps/api/src/lanes/administration.ts"
+  - "apps/web/src/lanes/administration.tsx"
+  - "apps/api/src/modules/working-hours/admin-lane.test.ts"
+  - "apps/web/src/lanes/administration.test.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/app.ts"
+  - "apps/web/src/router.tsx"
+context: |-
+  Five-lane system registers real settings, working-hours, staff, reset and medical access history through the administrative stubs.
+spec:
+  - |-
+    PGlite default app owner signs in, creates a branch/room and provider schedule using real admin endpoints, lists staff, issues managed invite, revokes staff role/active state and observes next request denial. A cross-clinic owner cannot alter staff or reset a multi-clinic identity. Real schedule rows visible to booking repo, matched otherwise by scheduling lane integration. Settings screen owner only and own password route requires session. Reset route accepts a fragment only, no auth prefetch or sensitive path navigation. Register managed invitation route from T1-A6b and settings, staff and recovery UI and use correct navigation guard. Run backup local skip only where PostgreSQL required; coordinator must obtain green hosted restore before final M1 acceptance.
+acceptance:
+  - "pnpm test apps/api/src/modules/working-hours/admin-lane.test.ts apps/web/src/lanes/administration.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

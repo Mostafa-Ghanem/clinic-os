@@ -1,0 +1,39 @@
+id: T1-A3
+title: "Expose owner-managed clinic, branch and room settings"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-A1"
+  - "T1-01b"
+  - "T0-07"
+branch: task/T1-A3
+objective: "Expose owner-managed clinic, branch and room settings."
+files_allowed:
+  - "apps/api/src/modules/settings/repo.ts"
+  - "apps/api/src/modules/settings/service.ts"
+  - "apps/api/src/modules/settings/routes.ts"
+  - "apps/api/src/modules/settings/settings.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/locations.ts"
+  - "apps/api/src/app.ts"
+  - "packages/shared/src/administration.ts"
+context: |-
+  C=/v1/clinics/:clinicId. Export registerSettingsRoutes. Read and write require settings:write; mutation exact Origin.
+spec:
+  - |-
+    GET C/settings yields clinic {id,name} and active branches [{id,name,address,phone}] and rooms [{id,branchId,name,kind}] ordered by id. PATCH C/settings changes clinic name only. POST C/branches and C/rooms creates, PATCH same /:id edits within active tenant; room cannot move branches. No delete/deactivation, currency, public booking, slug or identity edits. Use strict input, named constraints conflict 409, cross-tenant 404, 201 with relative Location, no-op 200 with same timestamp. Writes and factual audit keys commit together. Do not update hidden demographics, existing appointments, or audit raw address/phone.
+  - |-
+    Owner changes synthetic name and adds branch/consultation room -> 200/201/201 and visible settings. Duplicate A branch/room 409, matching label B succeeds, B branch on A room 404, attempted branch move 400. Secretary 403, bad Origin 403, protected currency/public keys 400. Existing A room references unchanged; failed audit leaves no new branch; repeating unchanged patch adds zero audit.
+acceptance:
+  - "pnpm test apps/api/src/modules/settings/settings.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

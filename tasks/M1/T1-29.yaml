@@ -1,0 +1,40 @@
+id: T1-29
+title: "Build the doctor home from the existing day projection"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-12"
+branch: task/T1-29
+objective: "Build the doctor home from the existing day projection."
+files_allowed:
+  - "apps/web/src/features/scheduling/doctor-home.tsx"
+  - "apps/web/src/features/scheduling/doctor-home.test.tsx"
+  - "apps/web/src/features/scheduling/home/ar.json"
+  - "apps/web/src/features/scheduling/home/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/features/scheduling/doctor-day.tsx"
+  - "packages/shared/src/appointments.ts"
+  - "tasks/M1/T1-14b.yaml"
+context: |-
+  Export DoctorHome for /app/clinics/$clinicId/home. Composed by scheduling registration. Reuse active provider selection, day-list client and scoped links. No clinical dashboard data fetched separately.
+spec:
+  - |-
+    Guard appointments:read and show authorized navigation to calendar and patient list. Default date Cairo today, explicit provider selector (do not infer identity from a display name). Display next nonterminal appointment at or after now and three counts for the full provider-day: upcoming (booked/confirmed), waiting (arrived/in_room) and completed (done). Load all day pages sequentially with shared abort signal so counts are complete, snapshot count can shift as live day changes, refresh on clinic/provider change. Use safe empty/loading/retry states. Link to visit only when authorized via patient details and clinic-preserving path; no clinical content or financial figures on this page.
+  - |-
+    Local keys doctorHome ar/en title=الصفحة الرئيسية للطبيب / Doctor home; upcoming=المواعيد القادمة / Upcoming appointments; waiting=قائمة الانتظار / Waiting; completed=المواعيد المكتملة / Completed appointments; next=الموعد التالي / Next appointment; noNext=لا يوجد موعد قادم / No upcoming appointment. Use existing provider/calendar/navigation keys from appropriate local catalogs.
+  - |-
+    UTC clock 2026-01-07T07:00:00.000Z, fixture 07:00 confirmed, 07:30 arrived, 08:00 done, 08:30 cancelled -> counts 1/1/1, next 09:00 Cairo. Two pages 1+1 -> total counts include both. Foreign scope or unauthorized zero fetch, page failure yields error and clears partial counts. Provider switch ignores stale in-flight result; RTL and LTR time verified via SSR.
+acceptance:
+  - "pnpm test apps/web/src/features/scheduling/doctor-home.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

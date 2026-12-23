@@ -4,16 +4,18 @@ model: luna
 effort: max
 kind: ui
 depends_on:
-  - "T1-11c"
-  - "T1-07b"
+  - "T1-09"
+  - "T1-10"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-13a"
 branch: task/T1-12
 objective: "Mount the Arabic doctor day calendar."
 files_allowed:
   - "apps/web/src/features/scheduling/doctor-day.tsx"
   - "apps/web/src/features/scheduling/doctor-day.test.tsx"
-  - "apps/web/src/router.tsx"
-  - "packages/i18n/src/ar.json"
-  - "packages/i18n/src/en.json"
+  - "apps/web/src/features/scheduling/calendar/ar.json"
+  - "apps/web/src/features/scheduling/calendar/en.json"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -26,8 +28,10 @@ files_readonly:
   - "packages/shared/src/appointments.ts"
   - "packages/shared/src/free-slots.ts"
 context: |-
-  /app/clinics/$clinicId/calendar. Add signed-in clinic menu link. Reuse approved session, role and query/cache practices. Export getAppointmentOptions and getDayAppointments for reception and queue pages.
+  Export DoctorDay for /app/clinics/$clinicId/calendar and supply menu label to T1-14b. Reuse approved session, role and query/cache practices. Export getAppointmentOptions and getDayAppointments for reception, doctor home and queue pages. Test against T1-10 contracts with mocked fetch.
 spec:
+  - |-
+    Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
     Before issuing requests resolve membership with appointments:read. Require provider selection from active options, default to first sorted provider on initial load, with all branches default. Date defaults to injected Cairo today, uses native Gregorian date; provider/date/branch changes reset page. Fetch shared parsed envelopes under ['appointments',clinicId,'day',date,branchIdOrNull,providerId,page]. Display chronological day list, local Cairo start–end in LTR islands, patient name linked to the same clinic/shell file, and localized status. Show loading, invalid-date state, retryable error, empty and paging. Read-only; avoid notes/contact fields and hide patient link if no patients:read.
   - |-

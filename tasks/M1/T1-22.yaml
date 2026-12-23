@@ -1,0 +1,38 @@
+id: T1-22
+title: "Define prescription contracts and synthetic safety checks"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-05"
+  - "T0-11"
+branch: task/T1-22
+objective: "Define prescription contracts and synthetic safety checks."
+files_allowed:
+  - "packages/shared/src/prescriptions.ts"
+  - "packages/shared/src/prescriptions.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/base.ts"
+  - "packages/shared/src/permissions.ts"
+  - "docs/open-questions.md"
+context: |-
+  Pure helper and contracts, with no therapeutic recommendations or real interaction data. Clinical rules and catalogs require clinician approval before use with real records.
+spec:
+  - |-
+    Strict PUT body {expectedUpdatedAt:instant|null, advice:null|string, nextVisitDate:null|date, items:[...]}. Advice trimmed ≤2000; 1–20 items, each strict {drugId:id|null, freeText:string|null, dose:string, frequency:string, duration:string, route:string|null}; exactly one of drugId/freeText, each non-null item field trimmed nonblank ≤120. Position from array order (1-based), never trusted from client. DTO {id,visitId,patientId,advice,nextVisitDate,printedAt,updatedAt,items,checks}; item output adds id, position and nullable {nameAr,nameEn} drug label. Checks strict {kind:'allergy'|'interaction'|'unverified',severity:'block'|'warn',positions:[positive int,...]}. Export drug search q/list schemas and print input {paper:'a5'|'a4',expectedUpdatedAt}.
+  - |-
+    Helper accepts resolved current ingredient sets by item position, patient allergy ingredient codes, and ordered synthetic pair data. Exact matching allergy -> block for that item; severity severe synthetic pair across distinct items -> block, mild/moderate -> warn; unknown ingredients, uncoded allergy, or free-text items emit one unverified warning per affected item. Deduplicate one per kind/severity/ordered positions and sort by position tuple then kind/severity. Exact no matches -> []. No inference by textual similarity or substitutions.
+  - |-
+    Fixture item 1 SYN-A, item 2 SYN-B, item 3 no code; allergy SYN-A, severe A/B -> [{kind:allergy,severity:block,positions:[1]},{kind:interaction,severity:block,positions:[1,2]},{kind:unverified,severity:warn,positions:[3]}]. Reverse input order produces same sorted result. Synthetic moderate B/C warns and does not block; same item ingredient combination excluded from cross-item pairs. Unknown drug/free text warning, coded allergy near miss produces none. Validate null first revision, exact instant for existing, empty/21 items, both/neither source, bad paper, supplied position fail.
+acceptance:
+  - "pnpm test packages/shared/src/prescriptions.test.ts --coverage.enabled --coverage.include=packages/shared/src/prescriptions.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna

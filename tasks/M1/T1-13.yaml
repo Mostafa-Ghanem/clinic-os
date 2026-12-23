@@ -5,14 +5,14 @@ effort: max
 kind: ui
 depends_on:
   - "T1-12"
+  - "T1-02"
 branch: task/T1-13
 objective: "Mount reception appointments and phone booking."
 files_allowed:
   - "apps/web/src/features/scheduling/reception.tsx"
   - "apps/web/src/features/scheduling/reception.test.tsx"
-  - "apps/web/src/router.tsx"
-  - "packages/i18n/src/ar.json"
-  - "packages/i18n/src/en.json"
+  - "apps/web/src/features/scheduling/reception/ar.json"
+  - "apps/web/src/features/scheduling/reception/en.json"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -20,13 +20,15 @@ files_readonly:
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "apps/web/src/features/scheduling/doctor-day.tsx"
-  - "apps/web/src/features/patients/api.ts"
+  - "packages/shared/src/patients.ts"
   - "packages/shared/src/appointments.ts"
   - "packages/shared/src/free-slots.ts"
   - "apps/web/src/clinic-session.tsx"
 context: |-
-  /reception/clinics/$clinicId/appointments. Reuse doctor calendar read clients and status display plus patient search client. Add reception navigation after authenticated selection.
+  /reception/clinics/$clinicId/appointments. Reuse doctor calendar read clients and status display. Fetch patient search with the T1-02 patientListSchema and scoped GET /patients contract directly so this packet can run before the patient UI. Export ReceptionAppointments for T1-14b to register.
 spec:
+  - |-
+    Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
     Authorize appointments:read before fetching. Day defaults to Cairo today, list includes optional branch/provider filters and paging, display patient, local time/status and booking code in LTR. Users with appointments:write and patients:read can start phone booking; owners/secretaries supported. Filter existing patients using submitted q, keep them visible by display name and phone, select exactly one. Choose branch/provider/service, fetch typed slots with abort, choose one offered UTC startsAt. Room defaults null. POST strict {patientId,branchId,providerId,serviceId,startsAt,source:'phone'} and see booking code on success. Do not initiate calls or enroll a patient here. Options/date changes clear previous slot; 409 keeps other fields, clears slot and refetches availability. On success invalidate same clinic appointment lists and slots only.
   - |-

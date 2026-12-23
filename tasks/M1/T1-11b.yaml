@@ -5,11 +5,14 @@ effort: max
 kind: feature
 depends_on:
   - "T1-11a"
+  - "T1-01b"
 branch: task/T1-11b
 objective: "Apply booking and lifecycle changes atomically."
 files_allowed:
   - "apps/api/src/modules/appointments/service.ts"
   - "apps/api/src/modules/appointments/service.test.ts"
+  - "apps/api/src/modules/appointments/routes.ts"
+  - "apps/api/src/modules/appointments/appointments.test.ts"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -20,8 +23,13 @@ files_readonly:
   - "apps/api/src/modules/appointments/mutation-repo.ts"
   - "packages/shared/src/free-slots.ts"
   - "packages/shared/src/appointments.ts"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/lib/http.ts"
+  - "apps/api/src/modules/services/routes.ts"
 context: |-
   Service factory injects clock, UUIDv7 newId and booking code generator. It receives an already verified guarded scope. Export list, get, options, slots, create, patch.
+  Let C = /v1/clinics/:clinicId. Export registerAppointmentRoutes(app,deps). Use T1-01b composition injection for tests; T1-14b mounts in the scheduling lane. Use M0 path/query/body parsing, configured Origin, runtime dependency injection and error middleware.
 spec:
   - |-
     List uses cairoDayBounds. Slots use the pure generator and repository inputs; capacity is advisory while exclusion constraints arbitrate races. Create validates that startsAt equals an offered slot at the current clock, rejects starts outside planning years or past with 400 body.startsAt, missing live refs with 404, and valid future start absent from slots with 409. Derive endsAt from matched slot and store status booked. Insert initial history event null->booked and one audit action create. Staff booking source must be phone or walk_in. Validate active patient before writing.
@@ -31,9 +39,14 @@ spec:
     Record every actual change: one initial or status history event, and one M0 audit row per create/transition/reschedule/notes. Audit entity appointment, actor scoped, action create/status_change/update and diff respectively {fields:[...]} sorted changed field keys for non-status mutations or {fromStatus,toStatus} for transitions, never notes or demographic values. Queue, history, audit and appointment share the same transaction. Effective no-op returns 200 via route.
   - |-
     Fixed A fixtures at 06:00Z Wed 2026-01-07: 07:00 slot/service 30 creates booked 07:00–07:30/code ABCD0123EF45, event count 1/audit 1. 07:05, or occupied 07:00 with another booking, -> 409; past -> 400. Reschedule to 07:30 -> ends 08:00, history still 1/audit 2; clear a previously nonnull notes -> history 1/audit 3. Transition arrived -> event 2/audit 4/queue pos 1, repeated arrived -> identical values/counts; in_room then done -> events 4/audits 6, queue called/entered and left at exact clocks. Done->booked -> 409. Separate fixture no-show at endsAt-1ms -> 409, at endsAt -> success. Force queue/audit failure inside transaction and verify no changed status, timestamp, event or queue. Constraint-name checks distinguish exclusion/code from unrelated 23505 -> 500.
+  - |-
+    GET C/appointments (calendar query), GET C/appointments/:appointmentId, GET C/appointment-options and GET C/appointment-slots use appointments:read. POST C/appointments and PATCH C/appointments/:appointmentId use appointments:write and exact Origin. POST returns 201 plus relative Location and data; PATCH and item GET return 200 data; calendar list is paginated; options and slots return their shared envelopes. Reject repeated/unknown query keys or body fields. Generate UUIDv7 and a 12-character booking code of uniformly sampled uppercase ASCII alphanumerics at server composition using injected generator in tests. No public/online endpoint or removal route.
+  - |-
+    app.request end-to-end fixtures: A owner and secretary, A doctor, nurse, accountant, B owner, active synthetic schedule Wed 09:00–10:00 Cairo with 15-minute grid and 30-minute service. Anonymous list 401; accountant 403; doctor GET slots returns 07:00,07:15,07:30 and POST 403; bad Origin 403; malformed date or duplicate date query 400; secretary valid phone POST 201 and correct Location, calendar total 1, 07:00–07:30; B to A clinic 403, B own scope with A appointment ID 404. Duplicate overlapping request -> 409; POST online -> 400; after PATCH arrived list shows arrived, exactly two history and two audit rows; unchanged PATCH adds zero. Nurse gets list 200; reschedule arrived -> 409. Confirm no-store and fresh request ID.
 acceptance:
   - "pnpm test apps/api/src/modules/appointments/service.test.ts"
   - "pnpm typecheck"
+  - "pnpm test apps/api/src/modules/appointments/appointments.test.ts apps/api/src/app.test.ts"
 stop_if:
   - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []

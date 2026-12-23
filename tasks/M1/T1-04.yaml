@@ -4,15 +4,17 @@ model: luna
 effort: max
 kind: ui
 depends_on:
-  - "T1-03a"
+  - "T1-02"
+  - "T1-04c"
+  - "T0-13a"
 branch: task/T1-04
 objective: "Build the patient API client and Arabic form."
 files_allowed:
   - "apps/web/src/features/patients/api.ts"
   - "apps/web/src/features/patients/form.tsx"
   - "apps/web/src/features/patients/form.test.tsx"
-  - "packages/i18n/src/ar.json"
-  - "packages/i18n/src/en.json"
+  - "apps/web/src/features/patients/ar.json"
+  - "apps/web/src/features/patients/en.json"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -26,6 +28,8 @@ files_readonly:
 context: |-
   Same-origin fetch, shared schemas and safe base errors. Expose listPatients, getPatient, createPatient, patchPatient, findPatientDuplicates, and a reusable PatientForm.
 spec:
+  - |-
+    Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
     Client uses explicit clinic, AbortSignal for reads and exact relative routes. No manual Origin. Form supports every create field; blank optional text/date/mobile means null, and an empty emergency pair means null while one missing side is invalid. Convert Arabic-Indic and Eastern Arabic-Indic digits to ASCII in mobile and national ID inputs, trim mobile and map Egyptian local 01[0125] plus 8 digits to +20 plus the digits after the leading 0. Submit canonical schemas; preserve values on error. Edit prefill omits unchanged fields on PATCH. On submit query duplicates with current identity fields (exclude current ID on edit), show matched names and let staff explicitly continue, or return to edit; changes invalidate the confirmation. A failed duplicate check surfaces an error and does not submit.
   - |-

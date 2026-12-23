@@ -1,0 +1,37 @@
+id: T1-25b
+title: "Define staff ledger and cashbox wire contracts"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-05"
+  - "T0-11"
+branch: task/T1-25b
+objective: "Define staff ledger and cashbox wire contracts."
+files_allowed:
+  - "packages/shared/src/billing.ts"
+  - "packages/shared/src/billing.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/base.ts"
+  - "packages/shared/src/permissions.ts"
+context: |-
+  All currency integers in EGP piastres. Coordinator reviews every money packet. Use V4 requestKey matching base requestId schema but independent of HTTP X-Request-Id.
+spec:
+  - |-
+    Strict create charge {serviceId,appointmentId?:id|null,discountPiastres?:money,requestKey}; payment {chargeId?:id|null,amountPiastres:positiveMoney,method,reference?:null|string,cashboxId?:id|null,requestKey}, cash iff box supplied, references trimmed 1–120; refund {amountPiastres:positiveMoney,reason:trimmed 1–300,cashboxId?:id|null,requestKey}; void {reason,requestKey}. Required write keys v4. Expense {category:transport|supplies|utilities|other,amountPiastres:positiveMoney,note?:null|string,requestKey} note trimmed 1–300. Open {branchId,openingPiastres}; close {countedPiastres}. All IDs base v7. API-only signed safe aggregate schema, positive outstanding vs signed credit is not formatted as absolute.
+  - |-
+    Export DTO schemas and inferred types: Charge {id,serviceId,appointmentId,amountPiastres,discountPiastres,netPiastres,voided,createdAt}; Payment {id,chargeId,amountPiastres,method,cashboxId,reference,receiptNo,refundedPiastres,createdAt}; Refund and Void {id,targetId,amountPiastres,reason,createdAt} plus cashboxId on Refund; Ledger {balancePiastres,charges:Charge[],payments:Payment[],page,pageSize,chargeTotal,paymentTotal}; Receipt {patientName,payment:Payment}; Cashbox {id,branchId,openedAt,closedAt,openingPiastres,expectedPiastres,countedPiastres,differencePiastres}; report {date,branchId,cashPaymentPiastres,cashRefundPiastres,expensePiastres,netCashMovementPiastres,openedCount,closedCount,closedDifferencePiastres}. Expense DTO {id,cashboxId,category,amountPiastres,note,createdAt}. Add BillingPatientList {data:[{id,fullName}],page,pageSize,total}; q is required literal prefix 1–160 incl Arabic, base page query. Provide signed BigInt-to-number checked conversion and correctedBalance, expectedCash returning safe signed integers.
+  - |-
+    Examples corrected 10000−1000−9000−4000+4000=0; unapplied 300 produces -300; expected 10000+7000−2000−1000=14000; counted 13990 -> difference -10. Negative/fraction input money and converted 9007199254740992n fail; signed −1 passes aggregate. Cash requires cashbox, card forbids it, refund 0/blank reason/extra fields fail; charge caller-supplied amount fails. Optional values canonicalize null, zero discount. Test lower/upper/base bounds and all strict outputs.
+acceptance:
+  - "pnpm test packages/shared/src/billing.test.ts --coverage.enabled --coverage.include=packages/shared/src/billing.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna

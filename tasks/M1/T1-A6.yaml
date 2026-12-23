@@ -1,0 +1,41 @@
+id: T1-A6
+title: "Implement staff listing, managed invites and immediate role revocation"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-A4"
+  - "T1-A1"
+  - "T1-01b"
+  - "T0-10d"
+  - "T0-10e"
+branch: task/T1-A6
+objective: "Implement staff listing, managed invites and immediate role revocation."
+files_allowed:
+  - "apps/api/src/modules/staff-admin/repo.ts"
+  - "apps/api/src/modules/staff-admin/service.ts"
+  - "apps/api/src/modules/staff-admin/routes.ts"
+  - "apps/api/src/modules/staff-admin/staff-admin.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "packages/shared/src/administration.ts"
+context: |-
+  T0-10a/d/e plan already accepts five non-owner roles. This packet reads and updates tenant memberships. T1-A6b owns credential custody.
+spec:
+  - |-
+    C=/v1/clinics/:clinicId. GET C/staff paginated active/inactive DTO by membership id ascending, PATCH C/staff/:membershipId strict role/deactivate under exact Origin/session policy. Read/mutate existing staff requires staff:manage. If doctor role requires a provider, create or reactivate its tenant profile atomically using synthetic-safe staff display name under existing uniqueness; non-provider role changes preserve existing provider record but booking repository requires currently eligible active owner/doctor membership. No clinic grants owner, deactivates one or changes owner role. Membership updates take row lock; same result no extra audit. Role/deactivation record actor, entity, safe role/action only, no addresses or tokens. Invalidate no global session on tenant-only actions; target's next scoped request sees current role via guard.
+  - |-
+    Tests owner invites each 5 roles and rejects owner, A secretary list 403, A owner list contains expected membership IDs and no email, converts secretary to doctor -> next staff appointment POST 403 and medical write enabled for own provider; deactivates -> next A request 403 but B user session still works. B target ID under A -> 404. Attempt disable/demote sole owner -> 409 and one active owner remains. Audit exactly one per real mutation.
+acceptance:
+  - "pnpm test apps/api/src/modules/staff-admin/staff-admin.test.ts apps/api/src/modules/auth/invite.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku
