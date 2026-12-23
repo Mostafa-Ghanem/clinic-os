@@ -412,12 +412,12 @@ describe("waiting room, audit and medical access contracts", () => {
   })
 
   it("validates audit entities, actions, summary fields and medical accesses", () => {
-    expect(AUDIT_ENTITIES).not.toContain("medical_file_view")
-    expect(AUDIT_ENTITIES).toHaveLength(24)
+    expect(AUDIT_ENTITIES).toContain("medical_file_view")
+    expect(AUDIT_ENTITIES).toHaveLength(25)
     for (const entity of AUDIT_ENTITIES) {
       expect(auditEntitySchema.parse(entity)).toBe(entity)
     }
-    expect(auditEntitySchema.safeParse("medical_file_view").success).toBe(false)
+    expect(auditEntitySchema.safeParse("medical_file_view").success).toBe(true)
 
     for (const action of AUDIT_ACTIONS) {
       expect(auditActionSchema.parse(action)).toBe(action)
