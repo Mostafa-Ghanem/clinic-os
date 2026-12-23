@@ -2,6 +2,7 @@
 
 import type { Locale } from "@clinic-os/i18n"
 import {
+  type AnyRoute,
   createRootRoute,
   createRoute,
   createRouter,
@@ -9,13 +10,78 @@ import {
   type RouterHistory,
   redirect,
 } from "@tanstack/react-router"
-import { ClinicSession } from "./clinic-session.tsx"
+import { ClinicSession, type StaffMembership } from "./clinic-session.tsx"
+import {
+  laneNav as administrationNav,
+  buildAdministrationRoutes,
+} from "./lanes/administration.tsx"
+import { laneNav as billingNav, buildBillingRoutes } from "./lanes/billing.tsx"
+import { buildMedicalRoutes, laneNav as medicalNav } from "./lanes/medical.tsx"
+import {
+  buildPatientsRoutes,
+  laneNav as patientsNav,
+} from "./lanes/patients.tsx"
+import {
+  buildReferenceRoutes,
+  laneNav as referenceNav,
+} from "./lanes/reference-services.tsx"
+import {
+  buildSchedulingRoutes,
+  laneNav as schedulingNav,
+} from "./lanes/scheduling.tsx"
 import { UiDemo } from "./routes/ui-demo.tsx"
 import { Shell } from "./shell.tsx"
 
 export interface MakeRouterOptions {
   // Defaults to the Vite dev flag so /dev/ui is absent from production builds.
   readonly uiDemo?: boolean | undefined
+}
+
+type LaneShell = "app" | "reception"
+
+// One navigation slot per lane. Each lane file owns its own registration.
+const LANE_NAV = [
+  patientsNav,
+  schedulingNav,
+  medicalNav,
+  billingNav,
+  administrationNav,
+  referenceNav,
+] as const
+
+const LANE_ROUTES = [
+  buildPatientsRoutes,
+  buildSchedulingRoutes,
+  buildMedicalRoutes,
+  buildBillingRoutes,
+  buildAdministrationRoutes,
+  buildReferenceRoutes,
+] as const
+
+function ClinicLaneNav({
+  locale,
+  membership,
+  shell,
+}: {
+  locale: Locale
+  membership: StaffMembership
+  shell: LaneShell
+}) {
+  const links = LANE_NAV.flatMap((nav) => nav(locale, membership)).filter(
+    (link) => link.shell === shell,
+  )
+  if (links.length === 0) {
+    return null
+  }
+  return (
+    <nav className="flex flex-wrap gap-3 text-start">
+      {links.map((link) => (
+        <a key={link.href} className="underline" href={link.href}>
+          {link.label}
+        </a>
+      ))}
+    </nav>
+  )
 }
 
 export function makeRouter(
@@ -41,7 +107,16 @@ export function makeRouter(
     path: "/app",
     component: () => (
       <Shell locale={locale} section="doctor">
-        <ClinicSession locale={locale} />
+        <ClinicSession
+          locale={locale}
+          renderSelectedClinic={(membership) => (
+            <ClinicLaneNav
+              locale={locale}
+              membership={membership}
+              shell="app"
+            />
+          )}
+        />
       </Shell>
     ),
   })
@@ -49,7 +124,20 @@ export function makeRouter(
   const receptionRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/reception",
-    component: () => <Shell locale={locale} section="reception" />,
+    component: () => (
+      <Shell locale={locale} section="reception">
+        <ClinicSession
+          locale={locale}
+          renderSelectedClinic={(membership) => (
+            <ClinicLaneNav
+              locale={locale}
+              membership={membership}
+              shell="reception"
+            />
+          )}
+        />
+      </Shell>
+    ),
   })
 
   const bookingRoute = createRoute({
@@ -68,12 +156,17 @@ export function makeRouter(
       ]
     : []
 
+  const laneRoutes: readonly AnyRoute[] = LANE_ROUTES.flatMap((build) =>
+    build(rootRoute),
+  )
+
   const routeTree = rootRoute.addChildren([
     indexRoute,
     appRoute,
     receptionRoute,
     bookingRoute,
     ...uiDemoRoutes,
+    ...laneRoutes,
   ])
 
   return createRouter({
