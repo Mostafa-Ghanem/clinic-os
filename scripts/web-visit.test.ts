@@ -5,6 +5,11 @@ import { insertAppointment } from "../apps/api/src/modules/appointments/repo.ts"
 import { findWaitingRows } from "../apps/api/src/modules/waiting-room/repo.ts"
 import { getStaffSession } from "../apps/web/src/clinic-session.tsx"
 import {
+  addExpense,
+  closeCashbox,
+  openCashbox,
+} from "../apps/web/src/features/cashbox/page.tsx"
+import {
   getAppointment,
   getAppointmentOptions,
   patchAppointment,
@@ -21,7 +26,7 @@ const ORIGIN = "http://127.0.0.1:5999"
 const TOKEN = "synthetic-visit-bootstrap-token-32-chars"
 
 // The web client's own requests, sent to the real API with an owner's cookie.
-describe("starting a visit against the real API", () => {
+describe("a clinic day against the real API", () => {
   let db: TestDatabase
   let clinicId = ""
   let userId = ""
@@ -157,5 +162,22 @@ describe("starting a visit against the real API", () => {
 
     await move("done")
     expect(await waiting()).toEqual([])
+  })
+
+  it("records an expense and counts it when the drawer closes", async () => {
+    const drawer = await openCashbox(clinicId, branchId, 50_000)
+    // The same object the cash drawer page hands over, extra key included.
+    const variables = {
+      cashboxId: drawer.id,
+      category: "transport" as const,
+      amountPiastres: 3_000,
+      note: "تجربة",
+      requestKey: "018f2f0f-0000-4000-8000-0000000000b1",
+    }
+    const expense = await addExpense(clinicId, variables.cashboxId, variables)
+    expect(expense.amountPiastres).toBe(3_000)
+    const closed = await closeCashbox(clinicId, drawer.id, 46_000)
+    expect(closed.expectedPiastres).toBe(47_000)
+    expect(closed.countedPiastres).toBe(46_000)
   })
 })

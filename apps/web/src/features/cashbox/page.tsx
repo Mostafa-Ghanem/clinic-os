@@ -265,7 +265,13 @@ export function addExpense(
     dataEnvelope(expenseDtoSchema),
     {
       method: "POST",
-      body,
+      // The server refuses unknown keys, and callers pass wider objects.
+      body: {
+        category: body.category,
+        amountPiastres: body.amountPiastres,
+        note: body.note,
+        requestKey: body.requestKey,
+      },
     },
   )
 }
