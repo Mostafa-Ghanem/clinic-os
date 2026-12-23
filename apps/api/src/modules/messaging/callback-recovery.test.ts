@@ -125,6 +125,38 @@ describe("late and early provider callbacks", () => {
     expect(await statusOf(message.id)).toBe("delivered")
   })
 
+  it("accepts event IDs the table cannot hold and still applies each once", async () => {
+    const message = await seedMessage(4, "long-id")
+    const event = (eventId: string, status = "delivered") => ({
+      eventId,
+      providerMessageId: "long-id",
+      occurredAt: ago(0),
+      status,
+    })
+    const long = "e".repeat(201)
+    expect((await send(event(long))).status).toBe(200)
+    expect(await statusOf(message.id)).toBe("delivered")
+    expect((await send(event(long))).status).toBe(200)
+    // IDs that differ only past the limit stay separate events.
+    expect((await send(event(`${long}x`, "stop"))).status).toBe(200)
+    expect(await optedIn(message.phone)).toBe(false)
+    expect((await send(event("nul\u0000id"))).status).toBe(200)
+    const { rows } = await world.query<{ event_id: string }>(
+      "SELECT event_id FROM callback_events WHERE event_id LIKE 'sha256:%'",
+    )
+    expect(rows).toHaveLength(3)
+  })
+
+  it("refuses a message ID that no database text can hold", async () => {
+    const response = await send({
+      eventId: "nul-message",
+      providerMessageId: "nul\u0000message",
+      occurredAt: ago(0),
+      status: "delivered",
+    })
+    expect(response.status).toBe(400)
+  })
+
   it("stops asking for redelivery of old unknown reports, but never drops a STOP", async () => {
     const unknown = { providerMessageId: "never-stored", occurredAt: ago(120) }
     const report = await send({

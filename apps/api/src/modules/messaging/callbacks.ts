@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import {
   type Id,
   idSchema,
@@ -51,6 +52,13 @@ export type CallbackProcessResult =
       readonly fallbackEnqueued: boolean
     }
 
+// Providers choose the format of their event IDs. One that the table cannot
+// hold is stored as its digest, so the event still counts exactly once.
+function storableEventId(eventId: string): string {
+  if (/^[\x21-\x7e]{1,200}$/.test(eventId)) return eventId
+  return `sha256:${createHash("sha256").update(eventId, "utf8").digest("hex")}`
+}
+
 // Thrown to roll back the event claim, so the redelivery is not a duplicate.
 class UnknownMessageError extends Error {}
 
@@ -82,6 +90,13 @@ export async function processMessageCallback(
   ) {
     return { ok: false, reason: "invalid_signature" }
   }
+  if (
+    verified.eventId === "" ||
+    verified.providerMessageId === "" ||
+    verified.providerMessageId.includes("\0")
+  ) {
+    return { ok: false, reason: "invalid_body" }
+  }
   if (verified.destination !== undefined) {
     const phoneParsed = mobileSchema.safeParse(verified.destination)
     if (!phoneParsed.success) {
@@ -112,7 +127,7 @@ export async function processMessageCallback(
     const claimed = await callbackRepository.claimEvent(scope, {
       id: deps.newId(),
       provider,
-      eventId: verified.eventId,
+      eventId: storableEventId(verified.eventId),
       occurredAt,
     })
     if (!claimed) {
