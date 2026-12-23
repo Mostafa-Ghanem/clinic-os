@@ -1,12 +1,19 @@
 import { timingSafeEqual } from "node:crypto"
 import type { Database, Transaction } from "@clinic-os/db/db"
 import { clinics } from "@clinic-os/db/schema/locations"
+import { idSchema } from "@clinic-os/shared/base"
 import { eq } from "drizzle-orm"
-import type { Context, Hono } from "hono"
+import type { Context, Hono, MiddlewareHandler } from "hono"
 import { z } from "zod"
+import { requirePermission } from "../../lib/guard.ts"
 import { AppError, type HttpEnv, jsonBody } from "../../lib/http.ts"
 import { discoverMemberships, withTenant } from "../../lib/tenancy.ts"
 import { type AuthConfig, readSession, signIn, terminate } from "./instance.ts"
+import {
+  acceptStaffInvite,
+  INVITATION_ROLES,
+  issueStaffInvite,
+} from "./invite.ts"
 import { registerOwner } from "./owner.ts"
 
 export interface AuthSetup {
@@ -32,13 +39,38 @@ const signInSchema = z.strictObject({
   password: z.string().min(12).max(128),
 })
 
+const staffInvitationSchema = z.strictObject({
+  email: z.string().max(254),
+  role: z.enum(INVITATION_ROLES),
+})
+
+const acceptInvitationSchema = z
+  .strictObject({
+    clinicId: idSchema,
+    token: z.string().max(64),
+    name: z.string().trim().min(1).max(120).optional(),
+    password: z.string().min(12).max(128).optional(),
+  })
+  .superRefine((value, context) => {
+    if ((value.name === undefined) !== (value.password === undefined)) {
+      context.addIssue({
+        code: "custom",
+        path: [value.name === undefined ? "name" : "password"],
+      })
+    }
+  })
+
 const WINDOW_MS = 15 * 60 * 1000
 const MAX_ATTEMPTS = 5
 const MAX_KEYS = 1024
+const UNKNOWN_PEER = "unknown"
 
 function createLimiter(clock: () => number) {
   const attempts = new Map<string, number[]>()
-  return (action: "owner-registration" | "sign-in", email: string) => {
+  return (
+    action: "owner-registration" | "sign-in" | "invite-accept",
+    email: string,
+  ) => {
     const now = clock()
     for (const [key, timestamps] of attempts) {
       const active = timestamps.filter(
@@ -64,6 +96,30 @@ function requireOrigin(context: Context<HttpEnv>, trustedOrigin: string): void {
   if (context.req.header("origin") !== trustedOrigin) {
     throw new AppError("FORBIDDEN")
   }
+}
+
+function originGuard(trustedOrigin: string): MiddlewareHandler<HttpEnv> {
+  return async (context, next) => {
+    requireOrigin(context, trustedOrigin)
+    await next()
+  }
+}
+
+// Only the immediate socket peer counts; forwarding headers are never read.
+function socketPeer(env: unknown): string {
+  if (typeof env !== "object" || env === null || !("incoming" in env)) {
+    return UNKNOWN_PEER
+  }
+  const { incoming } = env
+  if (typeof incoming !== "object" || incoming === null) return UNKNOWN_PEER
+  if (!("socket" in incoming)) return UNKNOWN_PEER
+  const { socket } = incoming
+  if (typeof socket !== "object" || socket === null) return UNKNOWN_PEER
+  if (!("remoteAddress" in socket)) return UNKNOWN_PEER
+  const { remoteAddress } = socket
+  return typeof remoteAddress === "string" && remoteAddress.length > 0
+    ? remoteAddress
+    : UNKNOWN_PEER
 }
 
 function requireBootstrapToken(
@@ -105,6 +161,8 @@ function appendCookies(context: Context<HttpEnv>, cookies: readonly string[]) {
 
 export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
   const limiter = createLimiter(setup.clock ?? Date.now)
+  const inviteAcceptLimiter = createLimiter(setup.clock ?? Date.now)
+  const guardDeps = { database: setup.database, config: setup.config }
 
   app.post("/v1/auth/register-owner", async (context) => {
     requireOrigin(context, setup.config.trustedOrigin)
@@ -184,4 +242,33 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
     appendCookies(context, result.cookies)
     return context.body(null, 204)
   })
+
+  app.post(
+    "/v1/clinics/:clinicId/staff-invitations",
+    originGuard(setup.config.trustedOrigin),
+    requirePermission("staff:invite", guardDeps, async (context, scope) => {
+      const input = await jsonBody(context.req, staffInvitationSchema, "body")
+      const result = await issueStaffInvite(scope, input)
+      return context.json({ data: result }, 201)
+    }),
+  )
+
+  app.post(
+    "/v1/auth/accept-invite",
+    originGuard(setup.config.trustedOrigin),
+    async (context) => {
+      const input = await jsonBody(context.req, acceptInvitationSchema, "body")
+      inviteAcceptLimiter(
+        "invite-accept",
+        `${socketPeer(context.env)}\0${input.clinicId}`,
+      )
+      const result = await acceptStaffInvite(
+        setup.database,
+        setup.config,
+        input,
+        context.req.raw.headers,
+      )
+      return context.json({ data: result }, 200)
+    },
+  )
 }
