@@ -71,6 +71,27 @@ export async function findActivePatientId(
   return rows.length === 1
 }
 
+// Same predicate as findActivePatientId, plus a share lock on the patient row:
+// a concurrent soft delete waits until the caller's transaction commits.
+export async function lockActivePatientId(
+  scope: TenantContext,
+  patientId: Id,
+): Promise<boolean> {
+  const rows = await scope.orm
+    .select({ id: patients.id })
+    .from(patients)
+    .where(
+      and(
+        eq(patients.clinicId, scope.clinicId),
+        eq(patients.id, patientId),
+        isNull(patients.deletedAt),
+      ),
+    )
+    .limit(1)
+    .for("share")
+  return rows.length === 1
+}
+
 export async function insertAttachment(
   scope: TenantContext,
   row: NewAttachmentRow,
