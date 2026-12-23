@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto"
-import { resolve } from "node:path"
+import { existsSync, readdirSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createDatabase, type Database, openPglite } from "@clinic-os/db/db"
 import { runMigrations } from "@clinic-os/db/migrate"
@@ -19,7 +20,9 @@ import {
   expenseCreateSchema,
   paymentCreateSchema,
 } from "@clinic-os/shared/billing"
+import { bookingSettingsUpdateSchema } from "@clinic-os/shared/booking-settings"
 import { cairoDate, resolveCairoMinute } from "@clinic-os/shared/free-slots"
+import { allergyCreateSchema } from "@clinic-os/shared/patient-records"
 import { patientCreateSchema } from "@clinic-os/shared/patients"
 import { prescriptionPutSchema } from "@clinic-os/shared/prescriptions"
 import { serviceCreateSchema } from "@clinic-os/shared/services"
@@ -27,7 +30,12 @@ import { visitCreateSchema, visitPatchSchema } from "@clinic-os/shared/visits"
 import { and, asc, eq } from "drizzle-orm"
 import { v7 as uuidv7 } from "uuid"
 import { type TenantContext, withTenant } from "../lib/tenancy.ts"
-import { appendEvent } from "../modules/appointments/mutation-repo.ts"
+import {
+  appendEvent,
+  enqueue,
+  enter,
+  finish,
+} from "../modules/appointments/mutation-repo.ts"
 import { insertAppointment } from "../modules/appointments/repo.ts"
 import {
   createAppointmentsService,
@@ -42,6 +50,8 @@ import { registerOwner } from "../modules/auth/owner.ts"
 import { defaultReceiptNumber } from "../modules/billing/routes.ts"
 import { createBillingService } from "../modules/billing/service.ts"
 import { createCashboxService } from "../modules/cashbox/service.ts"
+import { createSettingsService as createBookingSettingsService } from "../modules/messaging/settings-service.ts"
+import { createPatientHealthService } from "../modules/patient-health/service.ts"
 import { createPatientsService } from "../modules/patients/service.ts"
 import { putPrescription } from "../modules/prescriptions/service.ts"
 import { createServicesService } from "../modules/services/service.ts"
@@ -259,8 +269,25 @@ export function assertLocalTarget(input: SeedInput): {
   return { dataDir: resolve(dataDir), authSecret, origin: url.origin }
 }
 
+// PGlite would unpack a new database beside whatever a mistyped folder holds.
+function assertDatabaseFolder(dataDir: string): void {
+  if (!existsSync(dataDir) || readdirSync(dataDir).length === 0) return
+  if (!existsSync(join(dataDir, "PG_VERSION")))
+    throw new SeedRefusal("refused: the folder holds files, not a database")
+}
+
 // Decides whether the database is empty (seed it) or already holds exactly this demo clinic.
+// Runs before any migration, so a refused database is left as it was found.
 async function readGuard(database: Database): Promise<"empty" | "seeded"> {
+  const found = await database.transaction((tx) =>
+    tx.query<{ name: string }>(
+      "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public'",
+    ),
+  )
+  const tables = new Set(found.rows.map((row) => row.name))
+  if (tables.size === 0) return "empty"
+  if (!["clinics", "memberships", "users"].every((name) => tables.has(name)))
+    throw new SeedRefusal("refused: database holds tables of another kind")
   const rows = await database.transaction((tx) =>
     tx.orm
       .select({ slug: clinics.slug, email: users.email })
@@ -300,12 +327,13 @@ export async function runDemoSeed(input: SeedInput): Promise<SeedOutcome> {
     trustedOrigin: target.origin,
     secret: target.authSecret,
   }
+  assertDatabaseFolder(target.dataDir)
   const client = await openPglite(target.dataDir)
   const database = createDatabase({ mode: "pglite", client })
   try {
+    const state = await readGuard(database)
     await runMigrations({ mode: "pglite", client })
-    if ((await readGuard(database)) === "seeded")
-      return { status: "already-seeded" }
+    if (state === "seeded") return { status: "already-seeded" }
     return await seedFresh(database, config, input.now ?? (() => new Date()))
   } finally {
     await database.close()
@@ -391,9 +419,12 @@ async function seedFresh(
     newId: () => uuidv7(),
   })
   const appts = createAppointmentsService({ clock, newId: () => uuidv7() })
+  // Today's plan runs ahead of an early seed; nothing may be recorded in the future.
+  const reached = (instant: string) =>
+    instant < now().toISOString() ? instant : now().toISOString()
   // Services built on an injected clock, so each record carries the instant it belongs to.
   const bundleAt = (instant: string) => {
-    const at = () => new Date(instant)
+    const at = () => new Date(reached(instant))
     return {
       visits: createVisitsService({ clock: at, newId: () => uuidv7() }),
       billing: createBillingService({
@@ -421,6 +452,27 @@ async function seedFresh(
       branchCreateSchema.parse({
         name: "فرع المعادي",
         address: "المعادي، القاهرة (بيانات تجريبية)",
+      }),
+    )
+    // Published, so the public booking page opens. Reminders stay off.
+    await createBookingSettingsService({ clock, newId: () => uuidv7() }).put(
+      scope,
+      bookingSettingsUpdateSchema.parse({
+        published: true,
+        publicBio: "عيادة تجريبية ببيانات غير حقيقية",
+        bookingMode: "instant",
+        depositPiastres: 0,
+        remindersEnabled: false,
+        reminderChannel: "chat",
+        smsFallback: false,
+        templates: [
+          {
+            kind: "booking_confirmation",
+            locale: "ar",
+            body: "تم تأكيد موعدك في {{clinicName}} يوم {{cairoDate}} الساعة {{cairoTime}}. رمز الحجز {{bookingCode}}",
+            variables: ["clinicName", "cairoDate", "cairoTime", "bookingCode"],
+          },
+        ],
       }),
     )
     return main.id
@@ -515,6 +567,31 @@ async function seedFresh(
     patientIds.push(created.id)
   }
 
+  // A third have a recorded allergy, a third none known, and the rest were never asked.
+  const health = createPatientHealthService({
+    clock: () => new Date(historyStartIso),
+    newId: () => uuidv7(),
+  })
+  for (const [index, patientId] of patientIds.entries()) {
+    if (index % 3 === 0) {
+      await as("doctor1", (scope) =>
+        health.addAllergy(
+          scope,
+          patientId,
+          allergyCreateSchema.parse({
+            substanceText: "بنسلين (بيانات تجريبية)",
+            reaction: "طفح جلدي",
+            severity: "severe",
+          }),
+        ),
+      )
+    } else if (index % 3 === 1) {
+      await as("doctor1", (scope) =>
+        health.setAllergyStatus(scope, patientId, "none_known"),
+      )
+    }
+  }
+
   // Upcoming: bookable slots through the appointment service, then transitions.
   let patientCursor = 0
   const nextPatient = () =>
@@ -600,6 +677,17 @@ async function seedFresh(
         toStatus: parsedStatus,
         at: createdAt,
       })
+      // Patients who came in hold a place in the waiting queue, as arrivals do.
+      if (!["arrived", "in_room", "done"].includes(status)) return
+      await enqueue(scope, {
+        id: uuidv7(),
+        appointmentId: id,
+        now: reached(shiftInstant(startsAt, -10)),
+      })
+      if (status === "arrived") return
+      await enter(scope, id, reached(startsAt))
+      if (status === "done")
+        await finish(scope, id, reached(shiftInstant(startsAt, 25)))
     })
     appointmentCount += 1
     return id

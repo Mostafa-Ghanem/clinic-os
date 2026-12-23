@@ -1,10 +1,12 @@
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDatabase, openPglite } from "@clinic-os/db/db"
 import { runMigrations } from "@clinic-os/db/migrate"
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { withTenant } from "../lib/tenancy.ts"
+import { createAppointmentsService } from "../modules/appointments/service.ts"
 import { registerOwner } from "../modules/auth/owner.ts"
 import {
   assertLocalTarget,
@@ -268,6 +270,116 @@ describe("runDemoSeed", () => {
       expect(drawer).toBeDefined()
       expect(dayOf(row.v)).toBe(dayOf(drawer?.opened ?? 0))
     }
+  })
+
+  it("lets reception move today's seeded patients through the waiting list", async () => {
+    const [clinic] = await queryRows<{ id: string; owner: string }>(
+      dataDir,
+      "SELECT c.id, m.user_id AS owner FROM clinics c JOIN memberships m ON m.clinic_id = c.id AND m.role = 'owner'",
+    )
+    const waiting = await queryRows<{ id: string; status: string }>(
+      dataDir,
+      `SELECT a.id, a.status FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id
+       WHERE a.status IN ('arrived', 'in_room') AND q.left_at IS NULL`,
+    )
+    expect(waiting.map((row) => row.status).sort()).toEqual([
+      "arrived",
+      "arrived",
+      "in_room",
+      "in_room",
+    ])
+    const client = await openPglite(dataDir)
+    const database = createDatabase({ mode: "pglite", client })
+    try {
+      const appointments = createAppointmentsService({ clock: () => FIXED_NOW })
+      for (const row of waiting) {
+        const next = row.status === "arrived" ? "in_room" : "done"
+        const moved = await withTenant(
+          database,
+          clinic?.id ?? "",
+          clinic?.owner ?? "",
+          (scope) =>
+            appointments.patch(scope, row.id, {
+              action: "transition",
+              status: next,
+            }),
+        )
+        expect(moved.status).toBe(next)
+      }
+    } finally {
+      await database.close()
+    }
+  })
+
+  it("covers every allergy status and publishes the booking page", async () => {
+    const statuses = await queryRows<{ status: string }>(
+      dataDir,
+      "SELECT DISTINCT allergy_status AS status FROM patients ORDER BY 1",
+    )
+    expect(statuses.map((row) => row.status)).toEqual([
+      "none_known",
+      "recorded",
+      "unknown",
+    ])
+    expect(
+      await queryRows(
+        dataDir,
+        "SELECT published, reminders_enabled FROM clinics",
+      ),
+    ).toEqual([{ published: true, reminders_enabled: false }])
+  })
+
+  it(
+    "records nothing in the future when seeded before the clinic opens",
+    async () => {
+      const early = await tempDir()
+      const now = "2026-12-24T03:00:00.000Z"
+      await runDemoSeed({
+        dataDir: early,
+        env: ENV,
+        now: () => new Date(now),
+      })
+      for (const column of [
+        "queue_entries.entered_at",
+        "visits.created_at",
+        "payments.created_at",
+        "cashbox_sessions.opened_at",
+      ]) {
+        const table = column.split(".")[0]
+        expect(
+          await countRows(
+            early,
+            `SELECT count(*)::int AS n FROM ${table} WHERE ${column} > TIMESTAMPTZ '${now}'`,
+          ),
+        ).toBe(0)
+      }
+    },
+    SETUP_TIMEOUT,
+  )
+
+  it("refuses a folder of other files and adds nothing to it", async () => {
+    const folder = await tempDir()
+    await writeFile(join(folder, "notes.txt"), "synthetic")
+    await expect(runDemoSeed({ dataDir: folder, env: ENV })).rejects.toThrow(
+      SeedRefusal,
+    )
+    expect(await readdir(folder)).toEqual(["notes.txt"])
+  })
+
+  it("refuses a database of another kind without migrating it", async () => {
+    const foreign = await tempDir()
+    const client = await openPglite(foreign)
+    await client.exec("CREATE TABLE ledger (id int)")
+    await client.close()
+    await expect(runDemoSeed({ dataDir: foreign, env: ENV })).rejects.toThrow(
+      SeedRefusal,
+    )
+    expect(
+      await queryRows(
+        foreign,
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
+      ),
+    ).toEqual([{ table_name: "ledger" }])
   })
 
   it(
