@@ -1,0 +1,12 @@
+{
+  "title": "Message templates",
+  "help": "Use the supported placeholders to fill messages automatically.",
+  "booking_confirmation": "Booking confirmation",
+  "reminder_24h": "24 hour reminder",
+  "reminder_2h": "2 hour reminder",
+  "ar": "Arabic text",
+  "en": "English text",
+  "preview": "Text preview",
+  "variables": "Supported placeholders: {{clinicName}}, {{cairoDate}}, {{cairoTime}}, {{bookingCode}}",
+  "invalid": "This template has an invalid placeholder or brace format."
+}

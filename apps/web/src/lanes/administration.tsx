@@ -1,5 +1,5 @@
 import type { Locale } from "@clinic-os/i18n"
-import { featureTranslator } from "@clinic-os/i18n"
+import { featureTranslator, translate } from "@clinic-os/i18n"
 import {
   type ClinicProfile,
   clinicProfileSchema,
@@ -54,6 +54,17 @@ import { canManageStaff, StaffPage } from "../features/administration/staff.tsx"
 import auditAr from "../features/audit/ar.json" with { type: "json" }
 import auditEn from "../features/audit/en.json" with { type: "json" }
 import { AuditHistory, canReadAudit } from "../features/audit/page.tsx"
+import { BookingSettingsPage } from "../features/booking-settings/page.tsx"
+import templateAr from "../features/booking-settings/templates/ar.json" with {
+  type: "json",
+}
+import templateEn from "../features/booking-settings/templates/en.json" with {
+  type: "json",
+}
+import {
+  BookingTemplateEditor,
+  canEditBookingSettings,
+} from "../features/booking-settings/templates.tsx"
 import { apiRequest, type ResponseSchema } from "../lib/client.ts"
 import { Shell } from "../shell.tsx"
 
@@ -76,6 +87,7 @@ const settingsT = featureTranslator(settingsAr, settingsEn)
 const hoursT = featureTranslator(hoursAr, hoursEn)
 const staffT = featureTranslator(staffAr, staffEn)
 const auditT = featureTranslator(auditAr, auditEn)
+const templateT = featureTranslator(templateAr, templateEn)
 
 const ANY_RESPONSE: ResponseSchema<unknown> = {
   parse(input: unknown): unknown {
@@ -212,6 +224,11 @@ export function laneNav(
       href: `${base}/settings`,
       label: settingsT(locale, "settings.title"),
     })
+    links.push({
+      shell: "app",
+      href: "/app/booking-settings",
+      label: templateT(locale, "title"),
+    })
   }
   if (canWriteSchedule(membership.role)) {
     links.push({
@@ -259,6 +276,25 @@ function ClinicRoute({
 }
 
 export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
+  const bookingSettingsRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/app/booking-settings",
+    component: () => (
+      <ClinicRoute
+        render={(membership) =>
+          canEditBookingSettings(membership.role) ? (
+            <BookingSettingsPage
+              locale={LANE_LOCALE}
+              clinicId={membership.clinicId}
+              templateEditor={BookingTemplateEditor}
+            />
+          ) : (
+            <p role="alert">{translate(LANE_LOCALE, "errors.forbidden")}</p>
+          )
+        }
+      />
+    ),
+  })
   const settingsRoute = createRoute({
     getParentRoute: () => root,
     path: "/app/clinics/$clinicId/settings",
@@ -328,6 +364,7 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
     ),
   })
   return [
+    bookingSettingsRoute,
     settingsRoute,
     hoursRoute,
     staffRoute,
