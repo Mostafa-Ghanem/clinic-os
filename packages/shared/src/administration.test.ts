@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   acceptInviteRequestSchema,
   branchCreateSchema,
+  branchPatchSchema,
   clinicPatchSchema,
   managedInviteRequestSchema,
   passwordSchema,
@@ -223,5 +224,16 @@ describe("password and invitation contracts", () => {
         password: "synthetic-password-1",
       }).success,
     ).toBe(true)
+  })
+
+  it("allows clearing branch address and phone with null while keeping omitted fields undefined", () => {
+    expect(branchPatchSchema.parse({ address: null, phone: null })).toEqual({
+      address: null,
+      phone: null,
+    })
+    expect(branchPatchSchema.parse({ name: "فرع جديد" })).toEqual({
+      name: "فرع جديد",
+    })
+    expect(branchPatchSchema.safeParse({ address: "" }).success).toBe(false)
   })
 })

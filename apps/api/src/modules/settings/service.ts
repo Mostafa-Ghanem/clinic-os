@@ -261,7 +261,11 @@ export function createSettingsService(
     async patchBranch(scope, id, patch) {
       const current = await findActiveBranch(scope, id, true)
       if (current === undefined) throw new AppError("NOT_FOUND")
-      const changes: { name?: string; address?: string; phone?: string } = {}
+      const changes: {
+        name?: string
+        address?: string | null
+        phone?: string | null
+      } = {}
       const fields: string[] = []
       if (patch.name !== undefined && patch.name !== current.name) {
         changes.name = patch.name
