@@ -1,0 +1,17 @@
+{
+  "title": "Consent",
+  "synthetic": "Synthetic form",
+  "version": "Version",
+  "guardian": "Guardian",
+  "signedBy": "Signed by",
+  "signedAt": "Signed at",
+  "birthRequired": "Date of birth is required",
+  "yes": "Yes",
+  "no": "No",
+  "print": "Print",
+  "care": "Care",
+  "records": "Records",
+  "contact": "Contact",
+  "attachments": "Attachments",
+  "acknowledgment": "Acknowledgment"
+}
