@@ -394,7 +394,8 @@ export async function listPendingStaffInvites(
     email: row.email,
     role: row.role,
     managed: row.managed,
-    expiresAt: row.expiresAt,
+    // The driver returns "2026-01-01 10:00:00+00"; clients require ISO.
+    expiresAt: new Date(row.expiresAt).toISOString(),
   }))
 }
 
