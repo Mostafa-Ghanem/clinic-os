@@ -34,7 +34,7 @@ module.exports = {
       name: "ui-can-only-import-i18n",
       severity: "error",
       from: { path: "^packages/ui/" },
-      to: { path: "^apps/|^packages/shared/|^packages/db/|^packages/ui/" },
+      to: { path: "^apps/|^packages/shared/|^packages/db/" },
     },
     {
       name: "routes-cannot-import-repositories",
