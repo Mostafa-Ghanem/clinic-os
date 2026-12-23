@@ -25,6 +25,8 @@ import {
 import type { FormEvent, ReactNode } from "react"
 import { useState } from "react"
 import { ApiError, apiRequest, type ResponseSchema } from "../../lib/client.ts"
+import { createService, updateService } from "../services/api.ts"
+import { ServiceForm } from "../services/form.tsx"
 import ar from "./ar.json" with { type: "json" }
 import en from "./en.json" with { type: "json" }
 
@@ -972,6 +974,53 @@ function ServiceRow({
   )
 }
 
+// The shared service form, for adding a service and for editing one.
+function ServiceEditor({
+  ctx,
+  service,
+}: {
+  ctx: Context
+  service: Service | null
+}) {
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  if (!open) {
+    return (
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        {translate(
+          ctx.locale,
+          service === null ? "services.add" : "services.edit",
+        )}
+      </Button>
+    )
+  }
+  return (
+    <div className={ROW}>
+      <ServiceForm
+        locale={ctx.locale}
+        current={service}
+        pending={pending}
+        onCancel={() => setOpen(false)}
+        onSave={async (save) => {
+          setPending(true)
+          try {
+            await (save.mode === "create"
+              ? createService(ctx.clinicId, save.input)
+              : updateService(ctx.clinicId, service?.id ?? "", save.input))
+            await queryClient.invalidateQueries({
+              queryKey: settingsQueryKey(ctx.clinicId),
+            })
+            setOpen(false)
+          } finally {
+            setPending(false)
+          }
+        }}
+      />
+    </div>
+  )
+}
+
 function ServicesSection({
   ctx,
   services,
@@ -987,14 +1036,13 @@ function ServicesSection({
         <p role="status">{t(ctx.locale, "settings.empty")}</p>
       ) : (
         services.map((service) => (
-          <ServiceRow
-            key={`${service.id}:${service.updatedAt}`}
-            ctx={ctx}
-            service={service}
-            providers={providers}
-          />
+          <div key={`${service.id}:${service.updatedAt}`} className="space-y-2">
+            <ServiceRow ctx={ctx} service={service} providers={providers} />
+            <ServiceEditor ctx={ctx} service={service} />
+          </div>
         ))
       )}
+      <ServiceEditor ctx={ctx} service={null} />
     </Section>
   )
 }
