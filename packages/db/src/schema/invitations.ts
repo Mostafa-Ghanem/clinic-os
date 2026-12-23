@@ -1,5 +1,6 @@
 import { desc, sql } from "drizzle-orm"
 import {
+  boolean,
   check,
   customType,
   foreignKey,
@@ -66,6 +67,7 @@ export const staffInvitations = pgTable(
     }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true, mode: "string" }),
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+    managed: boolean("managed").notNull().default(false),
   },
   (table) => [
     unique("staff_invitations_clinic_id_id_key").on(table.clinicId, table.id),
