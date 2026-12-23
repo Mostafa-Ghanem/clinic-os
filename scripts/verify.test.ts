@@ -188,18 +188,29 @@ describe("dependency-cruiser boundaries", () => {
   const sampleDir = join(root, "apps", "web", "src", `__verify_${suffix}`)
   const dbPackage = join(root, "packages", "db")
   const dbSource = join(dbPackage, "src")
+  const dbIndex = join(dbSource, "index.ts")
   const dbAlias = join(root, "apps", "web", "node_modules", "@clinic-os", "db")
   const madeDb = !existsSync(dbPackage)
+  const madeDbSource = !existsSync(dbSource)
+  const madeDbIndex = !existsSync(dbIndex)
   const madeDbAlias = !existsSync(dbAlias)
 
-  afterAll(() => {
-    rmSync(sampleDir, { recursive: true, force: true })
+  const cleanupDbFixtures = (): void => {
     if (madeDbAlias) {
       rmSync(dbAlias, { recursive: true, force: true })
     }
     if (madeDb) {
       rmSync(dbPackage, { recursive: true, force: true })
+    } else if (madeDbSource) {
+      rmSync(dbSource, { recursive: true, force: true })
+    } else if (madeDbIndex) {
+      rmSync(dbIndex, { force: true })
     }
+  }
+
+  afterAll(() => {
+    rmSync(sampleDir, { recursive: true, force: true })
+    cleanupDbFixtures()
   })
 
   it("allows web-to-shared alias and relative imports", () => {
@@ -220,56 +231,63 @@ describe("dependency-cruiser boundaries", () => {
   })
 
   it("rejects web-to-db aliases and relative imports plus routes-to-repo", () => {
-    mkdirSync(dbSource, { recursive: true })
-    if (madeDb) {
+    try {
+      mkdirSync(dbSource, { recursive: true })
+      if (madeDb) {
+        writeFileSync(
+          join(dbPackage, "package.json"),
+          JSON.stringify({
+            name: "@clinic-os/db",
+            type: "module",
+            exports: { "./*": "./src/*.ts" },
+          }),
+        )
+      }
+      if (madeDbIndex) {
+        writeFileSync(dbIndex, "export const db = true\n")
+      }
+      if (madeDbAlias) {
+        mkdirSync(dirname(dbAlias), { recursive: true })
+        symlinkSync(
+          dbPackage,
+          dbAlias,
+          process.platform === "win32" ? "junction" : "dir",
+        )
+      }
+      mkdirSync(sampleDir, { recursive: true })
       writeFileSync(
-        join(dbPackage, "package.json"),
-        JSON.stringify({
-          name: "@clinic-os/db",
-          type: "module",
-          exports: { "./*": "./src/*.ts" },
-        }),
+        join(sampleDir, "forbidden-alias.ts"),
+        'export { db } from "@clinic-os/db/index"\n',
       )
-    }
-    writeFileSync(join(dbSource, "index.ts"), "export const db = true\n")
-    if (madeDbAlias) {
-      mkdirSync(dirname(dbAlias), { recursive: true })
-      symlinkSync(
-        dbPackage,
-        dbAlias,
-        process.platform === "win32" ? "junction" : "dir",
+      writeFileSync(
+        join(sampleDir, "forbidden-relative.ts"),
+        'export { db } from "../../../../packages/db/src/index.ts"\n',
       )
+      writeFileSync(
+        join(sampleDir, "routes.ts"),
+        'import "./repo.ts"\nimport "./invite-repo.ts"\n',
+      )
+      writeFileSync(join(sampleDir, "repo.ts"), "export const repo = true\n")
+      writeFileSync(
+        join(sampleDir, "invite-repo.ts"),
+        "export const inviteRepo = true\n",
+      )
+      const result = depcruise([
+        `apps/web/src/__verify_${suffix}/forbidden-alias.ts`,
+        `apps/web/src/__verify_${suffix}/forbidden-relative.ts`,
+        `apps/web/src/__verify_${suffix}/routes.ts`,
+      ])
+      expect(result.status).not.toBe(0)
+      expect(`${result.stdout}${result.stderr}`).toContain(
+        "web-cannot-import-api-or-db",
+      )
+      expect(`${result.stdout}${result.stderr}`).toContain(
+        "routes-cannot-import-repositories",
+      )
+      expect(`${result.stdout}${result.stderr}`).toContain("invite-repo.ts")
+    } finally {
+      rmSync(sampleDir, { recursive: true, force: true })
+      cleanupDbFixtures()
     }
-    mkdirSync(sampleDir, { recursive: true })
-    writeFileSync(
-      join(sampleDir, "forbidden-alias.ts"),
-      'export { db } from "@clinic-os/db/index"\n',
-    )
-    writeFileSync(
-      join(sampleDir, "forbidden-relative.ts"),
-      'export { db } from "../../../../packages/db/src/index.ts"\n',
-    )
-    writeFileSync(
-      join(sampleDir, "routes.ts"),
-      'import "./repo.ts"\nimport "./invite-repo.ts"\n',
-    )
-    writeFileSync(join(sampleDir, "repo.ts"), "export const repo = true\n")
-    writeFileSync(
-      join(sampleDir, "invite-repo.ts"),
-      "export const inviteRepo = true\n",
-    )
-    const result = depcruise([
-      `apps/web/src/__verify_${suffix}/forbidden-alias.ts`,
-      `apps/web/src/__verify_${suffix}/forbidden-relative.ts`,
-      `apps/web/src/__verify_${suffix}/routes.ts`,
-    ])
-    expect(result.status).not.toBe(0)
-    expect(`${result.stdout}${result.stderr}`).toContain(
-      "web-cannot-import-api-or-db",
-    )
-    expect(`${result.stdout}${result.stderr}`).toContain(
-      "routes-cannot-import-repositories",
-    )
-    expect(`${result.stdout}${result.stderr}`).toContain("invite-repo.ts")
   })
 })

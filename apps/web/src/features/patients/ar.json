@@ -1,0 +1,20 @@
+{
+  "title": "المرضى",
+  "add": "إضافة مريض",
+  "search": "بحث عن مريض",
+  "fullName": "الاسم الكامل",
+  "sex": "النوع",
+  "female": "أنثى",
+  "male": "ذكر",
+  "unknown": "غير محدد",
+  "birthDate": "تاريخ الميلاد",
+  "phoneE164": "الهاتف",
+  "nationalId": "الرقم القومي",
+  "address": "العنوان",
+  "bloodGroup": "فصيلة الدم",
+  "emergencyContact": "جهة اتصال الطوارئ",
+  "emergencyName": "اسم جهة الاتصال",
+  "duplicates": "سجلات محتملة",
+  "continue": "متابعة الحفظ",
+  "retry": "إعادة المحاولة"
+}
