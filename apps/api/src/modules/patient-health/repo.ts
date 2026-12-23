@@ -220,7 +220,7 @@ export async function insertCondition(
     readonly id: Id
     readonly patientId: Id
     readonly text: string
-    readonly icd10Code: string
+    readonly icd10Code: string | null
     readonly onsetDate: string | null
     readonly status: ConditionStatus
     readonly at: Instant

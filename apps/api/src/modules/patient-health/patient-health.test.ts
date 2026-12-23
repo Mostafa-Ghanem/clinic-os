@@ -375,16 +375,24 @@ describe("patient allergies and conditions", () => {
     expect(await rows()).toBe(2)
   })
 
-  it("rejects a missing or unknown ICD code and a future onset date with 400", async () => {
-    const missing = await send(conditionsA(P1), {
-      method: "POST",
-      cookie: cookies["doctor-a"],
-      body: { text: "حالة تجريبية" },
-    })
-    expect(missing.status).toBe(400)
-    expect(await missing.json()).toMatchObject({
-      error: { details: [{ path: "body.icd10Code", code: "required" }] },
-    })
+  it("accepts a null or omitted ICD code as free text and stores null", async () => {
+    for (const body of [
+      { text: "حالة نصية", icd10Code: null },
+      { text: "حالة نصية" },
+    ]) {
+      const response = await send(conditionsA(P1), {
+        method: "POST",
+        cookie: cookies["doctor-a"],
+        body,
+      })
+      expect(response.status).toBe(201)
+      expect(await response.json()).toMatchObject({
+        data: { text: "حالة نصية", icd10Code: null },
+      })
+    }
+  })
+
+  it("rejects a code outside the catalog and a future onset date with 400", async () => {
     const unknown = await send(conditionsA(P1), {
       method: "POST",
       cookie: cookies["doctor-a"],

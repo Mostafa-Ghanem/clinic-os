@@ -196,12 +196,11 @@ export function createPatientHealthService(deps: PatientHealthServiceDeps) {
     ): Promise<Condition> {
       await lockOrFail(scope, patientId)
       const at = now()
-      if (input.icd10Code === null) {
-        throw new AppError("VALIDATION_ERROR", [
-          { path: "body.icd10Code", code: "required" },
-        ])
-      }
-      if (!(await icd10Exists(scope, input.icd10Code))) {
+      // A null or omitted code is free text and is accepted; only a code outside the catalog is rejected.
+      if (
+        input.icd10Code !== null &&
+        !(await icd10Exists(scope, input.icd10Code))
+      ) {
         throw new AppError("VALIDATION_ERROR", [
           { path: "body.icd10Code", code: "unknown" },
         ])
