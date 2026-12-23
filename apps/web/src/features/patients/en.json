@@ -15,5 +15,6 @@
   "emergencyContact": "Emergency contact",
   "emergencyName": "Contact name",
   "duplicates": "Possible matches",
-  "continue": "Continue saving"
+  "continue": "Continue saving",
+  "retry": "Try again"
 }

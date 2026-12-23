@@ -309,6 +309,29 @@ function trackingKey(current: Patient | null): TrackingKey {
     : { id: current.id, updatedAt: current.updatedAt }
 }
 
+// Save and duplicate-check failures stay visible with a retry action.
+export function FailureNotice({
+  locale,
+  messageKey,
+  onRetry,
+}: {
+  readonly locale: Locale
+  readonly messageKey: TranslationKey
+  readonly onRetry: () => void
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-2 text-sm text-red-700"
+    >
+      <p>{translate(locale, messageKey)}</p>
+      <Button variant="secondary" onClick={onRetry}>
+        {patientT(locale, "retry")}
+      </Button>
+    </div>
+  )
+}
+
 export function PatientForm({
   locale,
   clinicId,
@@ -495,9 +518,11 @@ export function PatientForm({
         )}
 
         {failure === null ? null : (
-          <p role="alert" className="text-sm text-red-700">
-            {base(failure)}
-          </p>
+          <FailureNotice
+            locale={locale}
+            messageKey={failure}
+            onRetry={() => void run(null)}
+          />
         )}
         {duplicates === null ? (
           <div className="flex justify-end gap-2">

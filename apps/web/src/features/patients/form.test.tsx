@@ -8,6 +8,7 @@ import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
 import {
   buildPatientInput,
+  FailureNotice,
   normalizeMobile,
   PatientForm,
   type PatientFormValues,
@@ -108,6 +109,29 @@ describe("patient form SSR", () => {
 
     expect(markup).toContain('lang="en" dir="ltr"')
     expect(markup).toContain(">Full name</label>")
+  })
+
+  it("shows a failure with a localized retry action", () => {
+    const ar = renderToStaticMarkup(
+      <FailureNotice
+        locale="ar"
+        messageKey="errors.conflict"
+        onRetry={() => undefined}
+      />,
+    )
+    expect(ar).toContain('role="alert"')
+    expect(ar).toContain(translate("ar", "errors.conflict"))
+    expect(ar).toContain(`>${arMessages.retry}</button>`)
+
+    const en = renderToStaticMarkup(
+      <FailureNotice
+        locale="en"
+        messageKey="errors.internal"
+        onRetry={() => undefined}
+      />,
+    )
+    expect(en).toContain(`>${enMessages.retry}</button>`)
+    expect(enMessages.retry).toBe("Try again")
   })
 
   it("keeps the ar and en dictionaries in key parity", () => {

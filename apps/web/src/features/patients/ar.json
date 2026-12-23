@@ -15,5 +15,6 @@
   "emergencyContact": "جهة اتصال الطوارئ",
   "emergencyName": "اسم جهة الاتصال",
   "duplicates": "سجلات محتملة",
-  "continue": "متابعة الحفظ"
+  "continue": "متابعة الحفظ",
+  "retry": "إعادة المحاولة"
 }

@@ -26,7 +26,7 @@ import {
 } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
-import { PatientForm, type PatientSave } from "./form.tsx"
+import { FailureNotice, PatientForm, type PatientSave } from "./form.tsx"
 
 const patientT = featureTranslator(arMessages, enMessages)
 type PatientKey = keyof typeof arMessages
@@ -216,7 +216,11 @@ export function PatientList({
       {listQuery.isPending ? (
         <p role="status">{base("services.loading")}</p>
       ) : listQuery.isError ? (
-        <p role="alert">{base(errorKey(listQuery.error))}</p>
+        <FailureNotice
+          locale={locale}
+          messageKey={errorKey(listQuery.error)}
+          onRetry={() => void listQuery.refetch()}
+        />
       ) : (
         <DataTable
           caption={t("title")}

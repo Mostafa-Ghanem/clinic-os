@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { listPatients } from "./api.ts"
+import arMessages from "./ar.json" with { type: "json" }
+import { FailureNotice } from "./form.tsx"
 import {
   canCreatePatients,
   canReadPatients,
@@ -146,6 +148,18 @@ describe("patient list SSR", () => {
 
     expect(markup).toContain(translate("ar", "errors.forbidden"))
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("offers a retry action in the list error state", () => {
+    const markup = renderToStaticMarkup(
+      <FailureNotice
+        locale="ar"
+        messageKey="errors.internal"
+        onRetry={() => undefined}
+      />,
+    )
+    expect(markup).toContain(translate("ar", "errors.internal"))
+    expect(markup).toContain(`>${arMessages.retry}</button>`)
   })
 
   it("denies a missing membership and a role without patients:read", () => {
