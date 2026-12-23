@@ -7,7 +7,7 @@ import type { Hono } from "hono"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
 import { requirePermission } from "../../lib/guard.ts"
-import type { HttpEnv } from "../../lib/http.ts"
+import { AppError, type HttpEnv } from "../../lib/http.ts"
 import { type AuthConfig, createIdentity, signIn } from "../auth/instance.ts"
 import { registerMedicalAccessRoutes } from "./routes.ts"
 import { recordMedicalAccess } from "./service.ts"
@@ -104,6 +104,23 @@ describe("medical access history", () => {
               )
               // Bytes are unavailable after the authorized metadata read.
               return context.json({ error: { code: "NOT_FOUND" } }, 404)
+            },
+          ),
+        )
+        instance.get(
+          `/v1/clinics/:clinicId/patients/:patientId/throwing-probe`,
+          requirePermission(
+            "medical:read",
+            probeDeps,
+            async (_context, scope) => {
+              await recordMedicalAccess(
+                scope,
+                PATIENT_A,
+                "attachment_download",
+                () => new Date(clockNow),
+                nextId,
+              )
+              throw new AppError("NOT_FOUND")
             },
           ),
         )
@@ -288,6 +305,28 @@ describe("medical access history", () => {
     expect(text).not.toContain("must not leak")
     expect(text).toContain("INTERNAL_ERROR")
     expect(await auditRows()).toBe(before)
+  })
+
+  it("counts rows exactly on success, 404 and throw paths", async () => {
+    const count = () => auditRows()
+    const start = await count()
+    const ok = await get(`${probeA}/clinical-probe`, cookies["nurse-a"] ?? null)
+    expect(ok.status).toBe(200)
+    expect(await count()).toBe(start + 1)
+    const missing = await get(
+      `${probeA}/attachment-probe`,
+      cookies["doctor-a"] ?? null,
+    )
+    expect(missing.status).toBe(404)
+    const afterMissing = await count()
+    const thrown = await get(
+      `${probeA}/throwing-probe`,
+      cookies["doctor-a"] ?? null,
+    )
+    expect(thrown.status).toBe(404)
+    const afterThrow = await count()
+    expect(afterMissing).toBe(start + 2)
+    expect(afterThrow).toBe(afterMissing)
   })
 
   it("keeps histories per clinic and hides unknown patients", async () => {
