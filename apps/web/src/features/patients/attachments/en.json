@@ -1,0 +1,13 @@
+{
+  "title": "Attachments",
+  "selectFile": "Choose a file",
+  "kind": "Attachment type",
+  "image": "Image",
+  "radiology": "Radiology",
+  "lab": "Lab",
+  "consent": "Consent",
+  "other": "Other",
+  "upload": "Upload",
+  "download": "Download",
+  "invalidFile": "Choose a PDF, PNG or JPEG file up to 20 MB"
+}
