@@ -9,7 +9,7 @@
 ## Secrets & Database Role
 - `CLINIC_AUTH_SECRET`, `CLINIC_BOOTSTRAP_TOKEN`, `CLINIC_BOOKING_SECRET`, `CLINIC_BOOKING_OTP_SECRET`, and `CLINIC_CALLBACK_SECRET` must each be at least 32 characters and **distinct** from one another.
 - Production refuses an auth secret or bootstrap token with fewer than 8 different characters or made of a repeated part. Generate them, for example with `openssl rand -base64 32`.
-- In production, a `CLINIC_DATABASE_URL` that is not loopback needs `sslmode=verify-full`, plus `sslrootcert` when the server uses a private certificate authority. Host and TLS overrides in other URL parameters are refused.
+- In production, a `CLINIC_DATABASE_URL` that is not loopback needs `sslmode=verify-full`, plus `sslrootcert` when the server uses a private certificate authority. Host and TLS overrides in other URL parameters are refused. The same rules apply to `CLINIC_QUEUE_DATABASE_URL`, even while booking is off.
 - The PostgreSQL login role used by `CLINIC_DATABASE_URL` must be a plain login that is a member of `clinic_app`, `clinic_auth` and `clinic_public` only. Startup refuses to boot when the login has or can reach `SUPERUSER`, `BYPASSRLS`, `CREATEROLE` or `REPLICATION`, belongs to any other role (including built-in ones such as `pg_read_all_data`), or owns a table. Run migrations with a separate owner login.
 
 ## Bootstrap Token Removal (`CLINIC_BOOTSTRAP_TOKEN`)

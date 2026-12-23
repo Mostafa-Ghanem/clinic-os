@@ -273,5 +273,28 @@ describe("readRuntimeConfig", () => {
           url,
         })
     })
+
+    it.each([
+      remote,
+      `${remote}?sslmode=disable`,
+      `${remote}?sslmode=require`,
+      `${remote}?sslmode=verify-full&sslmode=disable`,
+      `${remote}?sslmode=verify-full&host=other.example.test`,
+      "postgresql://clinic_queue@127.0.0.1/clinic_queue?host=db.example.test",
+    ])("refuses the unverified remote queue database %s", (url) => {
+      expect(() => production({ CLINIC_QUEUE_DATABASE_URL: url })).toThrow(
+        /^CLINIC_QUEUE_DATABASE_URL (needs sslmode=verify-full|must not set host)/,
+      )
+    })
+
+    it("accepts verified remote and loopback queue databases", () => {
+      for (const url of [
+        `${remote}?sslmode=verify-full`,
+        "postgresql://clinic_queue@127.0.0.1:5432/clinic_queue",
+      ])
+        expect(() =>
+          production({ CLINIC_QUEUE_DATABASE_URL: url }),
+        ).not.toThrow()
+    })
   })
 })

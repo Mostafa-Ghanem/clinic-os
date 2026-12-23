@@ -142,12 +142,46 @@ function assertDistinctSecrets(
   }
 }
 
+function readQueue(
+  env: RuntimeEnvironment,
+  database: RuntimeConfig["database"],
+  production: boolean,
+): BookingRuntimeConfig["queue"] {
+  const value = env.CLINIC_QUEUE_DATABASE_URL
+  if (value === undefined) return undefined
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
+  }
+  if (
+    (url.protocol !== "postgres:" && url.protocol !== "postgresql:") ||
+    url.hostname === ""
+  ) {
+    throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
+  }
+  if (database.mode === "postgres" && url.href === new URL(database.url).href) {
+    throw new Error(
+      "CLINIC_QUEUE_DATABASE_URL must not reuse CLINIC_DATABASE_URL",
+    )
+  }
+  if (production) assertVerifiedConnection("CLINIC_QUEUE_DATABASE_URL", url)
+  const schema = env.CLINIC_QUEUE_SCHEMA ?? "clinic_queue"
+  if (!QUEUE_SCHEMA_RE.test(schema)) {
+    throw new Error("CLINIC_QUEUE_SCHEMA must be a valid SQL identifier")
+  }
+  return { connectionString: value, schema }
+}
+
 function readBookingConfig(
   env: RuntimeEnvironment,
   database: RuntimeConfig["database"],
   production: boolean,
   httpsOrigin: boolean,
 ): BookingRuntimeConfig | undefined {
+  // Checked even while booking is off, so an unsafe URL cannot wait unnoticed.
+  const queue = readQueue(env, database, production)
   const syntheticMode = readBoolean(
     env.CLINIC_SYNTHETIC_MODE,
     "CLINIC_SYNTHETIC_MODE",
@@ -189,39 +223,6 @@ function readBookingConfig(
     "CLINIC_DEPOSIT_ENABLED",
   )
   const clinicIds = readClinicIds(env.CLINIC_MESSAGING_CLINIC_IDS)
-
-  let queue: BookingRuntimeConfig["queue"]
-  if (env.CLINIC_QUEUE_DATABASE_URL !== undefined) {
-    if (env.CLINIC_QUEUE_DATABASE_URL.length === 0) {
-      throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
-    }
-    let queueUrl: URL
-    try {
-      queueUrl = new URL(env.CLINIC_QUEUE_DATABASE_URL)
-    } catch {
-      throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
-    }
-    if (
-      (queueUrl.protocol !== "postgres:" &&
-        queueUrl.protocol !== "postgresql:") ||
-      queueUrl.hostname === ""
-    ) {
-      throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
-    }
-    if (
-      database.mode === "postgres" &&
-      queueUrl.href === new URL(database.url).href
-    ) {
-      throw new Error(
-        "CLINIC_QUEUE_DATABASE_URL must not reuse CLINIC_DATABASE_URL",
-      )
-    }
-    const schema = env.CLINIC_QUEUE_SCHEMA ?? "clinic_queue"
-    if (!QUEUE_SCHEMA_RE.test(schema)) {
-      throw new Error("CLINIC_QUEUE_SCHEMA must be a valid SQL identifier")
-    }
-    queue = { connectionString: env.CLINIC_QUEUE_DATABASE_URL, schema }
-  }
 
   return {
     enabled: true,
@@ -280,17 +281,17 @@ function readDatabase(
   ) {
     throw new Error("CLINIC_DATABASE_URL must be a PostgreSQL URL")
   }
-  if (production) assertVerifiedConnection(url)
+  if (production) assertVerifiedConnection("CLINIC_DATABASE_URL", url)
   return { mode: "postgres", url: databaseUrl }
 }
 
 // Clinical data must not cross a network unless the server is authenticated.
 // These query parameters can override the host or TLS settings checked here.
-function assertVerifiedConnection(url: URL): void {
+function assertVerifiedConnection(variable: string, url: URL): void {
   for (const name of ["host", "hostaddr", "ssl", "uselibpqcompat"]) {
     if (url.searchParams.has(name)) {
       throw new Error(
-        `CLINIC_DATABASE_URL must not set ${name} as a parameter in production`,
+        `${variable} must not set ${name} as a parameter in production`,
       )
     }
   }
@@ -298,7 +299,7 @@ function assertVerifiedConnection(url: URL): void {
   const modes = url.searchParams.getAll("sslmode")
   if (modes.length !== 1 || modes[0] !== "verify-full") {
     throw new Error(
-      "CLINIC_DATABASE_URL needs sslmode=verify-full for a remote production database",
+      `${variable} needs sslmode=verify-full for a remote production database`,
     )
   }
 }
