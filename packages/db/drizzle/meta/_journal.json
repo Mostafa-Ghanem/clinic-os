@@ -36,6 +36,13 @@
       "when": 1767225604000,
       "tag": "0004_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1767225605000,
+      "tag": "0005_staff_invitations",
+      "breakpoints": true
     }
   ]
 }
