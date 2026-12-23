@@ -24,6 +24,7 @@ export type RuntimeConfig = {
   readonly bootstrapToken?: string
   readonly attachmentRoot?: string
   readonly booking?: BookingRuntimeConfig
+  readonly nodeEnv: "production" | "development" | "test" | "unset"
   readonly database:
     | { readonly mode: "pglite" }
     | { readonly mode: "postgres"; readonly url: string }
@@ -110,10 +111,35 @@ function readClinicIds(value: string | undefined): readonly Id[] {
   return ids
 }
 
+function readNodeEnv(
+  value: string | undefined,
+): RuntimeConfig["nodeEnv"] {
+  if (value === undefined || value === "") return "unset"
+  if (value === "production" || value === "development" || value === "test") {
+    return value
+  }
+  throw new Error("NODE_ENV must be production, development, or test")
+}
+
+function assertDistinctSecrets(
+  entries: ReadonlyArray<readonly [string, string | undefined]>,
+): void {
+  const seen = new Map<string, string>()
+  for (const [name, value] of entries) {
+    if (value === undefined) continue
+    const existing = seen.get(value)
+    if (existing !== undefined) {
+      throw new Error(`${name} must differ from ${existing}`)
+    }
+    seen.set(value, name)
+  }
+}
+
 function readBookingConfig(
   env: RuntimeEnvironment,
   database: RuntimeConfig["database"],
   production: boolean,
+  httpsOrigin: boolean,
 ): BookingRuntimeConfig | undefined {
   const syntheticMode = readBoolean(
     env.CLINIC_SYNTHETIC_MODE,
@@ -121,6 +147,9 @@ function readBookingConfig(
   )
   if (production && syntheticMode) {
     throw new Error("Production refuses CLINIC_SYNTHETIC_MODE")
+  }
+  if (httpsOrigin && syntheticMode) {
+    throw new Error("HTTPS origin refuses CLINIC_SYNTHETIC_MODE")
   }
   const enabled = readBoolean(
     env.CLINIC_BOOKING_ENABLED,
@@ -241,6 +270,8 @@ function readDatabase(
 }
 
 export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
+  const nodeEnv = readNodeEnv(env.NODE_ENV)
+  const production = nodeEnv === "production"
   const port = readPort(env.PORT)
   const origin = readOrigin(env.CLINIC_ORIGIN)
   const authSecret = readSecret(env.CLINIC_AUTH_SECRET, "CLINIC_AUTH_SECRET")
@@ -251,24 +282,36 @@ export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
     env.CLINIC_BOOTSTRAP_TOKEN,
     "CLINIC_BOOTSTRAP_TOKEN",
   )
-  if (env.NODE_ENV === "production" && origin.protocol !== "https:") {
+  if (production && origin.protocol !== "https:") {
     throw new Error("Production requires an HTTPS CLINIC_ORIGIN")
   }
   const database = readDatabase(
     env.CLINIC_DB_MODE,
     env.CLINIC_DATABASE_URL,
-    env.NODE_ENV === "production",
+    production,
   )
+  if (nodeEnv === "unset" && origin.protocol === "https:") {
+    throw new Error("NODE_ENV must be set explicitly when using an HTTPS origin")
+  }
   const attachmentRoot = readAttachmentRoot(env.CLINIC_ATTACHMENT_ROOT)
   const booking = readBookingConfig(
     env,
     database,
-    env.NODE_ENV === "production",
+    production,
+    origin.protocol === "https:",
   )
+  assertDistinctSecrets([
+    ["CLINIC_AUTH_SECRET", authSecret],
+    ["CLINIC_BOOTSTRAP_TOKEN", bootstrapToken],
+    ["CLINIC_BOOKING_SECRET", booking?.secret],
+    ["CLINIC_BOOKING_OTP_SECRET", booking?.otpSecret],
+    ["CLINIC_CALLBACK_SECRET", booking?.callbackSecret],
+  ])
   return {
     port,
     trustedOrigin: origin.origin,
     authSecret,
+    nodeEnv,
     ...(bootstrapToken === undefined ? {} : { bootstrapToken }),
     ...(attachmentRoot === undefined ? {} : { attachmentRoot }),
     ...(booking === undefined ? {} : { booking }),

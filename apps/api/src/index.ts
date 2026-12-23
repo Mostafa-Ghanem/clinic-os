@@ -53,8 +53,29 @@ async function closeResources(
   await database.close()
 }
 
+export async function assertNonPrivilegedDbRole(
+  database: Database,
+): Promise<void> {
+  const rows = await database.transaction((tx) =>
+    tx.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
+      `SELECT r.rolsuper, r.rolbypassrls
+       FROM pg_roles r
+       WHERE r.rolname = current_user`,
+    ),
+  )
+  const role = rows.rows[0]
+  if (role === undefined || role.rolsuper || role.rolbypassrls) {
+    throw new Error("Database role must not have SUPERUSER or BYPASSRLS")
+  }
+}
+
 async function startServer(): Promise<void> {
   const config = readRuntimeConfig(process.env)
+  if (config.nodeEnv === "unset") {
+    console.error(
+      "Warning: NODE_ENV is unset; set NODE_ENV=production in live deployments",
+    )
+  }
   const trustedRelays = readTrustedRelays(process.env)
   let client: Awaited<ReturnType<typeof openPglite>> | undefined
   let database: Database | undefined
@@ -73,6 +94,7 @@ async function startServer(): Promise<void> {
       client = undefined
     } else {
       database = createDatabase({ mode: "postgres", url: config.database.url })
+      await assertNonPrivilegedDbRole(database)
     }
 
     if (database === undefined) {

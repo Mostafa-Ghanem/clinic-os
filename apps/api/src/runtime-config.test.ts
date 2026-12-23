@@ -19,6 +19,7 @@ describe("readRuntimeConfig", () => {
 
   it("accepts a valid port, origin, secret, and optional bootstrap token", () => {
     const config = readRuntimeConfig({
+      NODE_ENV: "test",
       PORT: "4321",
       CLINIC_ORIGIN: "https://clinic.example.test",
       CLINIC_AUTH_SECRET: secret,
@@ -30,6 +31,44 @@ describe("readRuntimeConfig", () => {
     expect(config.bootstrapToken).toBe(
       "synthetic-bootstrap-token-with-32-chars",
     )
+  })
+
+  it("rejects duplicate secrets without echoing their values", () => {
+    expect(() =>
+      readRuntimeConfig({
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_BOOTSTRAP_TOKEN: secret,
+      }),
+    ).toThrow("CLINIC_BOOTSTRAP_TOKEN must differ from CLINIC_AUTH_SECRET")
+  })
+
+  it("rejects unknown NODE_ENV and HTTPS origin when NODE_ENV is unset", () => {
+    expect(() =>
+      readRuntimeConfig({
+        NODE_ENV: "staging",
+        CLINIC_AUTH_SECRET: secret,
+      }),
+    ).toThrow("NODE_ENV")
+    expect(() =>
+      readRuntimeConfig({
+        CLINIC_ORIGIN: "https://clinic.example.test",
+        CLINIC_AUTH_SECRET: secret,
+      }),
+    ).toThrow("NODE_ENV must be set explicitly")
+  })
+
+  it("refuses CLINIC_SYNTHETIC_MODE with an HTTPS origin", () => {
+    expect(() =>
+      readRuntimeConfig({
+        NODE_ENV: "test",
+        CLINIC_ORIGIN: "https://clinic.example.test",
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_BOOKING_ENABLED: "true",
+        CLINIC_SYNTHETIC_MODE: "true",
+        CLINIC_BOOKING_SECRET: "synthetic-booking-secret-with-32-chars!",
+        CLINIC_BOOKING_OTP_SECRET: "synthetic-otp-secret-with-32-chars-ok!",
+      }),
+    ).toThrow("HTTPS origin refuses CLINIC_SYNTHETIC_MODE")
   })
 
   it.each([
