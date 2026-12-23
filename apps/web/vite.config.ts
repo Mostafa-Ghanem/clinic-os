@@ -1,8 +1,9 @@
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig } from "vite"
+import { contentSecurityPolicy } from "./csp.ts"
 
 export default defineConfig({
-  plugins: [tailwindcss()],
+  plugins: [tailwindcss(), contentSecurityPolicy()],
   server: {
     host: "127.0.0.1",
     port: 5173,

@@ -16,10 +16,10 @@
 - Leave `CLINIC_BOOTSTRAP_TOKEN` unset during normal operation (disables `/v1/auth/register-owner`).
 - If used to provision the first owner account, **remove `CLINIC_BOOTSTRAP_TOKEN` from the deployment environment and restart the API immediately after initial setup**.
 
-## Backup and Restore (`scripts/clinic-backup.ts`)
-- Every command needs `CLINIC_BACKUP_KEY`: 32 random bytes in base64 (for example from `openssl rand -base64 32`). Pass it through the environment of the operator's shell only.
 - The token registers one owner and then stops working, also after a restart. A registration that fails does not spend it. Use a new token for another clinic. Changing `CLINIC_AUTH_SECRET`, or restoring a backup from before the registration, makes a spent token usable again, so removing it still matters.
 
+## Backup and Restore (`scripts/clinic-backup.ts`)
+- Every command needs `CLINIC_BACKUP_KEY`: 32 random bytes in base64 (for example from `openssl rand -base64 32`). Pass it through the environment of the operator's shell only.
 - Archives use AES-256-GCM. The dump, the attachments and the manifest are encrypted and authenticated, and no plaintext dump is written to disk. File names, file sizes and attachment IDs stay visible.
 - **Never store the key beside the archives.** Losing it makes every archive made with it unreadable. Who holds the key, where, and how it is rotated is still an owner decision (`docs/open-questions.md`).
 - `verify --from <archive>` authenticates an archive and prints its source database and date without touching a database. Check the date: an older valid archive also passes.
@@ -32,3 +32,18 @@
 - Set `CLINIC_TRUSTED_RELAYS` to the comma-separated allowlist of reverse-proxy IP addresses only (required in production).
 - Configure the reverse proxy to **overwrite** `X-Real-IP` with the single connecting client IP address (do not append to a client-supplied `X-Real-IP` header).
 - Repeated or malformed `X-Real-IP` headers are rejected with `403`. `X-Forwarded-For` is never trusted.
+
+## Browser Security Headers
+- The API sends `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, a deny-all `Content-Security-Policy` and `Cross-Origin-Resource-Policy` on every response, and `Strict-Transport-Security` (one year) when `CLINIC_ORIGIN` is `https:`. The proxy must pass them through.
+- The built web page carries its own `Content-Security-Policy` in a meta tag. A meta tag cannot forbid framing, so whatever serves the web files must add these headers to them:
+  - `Content-Security-Policy: frame-ancestors 'none'`
+  - `X-Frame-Options: DENY`
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: same-origin`
+  - `Strict-Transport-Security: max-age=31536000`
+- Add `includeSubDomains` or `preload` only after checking that every subdomain works over HTTPS; both are hard to undo.
+- Redirect plain HTTP to HTTPS at the proxy.
+- When a bot-check provider is chosen, add its script and frame origins to `apps/web/csp.ts`.
+
+## Provider Callback History
+- `callback_events` grows by one row per provider event and the application cannot delete from it. The migration owner may delete rows older than 30 days: `DELETE FROM public.callback_events WHERE created_at < now() - interval '30 days'`. A replayed STOP from before then cannot undo a newer opt-in.

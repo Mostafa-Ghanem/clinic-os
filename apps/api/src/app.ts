@@ -23,6 +23,7 @@ import {
   onError,
   type RequestLogger,
   requestContext,
+  safeHeaders,
 } from "./lib/http.ts"
 import { centralOriginGuard } from "./lib/origin.ts"
 import { type AuthSetup, mountAuthRoutes } from "./modules/auth/routes.ts"
@@ -94,6 +95,10 @@ export function createApp({
   app.use(
     "*",
     requestContext(logger, undefined, () => performance.now()),
+  )
+  app.use(
+    "*",
+    safeHeaders(auth?.config.trustedOrigin.startsWith("https:") ?? false),
   )
   app.onError(onError)
   app.notFound(notFound)
