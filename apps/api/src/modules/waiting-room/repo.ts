@@ -58,6 +58,7 @@ export async function findWaitingRows(
         lt(appointments.startsAt, bounds.endsAt),
         isNull(queueEntries.deletedAt),
         isNull(queueEntries.leftAt),
+        isNull(appointments.deletedAt),
         inArray(appointments.status, [...WAITING_APPOINTMENT_STATUSES]),
       ),
     )

@@ -6,9 +6,10 @@ import { services } from "@clinic-os/db/schema/services"
 import { memberships, providers } from "@clinic-os/db/schema/staff"
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
 import type { Id } from "@clinic-os/shared/base"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
+import { withTenant } from "../../lib/tenancy.ts"
 import { type AuthConfig, createIdentity, signIn } from "../auth/instance.ts"
 import { registerWaitingRoomRoutes } from "./routes.ts"
 
@@ -28,6 +29,11 @@ const PATIENT_A = id(0xf501)
 const APPT_1 = id(0xf601)
 const APPT_2 = id(0xf602)
 const APPT_B = id(0xf603)
+const APPT_DELETED = id(0xf604)
+const APPT_WRITER = id(0xf605)
+const isPostgresMode =
+  process.env.CLINIC_DB_MODE?.trim() === "postgres" ||
+  Boolean(process.env.CLINIC_TEST_ADMIN_URL?.trim())
 const DATE = "2026-01-05"
 const START = "2026-01-05T08:00:00.000Z"
 const END = "2026-01-05T08:30:00.000Z"
@@ -461,7 +467,153 @@ describe("waiting-room event stream", () => {
     expect(third.status).toBe(200)
     await third.body?.cancel()
   })
+
+  it("hides soft-deleted appointments even when their queue entry is still live", async () => {
+    await asClinic(CLINIC_A, async (tx) => {
+      await tx.orm.insert(appointments).values({
+        ...appointmentRow(CLINIC_A, APPT_DELETED, BRANCH_A1, "DELE0123EF45"),
+        startsAt: "2026-01-05T10:00:00.000Z",
+        endsAt: "2026-01-05T10:30:00.000Z",
+        status: "arrived",
+        deletedAt: "2026-01-05T07:00:00.000Z",
+      })
+      await tx.orm.insert(queueEntries).values({
+        id: id(0xf803),
+        clinicId: CLINIC_A,
+        appointmentId: APPT_DELETED,
+        position: 9,
+      })
+    })
+    const reader = await openReader(streamPath(CLINIC_A, BRANCH_A1))
+    expect(await nextChunk(reader)).toBe("retry: 3000\n\n")
+    const snapshot = snapshotOf(await nextChunk(reader))
+    expect(JSON.stringify(snapshot)).not.toContain("DELE0123EF45")
+    await reader.cancel()
+  })
+
+  it.skipIf(!isPostgresMode)(
+    "keeps a second app instance on the previous snapshot until the writer commits (postgres CI only)",
+    async () => {
+      // Second app instance: its own open-stream cap, polling the same database.
+      const second = makeApp()
+      const opened = await second.request(streamPath(CLINIC_A, BRANCH_A1), {
+        headers: new Headers({
+          cookie: cookies["owner-a"] ?? "",
+          origin: TRUSTED_ORIGIN,
+        }),
+      })
+      expect(opened.status).toBe(200)
+      const body = opened.body
+      if (body === null) throw new Error("missing stream body")
+      const reader = body.getReader()
+      expect(await withTimeout(nextChunk(reader), 10000, "retry")).toBe(
+        "retry: 3000\n\n",
+      )
+      const before = snapshotOf(
+        await withTimeout(nextChunk(reader), 10000, "initial snapshot"),
+      )
+      expect(JSON.stringify(before)).not.toContain("WRIT0123EF45")
+
+      // Writer on its own connection: inserts an arrived row and holds the transaction open.
+      let writerReady = () => {}
+      const ready = new Promise<void>((resolve) => {
+        writerReady = resolve
+      })
+      let commitWriter = () => {}
+      const commitGate = new Promise<void>((resolve) => {
+        commitWriter = resolve
+      })
+      let writerPid = Number.NaN
+      const writer = withTenant(
+        testDb.database,
+        CLINIC_A,
+        userIds["owner-a"] ?? "",
+        async (scope) => {
+          const [self] = await scope.orm.execute(
+            sql`SELECT pg_backend_pid() AS pid`,
+          )
+          writerPid = Number((self as { pid?: number | string }).pid)
+          await scope.orm.insert(appointments).values({
+            ...appointmentRow(CLINIC_A, APPT_WRITER, BRANCH_A1, "WRIT0123EF45"),
+            startsAt: "2026-01-05T11:00:00.000Z",
+            endsAt: "2026-01-05T11:30:00.000Z",
+            status: "arrived",
+          })
+          await scope.orm.insert(queueEntries).values({
+            id: id(0xf805),
+            clinicId: CLINIC_A,
+            appointmentId: APPT_WRITER,
+            position: 7,
+          })
+          writerReady()
+          await commitGate
+        },
+      )
+      await withTimeout(ready, 10000, "writer ready")
+
+      // Probe on a third connection: its PID must differ from the blocked writer's.
+      const probePid = await withTenant(
+        testDb.database,
+        CLINIC_A,
+        userIds["owner-a"] ?? "",
+        async (scope) => {
+          const [row] = await scope.orm.execute(
+            sql`SELECT pg_backend_pid() AS pid`,
+          )
+          return Number((row as { pid?: number | string }).pid)
+        },
+      )
+      expect(Number.isFinite(writerPid)).toBe(true)
+      expect(probePid).not.toBe(writerPid)
+
+      // The second instance polls while the writer is uncommitted and must not see the row.
+      await withTimeout(waitForWaiter(), 10000, "poll parked")
+      releaseNextPoll()
+      const pending = reader.read()
+      const early = await Promise.race([
+        pending.then(() => "chunk"),
+        sleep(400).then(() => "none"),
+      ])
+      expect(early).toBe("none")
+
+      commitWriter()
+      await withTimeout(writer, 10000, "writer commit")
+      await withTimeout(waitForWaiter(), 10000, "next poll parked")
+      releaseNextPoll()
+      const next = await withTimeout(pending, 10000, "post-commit poll")
+      expect(next.done).toBe(false)
+      expect(snapshotOf(decoder.decode(next.value as Uint8Array))).toEqual({
+        data: [{ position: 7, bookingCode: "WRIT0123EF45", status: "arrived" }],
+      })
+      await reader.cancel()
+    },
+  )
 })
+
+// Fails a hung wait instead of letting the CI job run to its own timeout.
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  label: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`timed out waiting for ${label}`)),
+        ms,
+      )
+    }),
+  ]).finally(() => clearTimeout(timer))
+}
+
+async function waitForWaiter(): Promise<void> {
+  for (let attempt = 0; attempt < 5000 && waiters.length === 0; attempt++) {
+    await sleep(2)
+  }
+  if (waiters.length === 0) throw new Error("no poll is waiting")
+}
 
 function appointmentRow(
   clinicId: Id,
