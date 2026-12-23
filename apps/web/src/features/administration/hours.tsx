@@ -258,6 +258,29 @@ export function buildExceptionPayload(
   return parsed.success ? parsed.data : null
 }
 
+export type BookedWarning = {
+  readonly date: string
+  readonly count: number
+}
+
+export function bookedWarningFor(
+  payload: { readonly kind: "off" | "extra"; readonly date: string },
+  bookedCount: number,
+): BookedWarning | null {
+  return payload.kind === "off" && bookedCount > 0
+    ? { date: payload.date, count: bookedCount }
+    : null
+}
+
+export function appointmentsPathFor(clinicId: string, date: string): string {
+  const query = new URLSearchParams({ date })
+  return `/reception/clinics/${encodeURIComponent(clinicId)}/appointments?${query.toString()}`
+}
+
+export function canStartSave(busy: boolean, hasSelection: boolean): boolean {
+  return !busy && hasSelection
+}
+
 export function getClinicProfile(
   clinicId: string,
   signal?: AbortSignal,
@@ -393,10 +416,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
     readonly kind: "schedule" | "exception"
     readonly id: string
   } | null>(null)
-  const [bookedWarning, setBookedWarning] = useState<{
-    readonly date: string
-    readonly count: number
-  } | null>(null)
+  const [bookedWarning, setBookedWarning] = useState<BookedWarning | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   if (scopeClinicId !== membership.clinicId) {
@@ -529,11 +549,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
       setSaveError(null)
       setEditingExceptionId(null)
       setExceptionForm(INITIAL_EXCEPTION_FORM)
-      if (payload.kind === "off" && result.bookedCount > 0) {
-        setBookedWarning({ date: payload.date, count: result.bookedCount })
-      } else {
-        setBookedWarning(null)
-      }
+      setBookedWarning(bookedWarningFor(payload, result.bookedCount))
       refreshExceptions()
     },
     onError: (error) => {
@@ -575,7 +591,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
 
   function handleScheduleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !hasSelection) {
+    if (!canStartSave(busy, hasSelection)) {
       return
     }
     const payload = buildSchedulePayload(
@@ -592,7 +608,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
 
   function handleExceptionSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !hasSelection) {
+    if (!canStartSave(busy, hasSelection)) {
       return
     }
     const payload = buildExceptionPayload(
@@ -633,7 +649,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
             {hoursT(locale, "stillBooked")}: {bookedWarning.count}
           </span>
           <a
-            href={`/app/clinics/${encodeURIComponent(membership.clinicId)}/appointments?date=${encodeURIComponent(bookedWarning.date)}`}
+            href={appointmentsPathFor(membership.clinicId, bookedWarning.date)}
             className="font-medium underline"
           >
             {hoursT(locale, "openAppointments")}
@@ -670,6 +686,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
               setChosenProviderId(event.currentTarget.value)
               setEditingScheduleId(null)
               setEditingExceptionId(null)
+              setConfirmRemove(null)
             }}
           />
           <Select
@@ -683,6 +700,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
               setChosenBranchId(event.currentTarget.value)
               setEditingScheduleId(null)
               setEditingExceptionId(null)
+              setConfirmRemove(null)
             }}
           />
         </div>

@@ -5,8 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ApiError } from "../../lib/client.ts"
 import {
+  appointmentsPathFor,
+  bookedWarningFor,
   buildExceptionPayload,
   buildSchedulePayload,
+  canStartSave,
   canWriteSchedule,
   createSchedule,
   createScheduleException,
@@ -266,5 +269,31 @@ describe("working hours and days off", () => {
       kind: "off",
     })
     expect(offResult.bookedCount).toBe(2)
+  })
+
+  it("shows the booked warning only for a day off with bookings", () => {
+    expect(bookedWarningFor({ kind: "off", date: "2026-01-10" }, 2)).toEqual({
+      date: "2026-01-10",
+      count: 2,
+    })
+    expect(bookedWarningFor({ kind: "off", date: "2026-01-10" }, 0)).toBeNull()
+    expect(
+      bookedWarningFor({ kind: "extra", date: "2026-01-10" }, 2),
+    ).toBeNull()
+  })
+
+  it("links the booked warning to that date's reception appointments", () => {
+    expect(appointmentsPathFor(CLINIC_A, "2026-01-10")).toBe(
+      `/reception/clinics/${CLINIC_A}/appointments?date=2026-01-10`,
+    )
+    expect(appointmentsPathFor("a/b c", "2026-01-10")).toBe(
+      "/reception/clinics/a%2Fb%20c/appointments?date=2026-01-10",
+    )
+  })
+
+  it("blocks a second save while one is pending or no selection exists", () => {
+    expect(canStartSave(false, true)).toBe(true)
+    expect(canStartSave(true, true)).toBe(false)
+    expect(canStartSave(false, false)).toBe(false)
   })
 })
