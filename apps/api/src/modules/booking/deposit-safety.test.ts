@@ -112,7 +112,7 @@ describe("deposits survive staff actions and conflicting events", () => {
     try {
       expect((await manage("cancel")).status).toBe(409)
       expect(
-        (await manage("reschedule", { startsAt: slotAt(15) })).status,
+        (await manage("reschedule", { startsAt: slotAt(12) })).status,
       ).toBe(409)
       const acknowledged = await manage("acknowledge")
       expect(acknowledged.data).toMatchObject({

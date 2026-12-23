@@ -4,6 +4,7 @@ import {
   type BookingPhoneMatchAction,
   type BookingPhoneMatchItem,
   bookingPhoneMatchListResponseSchema,
+  bookingPhoneMatchRefusalSchema,
   bookingPhoneMatchResolveResponseSchema,
 } from "@clinic-os/shared/booking"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
@@ -11,7 +12,12 @@ import { Button } from "@clinic-os/ui/controls"
 import { Dialog } from "@clinic-os/ui/overlays"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { ApiError, apiRequest, formatCairoDateTime } from "../../lib/client.ts"
+import {
+  ApiError,
+  apiRequest,
+  formatCairoDateTime,
+  formatCalendarDate,
+} from "../../lib/client.ts"
 import type { DayMembership } from "./doctor-day.tsx"
 import arMessages from "./phone-matches/ar.json" with { type: "json" }
 import enMessages from "./phone-matches/en.json" with { type: "json" }
@@ -68,6 +74,21 @@ function errorKey(error: unknown): TranslationKey {
   return error instanceof ApiError ? error.messageKey : "errors.internal"
 }
 
+// Prefers the reason the server gave for refusing over the general message.
+export function phoneMatchErrorText(error: unknown, locale: Locale): string {
+  const code = error instanceof ApiError ? error.details?.[0]?.code : undefined
+  const refusal = bookingPhoneMatchRefusalSchema.safeParse(code)
+  return refusal.success
+    ? t(locale, `refused_${refusal.data}`)
+    : translate(locale, errorKey(error))
+}
+
+const CONFIRM_TEXT = {
+  link: ["confirmLinkTitle", "confirmLinkBody"],
+  dismiss: ["confirmDismissTitle", "confirmDismissBody"],
+  undo: ["confirmUndoTitle", "confirmUndoBody"],
+} as const
+
 export type PhoneMatchReviewProps = {
   readonly locale: Locale
   readonly membership: DayMembership
@@ -81,7 +102,7 @@ export function PhoneMatchReview({
   const canView = canViewPhoneMatches(membership.role)
   const canResolve = canResolvePhoneMatches(membership.role)
   const [confirming, setConfirming] = useState<PendingConfirmation | null>(null)
-  const [errorMessage, setErrorMessage] = useState<TranslationKey | null>(null)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const query = useQuery({
     queryKey: phoneMatchesQueryKey(membership.clinicId),
@@ -103,7 +124,7 @@ export function PhoneMatchReview({
       })
     },
     onError: (failure) => {
-      setErrorMessage(errorKey(failure))
+      setErrorMessage(phoneMatchErrorText(failure, locale))
     },
   })
 
@@ -125,7 +146,7 @@ export function PhoneMatchReview({
 
       {errorMessage ? (
         <p role="alert" className="text-sm text-red-700">
-          {translate(locale, errorMessage)}
+          {errorMessage}
         </p>
       ) : null}
 
@@ -148,11 +169,44 @@ export function PhoneMatchReview({
                 {t(locale, "newBooking")}: {match.newPatientName ?? "—"} ·{" "}
                 {t(locale, "existingFile")}: {match.matchedPatientName ?? "—"}
               </p>
+              <p>
+                {t(locale, "existingBirthDate")}:{" "}
+                {match.matchedPatientBirthDate === null
+                  ? t(locale, "notRecorded")
+                  : formatCalendarDate(
+                      match.matchedPatientBirthDate,
+                      locale,
+                    )}{" "}
+                · {t(locale, "existingPhone")}:{" "}
+                <bdi dir="ltr">{match.phoneE164 ?? "—"}</bdi>
+              </p>
+              {match.phoneChanged ? (
+                <p className="font-semibold text-red-700">
+                  {t(locale, "phoneChanged")}
+                </p>
+              ) : null}
             </div>
-            {canResolve ? (
+            {canResolve && match.status !== "pending" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm">
+                  {t(locale, match.status === "linked" ? "linked" : "separate")}
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setErrorMessage(null)
+                    setConfirming({ match, action: "undo" })
+                  }}
+                >
+                  {t(locale, "undo")}
+                </Button>
+              </div>
+            ) : canResolve ? (
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
+                  disabled={match.phoneChanged}
                   onClick={() => {
                     setErrorMessage(null)
                     setConfirming({ match, action: "link" })
@@ -182,16 +236,8 @@ export function PhoneMatchReview({
           onOpenChange={(open) => {
             if (!open && !resolve.isPending) setConfirming(null)
           }}
-          title={
-            confirming.action === "link"
-              ? t(locale, "confirmLinkTitle")
-              : t(locale, "confirmDismissTitle")
-          }
-          description={
-            confirming.action === "link"
-              ? t(locale, "confirmLinkBody")
-              : t(locale, "confirmDismissBody")
-          }
+          title={t(locale, CONFIRM_TEXT[confirming.action][0])}
+          description={t(locale, CONFIRM_TEXT[confirming.action][1])}
           closeLabel={t(locale, "close")}
           trigger={<span className="hidden" />}
         >
@@ -202,6 +248,11 @@ export function PhoneMatchReview({
               {confirming.match.newPatientName ?? "—"} →{" "}
               {confirming.match.matchedPatientName ?? "—"}
             </p>
+            {errorMessage ? (
+              <p role="alert" className="text-sm text-red-700">
+                {errorMessage}
+              </p>
+            ) : null}
             <div className="flex justify-end gap-2">
               <Button
                 type="button"
@@ -214,7 +265,7 @@ export function PhoneMatchReview({
               <Button
                 type="button"
                 disabled={resolve.isPending}
-                onClick={() => void resolve.mutateAsync(confirming)}
+                onClick={() => resolve.mutate(confirming)}
               >
                 {t(locale, "confirm")}
               </Button>

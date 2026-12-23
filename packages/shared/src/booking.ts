@@ -128,7 +128,15 @@ export const bookingPhoneMatchStatusSchema = z.enum([
   "linked",
   "dismissed",
 ])
-export const bookingPhoneMatchActionSchema = z.enum(["link", "dismiss"])
+export const bookingPhoneMatchActionSchema = z.enum(["link", "dismiss", "undo"])
+// Why an action was refused; sent as the detail code of a 409.
+export const bookingPhoneMatchRefusalSchema = z.enum([
+  "already_resolved",
+  "not_resolved",
+  "phone_changed",
+  "appointment_closed",
+  "has_records",
+])
 
 export const bookingPhoneMatchItemSchema = z.strictObject({
   id: z.string(),
@@ -139,6 +147,10 @@ export const bookingPhoneMatchItemSchema = z.strictObject({
   newPatientName: z.string().nullable(),
   matchedPatientId: z.string(),
   matchedPatientName: z.string().nullable(),
+  // Names repeat within a family, so reception also compares these.
+  phoneE164: z.string().nullable(),
+  phoneChanged: z.boolean(),
+  matchedPatientBirthDate: z.string().nullable(),
   status: bookingPhoneMatchStatusSchema,
   createdAt: z.string(),
 })
@@ -150,7 +162,7 @@ export const bookingPhoneMatchListResponseSchema = z.strictObject({
 export const bookingPhoneMatchResolveResponseSchema = z.strictObject({
   data: z.strictObject({
     id: z.string(),
-    status: z.enum(["linked", "dismissed"]),
+    status: bookingPhoneMatchStatusSchema,
     appointmentId: z.string(),
     patientId: z.string(),
   }),
@@ -159,6 +171,9 @@ export const bookingPhoneMatchResolveResponseSchema = z.strictObject({
 export type BookingPhoneMatchItem = z.infer<typeof bookingPhoneMatchItemSchema>
 export type BookingPhoneMatchAction = z.infer<
   typeof bookingPhoneMatchActionSchema
+>
+export type BookingPhoneMatchRefusal = z.infer<
+  typeof bookingPhoneMatchRefusalSchema
 >
 
 export type PublicClinic = z.infer<typeof publicClinicSchema>

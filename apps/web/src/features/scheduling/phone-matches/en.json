@@ -13,5 +13,19 @@
   "confirmDismissBody": "This appointment will stay attached to the new separate file.",
   "confirm": "Confirm",
   "cancel": "Cancel",
-  "close": "Close"
+  "close": "Close",
+  "existingBirthDate": "Existing file birth date",
+  "existingPhone": "Existing file phone",
+  "notRecorded": "Not recorded",
+  "phoneChanged": "The phone number no longer matches between the two files. Check both files before linking.",
+  "linked": "Linked to the existing file",
+  "separate": "Files kept separate",
+  "undo": "Undo",
+  "confirmUndoTitle": "Confirm undo",
+  "confirmUndoBody": "The booking returns to its original file and appears for review again.",
+  "refused_already_resolved": "This booking was already reviewed. Refresh the page.",
+  "refused_not_resolved": "This booking has not been reviewed yet. Refresh the page.",
+  "refused_phone_changed": "A phone number changed in one of the files, so they cannot be linked.",
+  "refused_appointment_closed": "The appointment was cancelled, started or finished, so it cannot be moved.",
+  "refused_has_records": "This booking has a visit, a charge or a paid deposit, so it cannot be moved."
 }

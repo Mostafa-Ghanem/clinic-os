@@ -1,11 +1,14 @@
+import { translate } from "@clinic-os/i18n"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { ApiError } from "../../lib/client.ts"
 import {
   canResolvePhoneMatches,
   canViewPhoneMatches,
   listPhoneMatches,
   PhoneMatchReview,
+  phoneMatchErrorText,
   phoneMatchesQueryKey,
   resolvePhoneMatch,
 } from "./phone-matches.tsx"
@@ -40,6 +43,9 @@ describe("reception phone match review", () => {
           newPatientName: "قريب بنفس الهاتف",
           matchedPatientId: "0195f2a0-6c1d-7a00-8000-000000000005",
           matchedPatientName: "مريض قديم",
+          phoneE164: "+201012345678",
+          phoneChanged: false,
+          matchedPatientBirthDate: "1980-05-17",
           status: "pending" as const,
           createdAt: "2026-02-01T00:00:00.000Z",
         },
@@ -72,10 +78,69 @@ describe("reception phone match review", () => {
     expect(en).toContain("Link to existing file")
     expect(en).toContain("Keep separate")
 
+    expect(ar).toContain('<bdi dir="ltr">+201012345678</bdi>')
+    expect(en).toContain("Existing file birth date")
+    expect(en).toContain("1980")
+    expect(en).not.toContain("Undo")
+
     const doc = render("en", "doctor")
     expect(doc).toContain("MCH123MCH123")
     expect(doc).not.toContain("Link to existing file")
     expect(doc).not.toContain("Keep separate")
+  })
+
+  it("offers undo for a resolved match and blocks linking after a phone change", () => {
+    const item = {
+      id: MATCH_ID,
+      appointmentId: APPT_ID,
+      bookingCode: "MCH123MCH123",
+      startsAt: "2026-02-03T08:00:00.000Z",
+      newPatientId: "0195f2a0-6c1d-7a00-8000-000000000004",
+      newPatientName: "قريب",
+      matchedPatientId: "0195f2a0-6c1d-7a00-8000-000000000005",
+      matchedPatientName: "مريض قديم",
+      phoneE164: "+201012345678",
+      phoneChanged: false,
+      matchedPatientBirthDate: null,
+      createdAt: "2026-02-01T00:00:00.000Z",
+    }
+    const render = (patch: object) => {
+      const client = new QueryClient()
+      client.setQueryData(phoneMatchesQueryKey(CLINIC_ID), {
+        data: [{ ...item, ...patch }],
+      })
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <PhoneMatchReview
+            locale="en"
+            membership={{ clinicId: CLINIC_ID, role: "secretary" }}
+          />
+        </QueryClientProvider>,
+      )
+    }
+    const linked = render({ status: "linked" })
+    expect(linked).toContain("Undo")
+    expect(linked).toContain("Linked to the existing file")
+    expect(linked).not.toContain("Keep separate")
+    const changed = render({ status: "pending", phoneChanged: true })
+    expect(changed).toContain("no longer matches")
+    expect(changed).toMatch(/disabled=""[^>]*>Link to existing file/)
+  })
+
+  it("explains why the server refused, in both languages", () => {
+    const refused = (code: string) =>
+      new ApiError(409, "CONFLICT", "errors.conflict", [
+        { path: "body.action", code },
+      ])
+    expect(phoneMatchErrorText(refused("has_records"), "en")).toContain(
+      "a visit, a charge or a paid deposit",
+    )
+    expect(phoneMatchErrorText(refused("phone_changed"), "ar")).toContain(
+      "تغيّر رقم الهاتف",
+    )
+    expect(phoneMatchErrorText(refused("unexpected"), "en")).toBe(
+      translate("en", "errors.conflict"),
+    )
   })
 
   it("calls list and resolve endpoints with validated payloads", async () => {
