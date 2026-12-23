@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ApiError } from "../../lib/client.ts"
 import {
   appointmentsPathFor,
+  BookedWarningNotice,
   bookedWarningFor,
   buildExceptionPayload,
   buildSchedulePayload,
@@ -19,7 +20,12 @@ import {
   getScheduleExceptions,
   getSchedules,
   INITIAL_SCHEDULE_FORM,
+  RemovalConfirm,
+  SaveActions,
+  SaveErrorNotice,
+  ScheduleFields,
   WorkingHours,
+  weekdayLabel,
 } from "./hours.tsx"
 
 const CLINIC_A = "0195f2a0-6c1d-7a00-8000-0000000000c1"
@@ -295,5 +301,91 @@ describe("working hours and days off", () => {
     expect(canStartSave(false, true)).toBe(true)
     expect(canStartSave(true, true)).toBe(false)
     expect(canStartSave(false, false)).toBe(false)
+  })
+})
+
+describe("working hours presentational states", () => {
+  const noop = () => undefined
+  const weekdayOptions = EGYPT_WEEKDAYS.map((day) => ({
+    value: String(day),
+    label: weekdayLabel("ar", day),
+  }))
+
+  it("shows the removal confirmation and disables confirm while busy", () => {
+    const idle = renderToStaticMarkup(
+      <RemovalConfirm
+        locale="ar"
+        busy={false}
+        onConfirm={noop}
+        onCancel={noop}
+      />,
+    )
+    expect(idle).toContain('role="alertdialog"')
+    expect(idle).toContain("تأكيد الحذف؟")
+    expect(idle).not.toContain('disabled=""')
+
+    const pending = renderToStaticMarkup(
+      <RemovalConfirm locale="ar" busy onConfirm={noop} onCancel={noop} />,
+    )
+    expect(pending).toContain('disabled=""')
+  })
+
+  it("disables the save button while a save is pending", () => {
+    const pending = renderToStaticMarkup(
+      <SaveActions locale="ar" busy editing={false} onCancel={noop} />,
+    )
+    const submitTag =
+      pending.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? ""
+    expect(submitTag).toContain('disabled=""')
+    expect(pending).not.toContain("إلغاء")
+
+    const ready = renderToStaticMarkup(
+      <SaveActions locale="ar" busy={false} editing onCancel={noop} />,
+    )
+    expect(ready).not.toContain('disabled=""')
+    expect(ready).toContain("حفظ")
+    expect(ready).toContain("إلغاء")
+  })
+
+  it("shows the still-booked count and a link to that day's reception list", () => {
+    const html = renderToStaticMarkup(
+      <BookedWarningNotice
+        locale="ar"
+        clinicId={CLINIC_A}
+        warning={{ date: "2026-01-10", count: 2 }}
+      />,
+    )
+    expect(html).toContain("مواعيد تحتاج إلى نقل: 2")
+    expect(html).toContain(
+      `href="/reception/clinics/${CLINIC_A}/appointments?date=2026-01-10"`,
+    )
+    expect(
+      renderToStaticMarkup(
+        <BookedWarningNotice locale="ar" clinicId={CLINIC_A} warning={null} />,
+      ),
+    ).toBe("")
+  })
+
+  it("keeps the typed hours when a 409 error is shown", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <SaveErrorNotice message={translate("ar", "errors.conflict")} />
+        <ScheduleFields
+          locale="ar"
+          values={{
+            weekday: 6,
+            startTime: "18:00",
+            endTime: "24:00",
+            slotMin: "15",
+          }}
+          weekdayOptions={weekdayOptions}
+          onChange={noop}
+        />
+      </>,
+    )
+    expect(html).toContain(translate("ar", "errors.conflict"))
+    expect(html).toContain('value="18:00"')
+    expect(html).toContain('value="24:00"')
+    expect(html).toContain('value="15"')
   })
 })

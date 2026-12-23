@@ -395,6 +395,168 @@ function errorKeyFor(error: unknown): TranslationKey {
   return error instanceof ApiError ? error.messageKey : "errors.internal"
 }
 
+export type WeekdayOption = { readonly value: string; readonly label: string }
+
+export function SaveErrorNotice({
+  message,
+}: {
+  readonly message: string | null
+}) {
+  if (message === null) {
+    return null
+  }
+  return (
+    <p role="alert" className="text-sm text-red-700">
+      {message}
+    </p>
+  )
+}
+
+export function BookedWarningNotice({
+  locale,
+  clinicId,
+  warning,
+}: {
+  readonly locale: Locale
+  readonly clinicId: string
+  readonly warning: BookedWarning | null
+}) {
+  if (warning === null) {
+    return null
+  }
+  const countText = `${hoursT(locale, "stillBooked")}: ${warning.count}`
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+    >
+      <span>{countText}</span>
+      <a
+        href={appointmentsPathFor(clinicId, warning.date)}
+        className="font-medium underline"
+      >
+        {hoursT(locale, "openAppointments")}
+      </a>
+    </div>
+  )
+}
+
+export function RemovalConfirm({
+  locale,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  readonly locale: Locale
+  readonly busy: boolean
+  readonly onConfirm: () => void
+  readonly onCancel: () => void
+}) {
+  return (
+    <div
+      role="alertdialog"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3"
+    >
+      <span className="text-sm font-medium text-slate-900">
+        {hoursT(locale, "confirmRemove")}
+      </span>
+      <Button variant="danger" disabled={busy} onClick={onConfirm}>
+        {hoursT(locale, "confirm")}
+      </Button>
+      <Button variant="secondary" onClick={onCancel}>
+        {hoursT(locale, "cancel")}
+      </Button>
+    </div>
+  )
+}
+
+export function SaveActions({
+  locale,
+  busy,
+  editing,
+  onCancel,
+}: {
+  readonly locale: Locale
+  readonly busy: boolean
+  readonly editing: boolean
+  readonly onCancel: () => void
+}) {
+  return (
+    <div className="flex gap-2">
+      <Button type="submit" disabled={busy}>
+        {editing ? hoursT(locale, "save") : hoursT(locale, "add")}
+      </Button>
+      {editing ? (
+        <Button variant="secondary" onClick={onCancel}>
+          {hoursT(locale, "cancel")}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+export function ScheduleFields({
+  locale,
+  values,
+  weekdayOptions,
+  onChange,
+}: {
+  readonly locale: Locale
+  readonly values: ScheduleFormValues
+  readonly weekdayOptions: readonly WeekdayOption[]
+  readonly onChange: (patch: Partial<ScheduleFormValues>) => void
+}) {
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Select
+          label={hoursT(locale, "weekday")}
+          value={String(values.weekday)}
+          options={weekdayOptions}
+          onChange={(event) => {
+            const next = EGYPT_WEEKDAYS.find(
+              (day) => String(day) === event.currentTarget.value,
+            )
+            if (next !== undefined) {
+              onChange({ weekday: next })
+            }
+          }}
+        />
+        <Input
+          label={hoursT(locale, "start")}
+          value={values.startTime}
+          placeholder="09:00"
+          onChange={(event) =>
+            onChange({ startTime: event.currentTarget.value })
+          }
+        />
+        <Input
+          label={hoursT(locale, "end")}
+          value={values.endTime}
+          placeholder="24:00"
+          list="clinic-hours-end-options"
+          onChange={(event) => onChange({ endTime: event.currentTarget.value })}
+        />
+        <Input
+          type="number"
+          min={5}
+          max={240}
+          step={5}
+          label={hoursT(locale, "slot")}
+          value={values.slotMin}
+          onChange={(event) => onChange({ slotMin: event.currentTarget.value })}
+        />
+      </div>
+      <datalist id="clinic-hours-end-options">
+        <option value="24:00" />
+      </datalist>
+      <p className="text-start text-xs text-slate-600">
+        {hoursT(locale, "midnight")}
+      </p>
+    </>
+  )
+}
+
 export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
   const queryClient = useQueryClient()
   const [scopeClinicId, setScopeClinicId] = useState(membership.clinicId)
@@ -634,28 +796,12 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
         {title}
       </h1>
 
-      {saveError !== null ? (
-        <p role="alert" className="text-sm text-red-700">
-          {saveError}
-        </p>
-      ) : null}
-
-      {bookedWarning !== null ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-        >
-          <span>
-            {hoursT(locale, "stillBooked")}: {bookedWarning.count}
-          </span>
-          <a
-            href={appointmentsPathFor(membership.clinicId, bookedWarning.date)}
-            className="font-medium underline"
-          >
-            {hoursT(locale, "openAppointments")}
-          </a>
-        </div>
-      ) : null}
+      <SaveErrorNotice message={saveError} />
+      <BookedWarningNotice
+        locale={locale}
+        clinicId={membership.clinicId}
+        warning={bookedWarning}
+      />
 
       {profileQuery.isPending ? (
         <p role="status" className="text-sm text-slate-600">
@@ -715,76 +861,23 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
             <h2 className="text-start text-base font-semibold text-slate-900">
               {title}
             </h2>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Select
-                label={hoursT(locale, "weekday")}
-                value={String(scheduleForm.weekday)}
-                options={weekdayOptions}
-                onChange={(event) => {
-                  const next = EGYPT_WEEKDAYS.find(
-                    (day) => String(day) === event.currentTarget.value,
-                  )
-                  if (next !== undefined) {
-                    setScheduleForm((prev) => ({ ...prev, weekday: next }))
-                  }
-                }}
-              />
-              <Input
-                label={hoursT(locale, "start")}
-                value={scheduleForm.startTime}
-                placeholder="09:00"
-                onChange={(event) => {
-                  const startTime = event.currentTarget.value
-                  setScheduleForm((prev) => ({ ...prev, startTime }))
-                }}
-              />
-              <Input
-                label={hoursT(locale, "end")}
-                value={scheduleForm.endTime}
-                placeholder="24:00"
-                list="clinic-hours-end-options"
-                onChange={(event) => {
-                  const endTime = event.currentTarget.value
-                  setScheduleForm((prev) => ({ ...prev, endTime }))
-                }}
-              />
-              <Input
-                type="number"
-                min={5}
-                max={240}
-                step={5}
-                label={hoursT(locale, "slot")}
-                value={scheduleForm.slotMin}
-                onChange={(event) => {
-                  const slotMin = event.currentTarget.value
-                  setScheduleForm((prev) => ({ ...prev, slotMin }))
-                }}
-              />
-            </div>
-            <datalist id="clinic-hours-end-options">
-              <option value="24:00" />
-            </datalist>
-            <p className="text-start text-xs text-slate-600">
-              {hoursT(locale, "midnight")}
-            </p>
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy}>
-                {editingScheduleId !== null
-                  ? hoursT(locale, "save")
-                  : hoursT(locale, "add")}
-              </Button>
-              {editingScheduleId !== null ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setEditingScheduleId(null)
-                    setScheduleForm(INITIAL_SCHEDULE_FORM)
-                  }}
-                >
-                  {hoursT(locale, "cancel")}
-                </Button>
-              ) : null}
-            </div>
+            <ScheduleFields
+              locale={locale}
+              values={scheduleForm}
+              weekdayOptions={weekdayOptions}
+              onChange={(patch) =>
+                setScheduleForm((prev) => ({ ...prev, ...patch }))
+              }
+            />
+            <SaveActions
+              locale={locale}
+              busy={busy}
+              editing={editingScheduleId !== null}
+              onCancel={() => {
+                setEditingScheduleId(null)
+                setScheduleForm(INITIAL_SCHEDULE_FORM)
+              }}
+            />
           </form>
 
           {schedulesQuery.isPending ? (
@@ -992,33 +1085,18 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
           ) : null}
 
           {confirmRemove !== null ? (
-            <div
-              role="alertdialog"
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3"
-            >
-              <span className="text-sm font-medium text-slate-900">
-                {hoursT(locale, "confirmRemove")}
-              </span>
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => {
-                  if (confirmRemove.kind === "schedule") {
-                    removeScheduleMutation.mutate(confirmRemove.id)
-                  } else {
-                    removeExceptionMutation.mutate(confirmRemove.id)
-                  }
-                }}
-              >
-                {hoursT(locale, "confirm")}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => setConfirmRemove(null)}
-              >
-                {hoursT(locale, "cancel")}
-              </Button>
-            </div>
+            <RemovalConfirm
+              locale={locale}
+              busy={busy}
+              onConfirm={() => {
+                if (confirmRemove.kind === "schedule") {
+                  removeScheduleMutation.mutate(confirmRemove.id)
+                } else {
+                  removeExceptionMutation.mutate(confirmRemove.id)
+                }
+              }}
+              onCancel={() => setConfirmRemove(null)}
+            />
           ) : null}
         </>
       ) : null}
