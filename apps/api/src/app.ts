@@ -1,9 +1,18 @@
 import { Hono } from "hono"
-import { registerAdministration } from "./lanes/administration.ts"
-import { registerBilling } from "./lanes/billing.ts"
-import { registerMedical } from "./lanes/medical.ts"
-import { registerPatients } from "./lanes/patients.ts"
-import { registerScheduling } from "./lanes/scheduling.ts"
+import {
+  type AdministrationDependencies,
+  registerAdministration,
+} from "./lanes/administration.ts"
+import { type BillingDependencies, registerBilling } from "./lanes/billing.ts"
+import { type MedicalDependencies, registerMedical } from "./lanes/medical.ts"
+import {
+  type PatientsDependencies,
+  registerPatients,
+} from "./lanes/patients.ts"
+import {
+  registerScheduling,
+  type SchedulingDependencies,
+} from "./lanes/scheduling.ts"
 import {
   type HttpEnv,
   notFound,
@@ -16,6 +25,21 @@ import {
   mountServiceRoutes,
   type ServicesSetup,
 } from "./modules/services/routes.ts"
+
+export type {
+  AdministrationDependencies,
+  BillingDependencies,
+  MedicalDependencies,
+  PatientsDependencies,
+  SchedulingDependencies,
+}
+export {
+  registerAdministration,
+  registerBilling,
+  registerMedical,
+  registerPatients,
+  registerScheduling,
+}
 
 export interface FeatureDependencies {
   readonly auth?: AuthSetup
