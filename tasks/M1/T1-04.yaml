@@ -7,6 +7,7 @@ depends_on:
   - "T1-02"
   - "T1-04c"
   - "T0-13a"
+  - "T0-12d"
 branch: task/T1-04
 objective: "Build the patient API client and Arabic form."
 files_allowed:

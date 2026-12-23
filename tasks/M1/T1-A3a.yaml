@@ -1,5 +1,5 @@
 id: T1-A3a
-title: "Build owner settings and working-hours screens"
+title: "Build owner clinic, branch, room and doctor settings"
 model: luna
 effort: max
 kind: ui
@@ -9,7 +9,7 @@ depends_on:
   - "T0-12c"
   - "T0-13a"
 branch: task/T1-A3a
-objective: "Build owner settings and working-hours screens."
+objective: "Build owner clinic, branch, room and doctor settings."
 files_allowed:
   - "apps/web/src/features/administration/settings.tsx"
   - "apps/web/src/features/administration/settings.test.tsx"
@@ -17,27 +17,28 @@ files_allowed:
   - "apps/web/src/features/administration/en.json"
 files_readonly:
   - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
   - "tasks/M1/README.md"
   - "docs/architecture.md"
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "packages/shared/src/administration.ts"
-  - "tasks/M1/T1-A2.yaml"
+  - "packages/shared/src/services.ts"
   - "tasks/M1/T1-A3.yaml"
 context: |-
-  Mock typed API until registration. Export AdministrationSettings for /app/clinics/$clinicId/settings. Owner only; mutation errors retained.
+  Mock typed API until registration. Export AdministrationSettings for /app/clinics/$clinicId/settings. Owner only; mutation errors retained. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
 spec:
   - |-
-    Show clinic name edit, branch/room create/edit and working-hours/exceptions create/edit/remove with confirmation. Provider/branch selectors reuse active options contract. Native day/date/time controls LTR with Arabic labels, ISO weekday choices localized via Intl DateTimeFormat ar/en. Room branch immutable, off hides time fields, extra requires times. Don't start a second save while pending. Refresh scoped settings/schedule keys only after success. No base dictionary edits.
+    Show clinic name edit, branch/room create/edit, doctor display name, specialty and license edit, and which doctors perform each service. Room branch is immutable. For each service from GET /v1/clinics/:clinicId/services choose either all doctors, which sends PATCH {providerIds:[]}, or at least one named doctor, which sends exactly those IDs. Say in words that an empty choice means every doctor. Working hours are in T1-A3b. Don't start a second save while pending. Refresh scoped settings/schedule keys only after success. No base dictionary edits.
   - |-
-    Use keys under settings ar/en: title=إعدادات العيادة / Clinic settings; clinicName=اسم العيادة / Clinic name; branch=الفرع / Branch; room=الغرفة / Room; consultation=كشف / Consultation; procedure=إجراء / Procedure; other=أخرى / Other; hours=ساعات العمل / Working hours; exceptions=استثناءات المواعيد / Schedule exceptions; weekday=يوم الأسبوع / Weekday; start=البداية / Start; end=النهاية / End; slot=دقائق الفترة / Slot minutes; off=عطلة / Day off; extra=ساعات إضافية / Extra hours; reason=السبب / Reason; provider=الطبيب / Provider; add=إضافة / Add; remove=حذف / Remove. Reuse base form keys.
+    Use keys under settings ar/en: title=إعدادات العيادة / Clinic settings; clinicName=اسم العيادة / Clinic name; branch=الفرع / Branch; room=الغرفة / Room; consultation=كشف / Consultation; procedure=إجراء / Procedure; other=أخرى / Other; address=العنوان / Address; phone=الهاتف / Phone; doctors=الأطباء / Doctors; displayName=الاسم المطبوع / Printed name; specialty=التخصص / Specialty; license=رقم الترخيص / License number; serviceDoctors=أطباء الخدمة / Doctors for this service; allDoctors=كل الأطباء / All doctors; add=إضافة / Add. Reuse base form keys.
   - |-
-    SSR owner sees ساعات العمل, secretary no API call; mocked off request omits times, extra 09:00–10:00 requires them, weekdays reject 0, room patch omits branch; 409 keeps edits and does not mark success. Mock successful create refreshes only the selected clinic's keys.
+    SSR owner sees رقم الترخيص, secretary no API call; room patch omits branch; كل الأطباء sends an empty array and choosing named doctors with none selected sends nothing; 409 keeps edits and does not mark success. Mock successful create refreshes only the selected clinic's keys.
 acceptance:
   - "pnpm test apps/web/src/features/administration/settings.test.tsx"
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

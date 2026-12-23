@@ -1,5 +1,5 @@
 id: T1-A6b
-title: "Enforce clinic-managed custody when accepting a staff invitation"
+title: "Enforce clinic-managed custody and let the owner revoke invitations"
 model: luna
 effort: max
 kind: security
@@ -10,7 +10,7 @@ depends_on:
   - "T0-10d"
   - "T0-10e"
 branch: task/T1-A6b
-objective: "Enforce clinic-managed custody when accepting a staff invitation."
+objective: "Enforce clinic-managed custody when accepting a staff invitation and let the owner list and revoke pending ones."
 files_allowed:
   - "apps/api/src/modules/auth/invite.ts"
   - "apps/api/src/modules/auth/invite-repo.ts"
@@ -27,16 +27,18 @@ files_readonly:
   - "packages/db/src/schema/staff.ts"
   - "apps/api/src/lib/guard.ts"
 context: |-
-  Owner-only POST /v1/clinics/:clinicId/staff/managed-invites uses dedicated route adapter, exact Origin and existing invite service. General staff-invitations route remains unmanaged.
+  Owner-only POST /v1/clinics/:clinicId/staff/managed-invites uses dedicated route adapter, exact Origin and existing invite service. General staff-invitations route remains unmanaged. Put the pending list and revoke routes in managed-invites.ts too and export one registerInvitationAdminRoutes(app,deps).
 spec:
   - |-
     Persist managed=true only for dedicated owner flow. Acceptance with that flag requires a brand new identity, ignores/rejects existing session identity and fails generically for already existing accounts, including unmanaged A+B. Pass managedClinicId via private transaction-bound createIdentity API and insert only in the identity creation transaction; never accept it from public sign-in/registration, and never UPDATE binding afterward. Preserve ISSUER lock, one-use, expiry, exact role and audit for membership change with no digest/token in audit. Any non-managed acceptance by an A-managed identity for B fails safely and rolls invite back. Audit role/name-free membership creation using actual actor or invitation issuer when unauthenticated.
   - |-
-    App test A owner managed invite nurse -> 201; new accepted A identity -> 200 and binding A, ordinary A invite null; original B identity targeting managed A -> generic rejection and unchanged B account; own valid A-managed session cannot accept B ordinary invite; request client injects managedClinicId -> 400. Failure before membership persists no identity and token remains usable; replay/expired -> 410 and no second membership.
+    GET /v1/clinics/:clinicId/staff-invitations needs staff:invite and returns the T1-A1 pending invitations that are unused, unrevoked and unexpired, newest first, at most 100. POST /v1/clinics/:clinicId/staff-invitations/:invitationId/revoke needs staff:invite and exact Origin, locks the row, sets revoked_at and returns 204; revoking again -> 204 without a second audit row; a used or expired one -> 409. Audit entity staff_invitation, action delete, without email. Acceptance locks the same row, so either the revoke or the acceptance wins. A link sent to the wrong person must be stoppable before its 24 hours end.
+  - |-
+    App test A owner managed invite nurse -> 201; new accepted A identity -> 200 and binding A, ordinary A invite null; original B identity targeting managed A -> generic rejection and unchanged B account; own valid A-managed session cannot accept B ordinary invite; request client injects managedClinicId -> 400. Failure before membership persists no identity and token remains usable; replay/expired -> 410 and no second membership. Revoked invite -> acceptance 410; secretary list and revoke 403; a B invitation ID under A -> 404; no token or digest in the list. CI-only: revoke and accept race on two connections leaves either a revoked invite without membership or a used invite with one.
 acceptance:
   - "pnpm test apps/api/src/modules/staff-admin/managed-invites.test.ts apps/api/src/modules/auth/invite.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

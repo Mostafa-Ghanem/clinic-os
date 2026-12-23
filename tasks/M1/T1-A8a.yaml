@@ -8,10 +8,15 @@ depends_on:
   - "T1-A2"
   - "T1-A3"
   - "T1-A3a"
+  - "T1-A3b"
+  - "T1-05"
+  - "T1-30"
+  - "T1-30a"
   - "T1-A5"
   - "T1-A5a"
   - "T1-A6"
   - "T1-A6a"
+  - "T1-A6c"
   - "T1-A8"
   - "T1-A6b"
 branch: task/T1-A8a
@@ -29,16 +34,17 @@ files_readonly:
   - "docs/data-model.md"
   - "apps/api/src/app.ts"
   - "apps/web/src/router.tsx"
+  - "apps/web/src/features/patients/file.tsx"
 context: |-
-  Five-lane system registers real settings, working-hours, staff, reset and medical access history through the administrative stubs.
+  Five-lane system registers real settings, profile, working-hours, staff, invitation, reset, audit history and medical access history through the administration slots. Web routes: /app/clinics/$clinicId/settings, /hours, /staff and /audit for the owner, the /access child of both patient layouts inside PatientFileLayout with section access, and /staff/accept-invite, /staff/reset-password and /account/password outside the clinic shells.
 spec:
   - |-
-    PGlite default app owner signs in, creates a branch/room and provider schedule using real admin endpoints, lists staff, issues managed invite, revokes staff role/active state and observes next request denial. A cross-clinic owner cannot alter staff or reset a multi-clinic identity. Real schedule rows visible to booking repo, matched otherwise by scheduling lane integration. Settings screen owner only and own password route requires session. Reset route accepts a fragment only, no auth prefetch or sensitive path navigation. Register managed invitation route from T1-A6b and settings, staff and recovery UI and use correct navigation guard. Run backup local skip only where PostgreSQL required; coordinator must obtain green hosted restore before final M1 acceptance.
+    PGlite default app owner signs in, creates a branch/room and provider schedule using real admin endpoints, lists staff, issues an ordinary and a managed invite, both accepted over HTTP so that the new doctor appears in the profile, revokes a third invite before acceptance -> 410, deactivates a member -> next request 403, reactivates them -> 200, and reads these events in the audit history. A cross-clinic owner cannot alter staff or reset a multi-clinic identity. Real schedule rows visible to booking repo, matched otherwise by scheduling lane integration. Settings screen owner only and own password route requires session, accept-invite and reset routes do not. Reset route accepts a fragment only, no auth prefetch or sensitive path navigation. Register managed invitation route from T1-A6b and settings, staff and recovery UI and use correct navigation guard. Run backup local skip only where PostgreSQL required; coordinator must obtain green hosted restore before final M1 acceptance.
 acceptance:
   - "pnpm test apps/api/src/modules/working-hours/admin-lane.test.ts apps/web/src/lanes/administration.test.tsx"
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

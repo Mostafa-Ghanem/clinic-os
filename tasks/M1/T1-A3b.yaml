@@ -1,0 +1,50 @@
+id: T1-A3b
+title: "Build the working hours and days off screen"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-A1"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-12d"
+  - "T0-13a"
+branch: task/T1-A3b
+objective: "Build the working hours and days off screen."
+files_allowed:
+  - "apps/web/src/features/administration/hours.tsx"
+  - "apps/web/src/features/administration/hours.test.tsx"
+  - "apps/web/src/features/administration/hours/ar.json"
+  - "apps/web/src/features/administration/hours/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/administration.ts"
+  - "tasks/M1/T1-A2.yaml"
+  - "apps/web/src/lib/client.ts"
+  - "apps/web/src/clinic-session.tsx"
+  - "packages/ui/src/controls.tsx"
+  - "packages/ui/src/data.tsx"
+  - "packages/ui/src/overlays.tsx"
+context: |-
+  Export WorkingHours for /app/clinics/$clinicId/hours. Owner only. Doctors and branches come from GET /v1/clinics/:clinicId/profile. Load the paired JSON keys with featureTranslator from T1-04c and use the base translator for inherited keys. Call the API only through apiRequest and use the money and time helpers of lib/client.ts. Test against mocked fetch.
+spec:
+  - |-
+    Resolve schedule:write before any query. Choose a doctor and a branch, then show the week from Saturday to Friday, as Egyptian clinics plan it, while sending ISO weekday numbers (Saturday 6, Sunday 7, Monday 1). Create, edit and remove weekly windows and dated exceptions with confirmation. Day off hides the time fields and extra hours require both. The end field offers 24:00, and a hint explains that hours after midnight belong to the next day. Do not start a second save while one is pending. Refresh only this clinic's schedule keys, after success.
+  - |-
+    When creating a day off returns bookedCount above 0, show how many patients still have a booking that day with a link to the reception appointments of that date. The bookings stay valid until someone moves them.
+  - |-
+    Keys hours ar / en: title=ساعات العمل / Working hours; exceptions=استثناءات المواعيد / Schedule exceptions; weekday=يوم الأسبوع / Weekday; start=البداية / Start; end=النهاية / End; slot=دقائق الفترة / Slot minutes; off=عطلة / Day off; extra=ساعات إضافية / Extra hours; reason=السبب / Reason; doctor=الطبيب / Doctor; branch=الفرع / Branch; add=إضافة / Add; remove=حذف / Remove; midnight=ما بعد منتصف الليل يُسجَّل في اليوم التالي / Hours after midnight belong to the next day; stillBooked=مواعيد تحتاج إلى نقل / Bookings that need a new time.
+  - |-
+    SSR and mock tests: the owner sees ساعات العمل and Saturday first, and choosing it sends weekday 6; a secretary makes zero requests; 18:00–24:00 is sent unchanged; a day off omits times; extra without an end sends nothing; a 409 keeps the edits; bookedCount 2 shows مواعيد تحتاج إلى نقل with 2.
+acceptance:
+  - "pnpm test apps/web/src/features/administration/hours.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku
