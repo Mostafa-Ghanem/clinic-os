@@ -14,6 +14,7 @@ import {
   findAttachment,
   insertAttachment,
   listAttachments,
+  lockActivePatientId,
 } from "./repo.ts"
 import { registerAttachmentRoutes } from "./routes.ts"
 import type { AttachmentsRepo } from "./service.ts"
@@ -442,6 +443,7 @@ describe("attachment HTTP routes", () => {
     const storage = createFakePrivateStorage()
     const failingRepo: AttachmentsRepo = {
       findActivePatientId,
+      lockActivePatientId,
       insertAttachment,
       findAttachment,
       countAttachments,
