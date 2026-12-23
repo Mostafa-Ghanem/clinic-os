@@ -147,6 +147,7 @@ describe("audit history and medical access history", () => {
 
     expect(html).toContain('dir="rtl"')
     expect(html).toContain("سجل التعديلات")
+    expect(html).not.toContain('value="medical_file_view"')
     expect(html).toContain(STAFF_NAME)
     expect(html).toContain("استرداد دفعة")
     expect(html).toContain("15.00")
