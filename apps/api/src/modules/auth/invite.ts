@@ -15,11 +15,15 @@ import {
   insertProvider,
   insertStaffInvitation,
   type LockedInvitation,
+  listPendingInvitations,
   lockActiveOwner,
   lockClinic,
   lockInvitationByDigest,
+  lockInvitationById,
   lockMembershipForUser,
+  markInvitationRevoked,
   markInvitationUsed,
+  type PendingInvitationRow,
 } from "./invite-repo.ts"
 
 export const INVITATION_ROLES = [
@@ -56,7 +60,16 @@ export interface AcceptStaffInviteResult {
   readonly role: InvitationRole
 }
 
+export interface PendingStaffInviteDto {
+  readonly id: string
+  readonly email: string
+  readonly role: InvitationRole
+  readonly managed: boolean
+  readonly expiresAt: string
+}
+
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000
+const PENDING_LIST_LIMIT = 100
 const CANONICAL_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const RETRYABLE_CONFLICT_CODES = new Set(["40P01", "40001", "55P03"])
 const CONFLICT_CONSTRAINTS = new Set([
@@ -189,6 +202,8 @@ async function resolveAcceptingIdentity(
   config: AuthConfig,
   headers: Headers,
   params: {
+    readonly clinicId: Id
+    readonly managed: boolean
     readonly email: string
     readonly name: string | undefined
     readonly password: string | undefined
@@ -199,6 +214,15 @@ async function resolveAcceptingIdentity(
   const session = await readSession(tx, config, headers)
 
   if (existingUser !== undefined) {
+    // A managed identity never accepts an invitation; any existing identity
+    // bound to another clinic is refused with the generic invitation error.
+    if (
+      params.managed ||
+      (existingUser.managedClinicId !== null &&
+        existingUser.managedClinicId !== params.clinicId)
+    ) {
+      throw new AppError("INVITE_UNAVAILABLE")
+    }
     if (
       session === null ||
       session.userId !== existingUser.id ||
@@ -219,11 +243,16 @@ async function resolveAcceptingIdentity(
     ])
   }
 
-  const created = await createIdentity(tx, config, {
-    name: params.name,
-    email: params.email,
-    password: params.password,
-  })
+  const created = await createIdentity(
+    tx,
+    config,
+    {
+      name: params.name,
+      email: params.email,
+      password: params.password,
+    },
+    params.managed ? params.clinicId : undefined,
+  )
   const createdUser = await findAuthUserById(tx.orm, created.id)
   if (createdUser === undefined) {
     throw new Error("Created identity was not found")
@@ -281,7 +310,8 @@ async function applyInviteMembership(
       actorId: params.userId,
       entity: "membership",
       entityId: membershipId,
-      role: params.invite.role,
+      action: "create",
+      diffJson: { role: params.invite.role },
       createdAt: params.nowIso,
     })
   }
@@ -301,6 +331,7 @@ export async function issueStaffInvite(
   scope: TenantContext,
   input: unknown,
   clock: InviteClock = () => new Date(),
+  managed = false,
 ): Promise<IssueStaffInviteResult> {
   if (scope.role !== "owner") {
     throw new AppError("FORBIDDEN")
@@ -323,6 +354,7 @@ export async function issueStaffInvite(
     tokenDigest,
     createdAt: issuedAt,
     expiresAt,
+    managed,
   })
   await insertInviteAudit(scope.orm, {
     id: uuidv7(),
@@ -330,7 +362,8 @@ export async function issueStaffInvite(
     actorId: scope.userId,
     entity: "staff_invitation",
     entityId: invitationId,
-    role: parsed.role,
+    action: "create",
+    diffJson: { role: parsed.role },
     createdAt: issuedAt,
   })
 
@@ -339,6 +372,71 @@ export async function issueStaffInvite(
     token,
     expiresAt,
   }
+}
+
+// Lists unused, unrevoked, unexpired invitations for the tenant. The token
+// digest is never selected, so the result cannot carry token material.
+export async function listPendingStaffInvites(
+  scope: TenantContext,
+  clock: InviteClock = () => new Date(),
+): Promise<PendingStaffInviteDto[]> {
+  if (scope.role !== "owner") {
+    throw new AppError("FORBIDDEN")
+  }
+  const now = readClock(clock).toISOString()
+  const rows: PendingInvitationRow[] = await listPendingInvitations(
+    scope.orm,
+    scope.clinicId,
+    now,
+  )
+  return rows.slice(0, PENDING_LIST_LIMIT).map((row) => ({
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    managed: row.managed,
+    expiresAt: row.expiresAt,
+  }))
+}
+
+// Revokes one pending invitation. Repeating a revoke on an already revoked
+// invitation is a no-op with no second audit row.
+export async function revokeStaffInvite(
+  scope: TenantContext,
+  invitationId: Id,
+  clock: InviteClock = () => new Date(),
+): Promise<void> {
+  if (scope.role !== "owner") {
+    throw new AppError("FORBIDDEN")
+  }
+  const now = readClock(clock)
+  const nowIso = now.toISOString()
+
+  const invite = await lockInvitationById(
+    scope.orm,
+    scope.clinicId,
+    invitationId,
+  )
+  if (invite === undefined) {
+    throw new AppError("NOT_FOUND")
+  }
+  if (invite.revokedAt !== null) {
+    return
+  }
+  if (invite.usedAt !== null || now.getTime() >= Date.parse(invite.expiresAt)) {
+    throw new AppError("CONFLICT")
+  }
+
+  await markInvitationRevoked(scope.orm, scope.clinicId, invitationId, nowIso)
+  await insertInviteAudit(scope.orm, {
+    id: uuidv7(),
+    clinicId: scope.clinicId,
+    actorId: scope.userId,
+    entity: "staff_invitation",
+    entityId: invitationId,
+    action: "delete",
+    diffJson: {},
+    createdAt: nowIso,
+  })
 }
 
 export async function acceptStaffInvite(
@@ -362,6 +460,8 @@ export async function acceptStaffInvite(
         now,
       )
       const identity = await resolveAcceptingIdentity(tx, config, headers, {
+        clinicId: parsed.clinicId,
+        managed: invite.managed,
         email: invite.email,
         name: parsed.name,
         password: parsed.password,

@@ -50,19 +50,28 @@ function createAuth(
   tx: Transaction,
   config: AuthConfig,
   onUserCreated?: (identity: Identity) => void,
+  managedClinicId?: string,
 ) {
   const secure = new URL(config.trustedOrigin).protocol === "https:"
+  // The binding is written only by the identity insert itself; it is never updated later.
   const databaseHooks =
-    onUserCreated === undefined
+    onUserCreated === undefined && managedClinicId === undefined
       ? undefined
       : {
           user: {
             create: {
+              ...(managedClinicId === undefined
+                ? {}
+                : {
+                    async before(user: Record<string, unknown>) {
+                      return { data: { ...user, managedClinicId } }
+                    },
+                  }),
               async after(user: {
                 readonly id: string
                 readonly email: string
               }) {
-                onUserCreated({ id: user.id, email: user.email })
+                onUserCreated?.({ id: user.id, email: user.email })
               },
             },
           },
@@ -94,6 +103,11 @@ function createAuth(
       updateAge: 24 * 60 * 60,
       cookieCache: { enabled: false },
     },
+    user: {
+      additionalFields: {
+        managedClinicId: { type: "string", required: false, input: false },
+      },
+    },
     advanced: {
       database: { generateId: () => uuidv7() },
       useSecureCookies: secure,
@@ -107,15 +121,22 @@ function createAuth(
   })
 }
 
+// managedClinicId binds a new identity to one clinic. Only the dedicated managed invite flow passes it.
 export async function createIdentity(
   tx: Transaction,
   config: AuthConfig,
   input: CreateIdentityInput,
+  managedClinicId?: string,
 ): Promise<Identity> {
   let createdIdentity: Identity | undefined
-  const auth = createAuth(tx, config, (identity) => {
-    createdIdentity = identity
-  })
+  const auth = createAuth(
+    tx,
+    config,
+    (identity) => {
+      createdIdentity = identity
+    },
+    managedClinicId,
+  )
 
   await auth.api.signUpEmail({ body: input })
   if (createdIdentity === undefined) {
