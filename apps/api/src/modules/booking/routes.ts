@@ -33,7 +33,7 @@ export interface BookingSetup {
   readonly bookingCode?: () => string
 }
 
-function socketPeer(env: unknown): string | undefined {
+export function socketPeer(env: unknown): string | undefined {
   if (typeof env !== "object" || env === null || !("incoming" in env)) {
     return undefined
   }

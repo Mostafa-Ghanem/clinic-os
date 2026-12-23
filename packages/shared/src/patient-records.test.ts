@@ -413,7 +413,7 @@ describe("waiting room, audit and medical access contracts", () => {
 
   it("validates audit entities, actions, summary fields and medical accesses", () => {
     expect(AUDIT_ENTITIES).toContain("medical_file_view")
-    expect(AUDIT_ENTITIES).toHaveLength(25)
+    expect(AUDIT_ENTITIES).toHaveLength(26)
     for (const entity of AUDIT_ENTITIES) {
       expect(auditEntitySchema.parse(entity)).toBe(entity)
     }

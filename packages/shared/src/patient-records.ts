@@ -234,6 +234,7 @@ export const AUDIT_ENTITIES = [
   "cashbox_session",
   "expense",
   "medical_file_view",
+  "previsit_form",
 ] as const
 export const auditEntitySchema = z.enum(AUDIT_ENTITIES)
 
@@ -296,6 +297,7 @@ export const MEDICAL_ACCESS_SOURCES = [
   "attachment_download",
   "visits",
   "prescription",
+  "previsit_form",
 ] as const
 export const medicalAccessSourceSchema = z.enum(MEDICAL_ACCESS_SOURCES)
 

@@ -22,6 +22,8 @@ export const OTP_VERIFY_CLINIC_PHONE_LIMIT = 15
 export const OTP_VERIFY_WINDOW_MS = HOUR_MS
 export const BOOKING_MANAGEMENT_LIMIT = 20
 export const BOOKING_MANAGEMENT_WINDOW_MS = 10 * MINUTE_MS
+export const PATIENT_LINK_LIMIT = 30
+export const PATIENT_LINK_WINDOW_MS = 10 * MINUTE_MS
 
 interface PublicLimitBase {
   readonly secret: string
@@ -32,6 +34,7 @@ interface PublicLimitBase {
 export type PublicLimitInput =
   | (PublicLimitBase & { readonly operation: "read" })
   | (PublicLimitBase & { readonly operation: "booking-management" })
+  | (PublicLimitBase & { readonly operation: "patient-link" })
   | (PublicLimitBase & {
       readonly operation: "challenge"
       readonly slug: PublicClinicSlug
@@ -54,6 +57,7 @@ type LimitDomain =
   | "otp-verify-client-pair"
   | "otp-verify-clinic-phone"
   | "booking-management"
+  | "patient-link"
 
 function limitDigest(
   secret: string,
@@ -113,6 +117,15 @@ export async function enforcePublicLimit(
         input.client,
         BOOKING_MANAGEMENT_LIMIT,
         BOOKING_MANAGEMENT_WINDOW_MS,
+      )
+    }
+
+    if (input.operation === "patient-link") {
+      return consume(
+        "patient-link",
+        input.client,
+        PATIENT_LINK_LIMIT,
+        PATIENT_LINK_WINDOW_MS,
       )
     }
 

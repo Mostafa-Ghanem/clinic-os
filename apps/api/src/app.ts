@@ -8,6 +8,10 @@ import {
   type BookingLaneDependencies,
   registerBooking,
 } from "./lanes/booking.ts"
+import {
+  type EngagementDependencies,
+  registerEngagement,
+} from "./lanes/engagement.ts"
 import { type MedicalDependencies, registerMedical } from "./lanes/medical.ts"
 import {
   type PatientsDependencies,
@@ -37,6 +41,7 @@ export type {
   AdministrationDependencies,
   BillingDependencies,
   BookingLaneDependencies,
+  EngagementDependencies,
   MedicalDependencies,
   PatientsDependencies,
   SchedulingDependencies,
@@ -45,6 +50,7 @@ export {
   registerAdministration,
   registerBilling,
   registerBooking,
+  registerEngagement,
   registerMedical,
   registerPatients,
   registerScheduling,
@@ -78,6 +84,7 @@ function composeLanes(app: Hono<HttpEnv>, deps: FeatureDependencies): void {
   registerMedical(app, deps)
   registerBilling(app, deps)
   registerAdministration(app, deps)
+  registerEngagement(app, deps)
 }
 
 export function createApp({
