@@ -363,7 +363,7 @@ describe.skipIf(!postgresMode)(
           [row(4), clinic, row(1)],
         )
         await testDb.admin.query(
-          "INSERT INTO services (id, clinic_id, name_ar, kind, duration_min, price_piastres) VALUES ($1, $2, 'كشف', 'consultation', 30, 10000)",
+          "INSERT INTO services (id, clinic_id, name_ar, kind, duration_min, price_piastres) VALUES ($1, $2, 'متابعة', 'consultation', 30, 10000)",
           [row(5), clinic],
         )
         await testDb.admin.query(
@@ -460,9 +460,9 @@ describe.skipIf(!postgresMode)(
       expect(manifest.rowCounts.clinics).toBeGreaterThanOrEqual(2)
       expect(manifest.rowCounts.callback_events).toBe(0)
       expect(manifest.rowCounts.booking_phone_matches).toBe(0)
-      expect(manifest.rowCounts.previsit_forms).toBe(2)
-      expect(manifest.rowCounts.waitlist_entries).toBe(2)
-      expect(manifest.rowCounts.waitlist_offers).toBe(2)
+      expect(manifest.rowCounts.previsit_forms).toBe(3)
+      expect(manifest.rowCounts.waitlist_entries).toBe(3)
+      expect(manifest.rowCounts.waitlist_offers).toBe(3)
       expect(manifest.pgServerMajor).toBe(16)
       expect(manifest.blobs.map((blob) => blob.key).sort()).toEqual(
         [BLOB_A, BLOB_B].sort(),
@@ -588,7 +588,10 @@ describe.skipIf(!postgresMode)(
               const seen = await client.query<{ clinic_id: string }>(
                 `SELECT clinic_id FROM public.${table}`,
               )
-              expect(seen.rows).toEqual([{ clinic_id: clinic }])
+              // Clinic A also holds the credential seed's open rows.
+              expect(seen.rows).toEqual(
+                Array(clinic === CLINIC_A ? 2 : 1).fill({ clinic_id: clinic }),
+              )
             } finally {
               await client.query("ROLLBACK")
               client.release()
@@ -596,7 +599,7 @@ describe.skipIf(!postgresMode)(
           }
         }
         const restoredAnswers = await pool.query<{ complaint: string }>(
-          "SELECT answers->'medical'->>'complaint' AS complaint FROM previsit_forms",
+          "SELECT answers->'medical'->>'complaint' AS complaint FROM previsit_forms WHERE answers IS NOT NULL",
         )
         expect(restoredAnswers.rows).toEqual([
           { complaint: "synthetic" },
@@ -607,6 +610,12 @@ describe.skipIf(!postgresMode)(
         )
         expect(active.rows[0]?.count).toBe("2")
         await expectClosedCredentials(pool)
+        const open = await pool.query(
+          `SELECT 1 FROM previsit_forms WHERE status = 'issued'
+           UNION ALL SELECT 1 FROM waitlist_offers WHERE status <> 'withdrawn'
+           UNION ALL SELECT 1 FROM waitlist_entries WHERE status <> 'waiting'`,
+        )
+        expect(open.rows).toEqual([])
       } finally {
         await pool.end()
       }
