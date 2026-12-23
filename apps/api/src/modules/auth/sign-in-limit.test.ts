@@ -7,6 +7,7 @@ import type { AuthSetup } from "./routes.ts"
 import {
   canonicalAddress,
   QUOTA_WINDOW_MS,
+  quotaDigest,
   readTrustedRelays,
 } from "./sign-in-limit.ts"
 
@@ -281,14 +282,45 @@ describe("persistent sign-in quotas", () => {
     }
     expect(await signIn(app, victim, victimPeer)).toBe(429)
 
-    for (let client = 0; client < 40; client += 1) {
-      const attacker = {
-        address: `10.20.${Math.floor(client / 250)}.${(client % 250) + 1}`,
-      }
-      for (let index = 0; index < 30; index += 1) {
-        await signIn(app, synthEmail(`flood-${client}-${index}`), attacker)
-      }
+    // Seed 1200 attacker rows directly (1150 live + 50 expired) using the limiter's digest.
+    const liveStart = new Date(now).toISOString()
+    const liveExpires = new Date(now + QUOTA_WINDOW_MS).toISOString()
+    const expiredStart = new Date(now - QUOTA_WINDOW_MS - 1000).toISOString()
+    const expiredAt = new Date(now - 1000).toISOString()
+
+    const digests: Buffer[] = []
+    const starts: string[] = []
+    const expiries: string[] = []
+    for (let client = 0; client < 1200; client += 1) {
+      const address = `10.20.${Math.floor(client / 250)}.${(client % 250) + 1}`
+      digests.push(quotaDigest(AUTH_CONFIG.secret, "client", address))
+      const isExpired = client < 50
+      starts.push(isExpired ? expiredStart : liveStart)
+      expiries.push(isExpired ? expiredAt : liveExpires)
     }
+    await testDb.admin.query(
+      `INSERT INTO sign_in_limits (scope, subject_digest, window_start, attempts, expires_at)
+       SELECT 'client', d, s, 30, e
+       FROM unnest($1::bytea[], $2::timestamptz[], $3::timestamptz[]) AS t(d, s, e)`,
+      [digests, starts, expiries],
+    )
+
+    // Send a small number of real attacker sign-ins from several addresses.
+    for (let idx = 0; idx < 3; idx += 1) {
+      const attacker = { address: `10.21.0.${idx + 1}` }
+      await signIn(app, synthEmail(`flood-${idx}-0`), attacker)
+      await signIn(app, synthEmail(`flood-${idx}-1`), attacker)
+    }
+
+    // Victim is still refused with 429; a different person is not rate-limited; expired rows are pruned.
     expect(await signIn(app, victim, victimPeer)).toBe(429)
-  }, 120000)
+    expect(
+      await signIn(app, synthEmail("other-person"), { address: "192.0.2.201" }),
+    ).toBe(401)
+    const expiredCount = await testDb.admin.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM sign_in_limits WHERE expires_at <= $1::timestamptz",
+      [liveStart],
+    )
+    expect(expiredCount.rows[0]?.count).toBe("0")
+  })
 })
