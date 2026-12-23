@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-router"
 import { ClinicSession, type StaffMembership } from "./clinic-session.tsx"
 import { BookingPage } from "./features/booking/page.tsx"
+import { NotFoundPage } from "./features/not-found/page.tsx"
 import {
   laneNav as administrationNav,
   buildAdministrationRoutes,
@@ -182,6 +183,7 @@ export function makeRouter(
 
   return createRouter({
     routeTree,
+    defaultNotFoundComponent: () => <NotFoundPage locale={locale} />,
     ...(history === undefined ? {} : { history }),
   })
 }

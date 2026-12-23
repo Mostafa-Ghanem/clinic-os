@@ -162,9 +162,7 @@ describe("doctor home rendering", () => {
 
   it("shows the scoped calendar link and the patient link only when allowed", () => {
     expect(view("ar")).toContain(`href="/app/clinics/${CLINIC}/calendar"`)
-    expect(view("ar")).toContain(
-      `href="/app/clinics/${CLINIC}/patients/${PATIENT}"`,
-    )
+    expect(view("ar")).toContain(`href="/app/patients/${PATIENT}"`)
     const hidden = view("ar", { showPatientLink: false })
     expect(hidden).not.toContain(`/patients/${PATIENT}`)
   })

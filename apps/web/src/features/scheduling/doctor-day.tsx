@@ -416,7 +416,7 @@ export function DoctorDay({ locale, membership, now }: DoctorDayProps) {
                     {canShowPatientLink(role) ? (
                       <a
                         className="underline"
-                        href={`/app/clinics/${clinicId}/patients/${appointment.patientId}`}
+                        href={`/app/patients/${appointment.patientId}`}
                       >
                         {appointment.patientName}
                       </a>

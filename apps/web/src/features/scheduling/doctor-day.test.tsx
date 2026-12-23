@@ -295,9 +295,7 @@ describe("doctor day calendar SSR", () => {
         list,
       },
     )
-    expect(render(client)).toContain(
-      `href="/app/clinics/${CLINIC}/patients/${PATIENT}"`,
-    )
+    expect(render(client)).toContain(`href="/app/patients/${PATIENT}"`)
     expect(canShowPatientLink("accountant")).toBe(false)
   })
 })

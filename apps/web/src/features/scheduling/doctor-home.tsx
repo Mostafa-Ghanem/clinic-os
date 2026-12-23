@@ -146,7 +146,7 @@ export function DoctorHomeView({
           {c("calendar")}
         </a>
         {showPatientLink ? (
-          <a className="underline" href={`/app/clinics/${clinicId}/patients`}>
+          <a className="underline" href="/app/patients">
             {t("patients")}
           </a>
         ) : null}
@@ -201,7 +201,7 @@ export function DoctorHomeView({
                 {showPatientLink ? (
                   <a
                     className="underline"
-                    href={`/app/clinics/${clinicId}/patients/${next.patientId}`}
+                    href={`/app/patients/${next.patientId}`}
                   >
                     {next.patientName}
                   </a>

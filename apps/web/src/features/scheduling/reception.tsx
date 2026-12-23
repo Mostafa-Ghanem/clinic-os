@@ -626,7 +626,7 @@ function ReceptionScreen({
                         {canLinkPatient ? (
                           <a
                             className="underline"
-                            href={`/app/clinics/${clinicId}/patients/${appointment.patientId}`}
+                            href={`/reception/patients/${appointment.patientId}`}
                           >
                             {appointment.patientName}
                           </a>
@@ -748,10 +748,7 @@ function ReceptionScreen({
               ) : matches.length === 0 ? (
                 <div className="space-y-2">
                   <p role="status">{t("noPatients")}</p>
-                  <a
-                    className="underline"
-                    href={`/app/clinics/${clinicId}/patients`}
-                  >
+                  <a className="underline" href="/reception/patients">
                     {t("addPatient")}
                   </a>
                 </div>
