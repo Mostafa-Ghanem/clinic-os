@@ -1,3 +1,5 @@
+import { isAbsolute } from "node:path"
+
 export type RuntimeEnvironment = Readonly<Record<string, string | undefined>>
 
 export type RuntimeConfig = {
@@ -5,6 +7,7 @@ export type RuntimeConfig = {
   readonly trustedOrigin: string
   readonly authSecret: string
   readonly bootstrapToken?: string
+  readonly attachmentRoot?: string
   readonly database:
     | { readonly mode: "pglite" }
     | { readonly mode: "postgres"; readonly url: string }
@@ -61,6 +64,15 @@ function readSecret(
   return value
 }
 
+// Only the shape is checked here; the directory itself is checked at startup.
+function readAttachmentRoot(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  if (!isAbsolute(value)) {
+    throw new Error("CLINIC_ATTACHMENT_ROOT must be an absolute path")
+  }
+  return value
+}
+
 function readDatabase(
   mode: string | undefined,
   databaseUrl: string | undefined,
@@ -112,11 +124,13 @@ export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
     env.CLINIC_DATABASE_URL,
     env.NODE_ENV === "production",
   )
+  const attachmentRoot = readAttachmentRoot(env.CLINIC_ATTACHMENT_ROOT)
   return {
     port,
     trustedOrigin: origin.origin,
     authSecret,
     ...(bootstrapToken === undefined ? {} : { bootstrapToken }),
+    ...(attachmentRoot === undefined ? {} : { attachmentRoot }),
     database,
   }
 }
