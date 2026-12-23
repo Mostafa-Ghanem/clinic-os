@@ -5,11 +5,17 @@ import { patients } from "@clinic-os/db/schema/patients"
 import { memberships, providers } from "@clinic-os/db/schema/staff"
 import { visits } from "@clinic-os/db/schema/visits"
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
+import { type TenantContext, withTenant } from "../../lib/tenancy.ts"
 import { type AuthConfig, createIdentity, signIn } from "../auth/instance.ts"
 import { registerPrescriptionRoutes } from "./routes.ts"
+import { getPrescription, putPrescription } from "./service.ts"
+
+const isPostgresMode =
+  process.env.CLINIC_DB_MODE?.trim() === "postgres" ||
+  Boolean(process.env.CLINIC_TEST_ADMIN_URL?.trim())
 
 type DtoItem = {
   position: number
@@ -22,6 +28,7 @@ type Dto = {
   items: DtoItem[]
   checks: { kind: string; severity: string; positions: number[] }[]
 }
+type PutResult = Awaited<ReturnType<typeof putPrescription>>
 type ErrorBody = {
   error: { code: string; details?: { path: string; code: string }[] }
 }
@@ -46,6 +53,10 @@ const VISIT_1 = ID("f121")
 const VISIT_2 = ID("f122")
 const VISIT_3 = ID("f123")
 const VISIT_4 = ID("f124")
+const VISIT_5 = ID("f125")
+const VISIT_6 = ID("f126")
+const VISIT_7 = ID("f127")
+const VISIT_8 = ID("f128")
 const DRUG_A = ID("f601")
 const DRUG_B = ID("f602")
 const DRUG_C = ID("f603")
@@ -76,6 +87,43 @@ describe("prescription persistence and safety", () => {
   let otherDoctor: string
   let nurse: string
   let ownerB: string
+  let doctorUserId: string
+  let seq = 0
+  const raceDeps = {
+    clock: () => new Date("2026-01-08T06:00:00.000Z"),
+    newId: () => {
+      seq += 1
+      return ID(`f9${String(seq).padStart(4, "0")}`)
+    },
+  }
+
+  // Runs two tenant transactions on separate connections, released together.
+  async function runSimultaneously<T>(
+    first: (scope: TenantContext) => Promise<T>,
+    second: (scope: TenantContext) => Promise<T>,
+  ): Promise<PromiseSettledResult<T>[]> {
+    let arrived = 0
+    let release = () => {}
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const pids: number[] = []
+    const exec = (fn: (scope: TenantContext) => Promise<T>) =>
+      withTenant(testDb.database, CLINIC_A, doctorUserId, async (scope) => {
+        await scope.orm.execute(sql`SET LOCAL lock_timeout = '5s'`)
+        const [pidRow] = await scope.orm.execute(
+          sql`SELECT pg_backend_pid() AS pid`,
+        )
+        pids.push(Number((pidRow as { pid?: number | string }).pid))
+        arrived += 1
+        if (arrived === 2) release()
+        await barrier
+        return fn(scope)
+      })
+    const results = await Promise.allSettled([exec(first), exec(second)])
+    expect(new Set(pids).size).toBe(2)
+    return results
+  }
 
   function call(
     method: string,
@@ -181,6 +229,7 @@ describe("prescription persistence and safety", () => {
         string,
         string,
       ]
+    doctorUserId = doctorId
 
     for (const [clinicId, name, slug] of [
       [CLINIC_A, "عيادة تجريبية أ", "rx-demo-a"],
@@ -271,6 +320,30 @@ describe("prescription persistence and safety", () => {
         },
         {
           id: VISIT_4,
+          clinicId: CLINIC_A,
+          patientId: PATIENT_A,
+          providerId: PROV_A1,
+        },
+        {
+          id: VISIT_5,
+          clinicId: CLINIC_A,
+          patientId: PATIENT_A,
+          providerId: PROV_A1,
+        },
+        {
+          id: VISIT_6,
+          clinicId: CLINIC_A,
+          patientId: PATIENT_A,
+          providerId: PROV_A1,
+        },
+        {
+          id: VISIT_7,
+          clinicId: CLINIC_A,
+          patientId: PATIENT_A,
+          providerId: PROV_A1,
+        },
+        {
+          id: VISIT_8,
           clinicId: CLINIC_A,
           patientId: PATIENT_A,
           providerId: PROV_A1,
@@ -576,6 +649,191 @@ describe("prescription persistence and safety", () => {
     )
     expect(badOrigin.status).toBe(403)
   })
+
+  it("rolls back header, items and stamp when the audit insert fails, with a generic 500", async () => {
+    const seeded = await call("PUT", CASE_BASE(CLINIC_A, PATIENT_A, VISIT_7), {
+      cookie: doctor,
+      body: {
+        expectedUpdatedAt: null,
+        advice: "قبل",
+        nextVisitDate: null,
+        items: [item(DRUG_C)],
+      },
+    })
+    expect(seeded.status).toBe(201)
+    const before = (await getDto(VISIT_7)).body.data
+
+    // A synthetic trigger makes only prescription audit rows fail.
+    await testDb.admin.query(
+      `CREATE OR REPLACE FUNCTION public.rx_test_fail_audit() RETURNS trigger
+       LANGUAGE plpgsql AS $$
+       BEGIN
+         IF NEW.entity = 'prescription' THEN
+           RAISE EXCEPTION 'synthetic audit failure';
+         END IF;
+         RETURN NEW;
+       END $$`,
+    )
+    await testDb.admin.query(
+      `CREATE TRIGGER rx_test_fail_audit BEFORE INSERT ON public.audit_log
+       FOR EACH ROW EXECUTE FUNCTION public.rx_test_fail_audit()`,
+    )
+    try {
+      const failedReplace = await call(
+        "PUT",
+        CASE_BASE(CLINIC_A, PATIENT_A, VISIT_7),
+        {
+          cookie: doctor,
+          body: {
+            expectedUpdatedAt: before?.updatedAt ?? null,
+            advice: "بعد",
+            nextVisitDate: null,
+            items: [item(DRUG_B)],
+          },
+        },
+      )
+      expect(failedReplace.status).toBe(500)
+      const replaceBody = (await failedReplace.json()) as {
+        error: { code: string }
+      }
+      expect(replaceBody.error.code).toBe("INTERNAL_ERROR")
+      expect(JSON.stringify(replaceBody)).not.toContain("synthetic")
+
+      const failedCreate = await call(
+        "PUT",
+        CASE_BASE(CLINIC_A, PATIENT_A, VISIT_8),
+        {
+          cookie: doctor,
+          body: {
+            expectedUpdatedAt: null,
+            advice: null,
+            nextVisitDate: null,
+            items: [item(DRUG_B)],
+          },
+        },
+      )
+      expect(failedCreate.status).toBe(500)
+    } finally {
+      await testDb.admin.query(
+        "DROP TRIGGER IF EXISTS rx_test_fail_audit ON public.audit_log",
+      )
+      await testDb.admin.query(
+        "DROP FUNCTION IF EXISTS public.rx_test_fail_audit()",
+      )
+    }
+
+    expect((await getDto(VISIT_7)).body.data).toEqual(before)
+    expect((await getDto(VISIT_8)).status).toBe(404)
+  })
+
+  it.skipIf(!isPostgresMode)(
+    "lets exactly one of two same-stamp saves win and never mixes their items (postgres CI only)",
+    async () => {
+      const seeded = await call(
+        "PUT",
+        CASE_BASE(CLINIC_A, PATIENT_A, VISIT_5),
+        {
+          cookie: doctor,
+          body: {
+            expectedUpdatedAt: null,
+            advice: null,
+            nextVisitDate: null,
+            items: [item(DRUG_A)],
+          },
+        },
+      )
+      expect(seeded.status).toBe(201)
+      const stamp = (await dataOf(seeded)).updatedAt
+
+      const results = await runSimultaneously(
+        (scope) =>
+          putPrescription(scope, raceDeps, PATIENT_A, VISIT_5, {
+            expectedUpdatedAt: stamp,
+            advice: "أ",
+            nextVisitDate: null,
+            items: [item(DRUG_C)],
+          }),
+        (scope) =>
+          putPrescription(scope, raceDeps, PATIENT_A, VISIT_5, {
+            expectedUpdatedAt: stamp,
+            advice: "ب",
+            nextVisitDate: null,
+            items: [item(DRUG_B)],
+          }),
+      )
+      const won = results.filter(
+        (r): r is PromiseFulfilledResult<PutResult> => r.status === "fulfilled",
+      )
+      const lost = results.filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected",
+      )
+      expect(won).toHaveLength(1)
+      expect(lost).toHaveLength(1)
+      expect(lost[0]?.reason).toMatchObject({ status: 409 })
+
+      const stored = await withTenant(
+        testDb.database,
+        CLINIC_A,
+        doctorUserId,
+        (scope) => getPrescription(scope, raceDeps, PATIENT_A, VISIT_5),
+      )
+      const winner = won[0]?.value.dto
+      expect(stored.advice).toBe(winner?.advice)
+      expect(stored.items.map((i) => i.drugId)).toEqual(
+        winner?.items.map((i) => i.drugId),
+      )
+      expect(stored.items).toHaveLength(1)
+    },
+  )
+
+  it.skipIf(!isPostgresMode)(
+    "creates one prescription when two first saves race (postgres CI only)",
+    async () => {
+      const results = await runSimultaneously(
+        (scope) =>
+          putPrescription(scope, raceDeps, PATIENT_A, VISIT_6, {
+            expectedUpdatedAt: null,
+            advice: null,
+            nextVisitDate: null,
+            items: [item(DRUG_C)],
+          }),
+        (scope) =>
+          putPrescription(scope, raceDeps, PATIENT_A, VISIT_6, {
+            expectedUpdatedAt: null,
+            advice: null,
+            nextVisitDate: null,
+            items: [item(DRUG_B)],
+          }),
+      )
+      const won = results.filter(
+        (r): r is PromiseFulfilledResult<PutResult> => r.status === "fulfilled",
+      )
+      const lost = results.filter(
+        (r): r is PromiseRejectedResult => r.status === "rejected",
+      )
+      expect(won).toHaveLength(1)
+      expect(won[0]?.value.created).toBe(true)
+      expect(lost).toHaveLength(1)
+      expect(lost[0]?.reason).toMatchObject({ status: 409 })
+
+      const headers = await testDb.admin.query<{ n: string }>(
+        "SELECT count(*)::text AS n FROM public.prescriptions WHERE visit_id = $1",
+        [VISIT_6],
+      )
+      expect(headers.rows[0]?.n).toBe("1")
+
+      const stored = await withTenant(
+        testDb.database,
+        CLINIC_A,
+        doctorUserId,
+        (scope) => getPrescription(scope, raceDeps, PATIENT_A, VISIT_6),
+      )
+      expect(stored.items.map((i) => i.drugId)).toEqual(
+        won[0]?.value.dto.items.map((i) => i.drugId),
+      )
+      expect(stored.items).toHaveLength(1)
+    },
+  )
 
   it("writes audit rows with field names and counts only, never clinical content", async () => {
     const rows = await testDb.database.transaction(async (tx) => {
