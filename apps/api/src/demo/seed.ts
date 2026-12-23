@@ -56,6 +56,7 @@ export const SEED_CLINIC_SLUG = "demo-clinic-seed"
 export const SEED_EMAIL_DOMAIN = "demo.invalid"
 const CLINIC_NAME = "عيادة تجريبية"
 const DAY_MS = 86_400_000
+const HISTORY_DAYS = 35
 const DEFAULT_ORIGIN = "http://127.0.0.1:5173"
 const MIN_SECRET_LENGTH = 32
 
@@ -85,6 +86,7 @@ export interface SeedCounts {
   readonly charges: number
   readonly payments: number
   readonly expenses: number
+  readonly closedCashboxDays: number
 }
 
 export type SeedOutcome =
@@ -183,6 +185,24 @@ export function requestKey(label: string): string {
     .update(`clinic-os-demo-seed:${label}`)
     .digest("hex")
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+function shiftInstant(instant: string, minutes: number): string {
+  return new Date(Date.parse(instant) + minutes * 60_000).toISOString()
+}
+
+function instantAt(date: string, time: string): string {
+  const instant = resolveCairoMinute(date, time)
+  if (instant === null) throw new Error(`no instant for ${date} ${time}`)
+  return instant
+}
+
+interface CompletedVisit {
+  readonly appointmentId: string
+  readonly patientId: string
+  readonly providerKey: string
+  readonly providerId: string
+  readonly startsAt: string
 }
 
 function weekdayOf(date: string): number {
@@ -361,16 +381,30 @@ async function seedFresh(
   const settings = createSettingsService({ clock, newId: () => uuidv7() })
   const hours = createWorkingHoursService({ clock, newId: () => uuidv7() })
   const servicesSvc = createServicesService({ clock, newId: () => uuidv7() })
-  const patients = createPatientsService({ clock, newId: () => uuidv7() })
-  const appts = createAppointmentsService({ clock, newId: () => uuidv7() })
-  const visits = createVisitsService({ clock, newId: () => uuidv7() })
-  const billing = createBillingService({
-    clock,
+  // Patients were registered before the history window, so records never predate their patient.
+  const historyStartIso = shiftInstant(
+    now().toISOString(),
+    -(HISTORY_DAYS + 30) * 24 * 60,
+  )
+  const patients = createPatientsService({
+    clock: () => new Date(historyStartIso),
     newId: () => uuidv7(),
-    receiptNumber: defaultReceiptNumber,
   })
-  const cashbox = createCashboxService({ clock, newId: () => uuidv7() })
-  const rxDeps = { clock, newId: () => uuidv7() }
+  const appts = createAppointmentsService({ clock, newId: () => uuidv7() })
+  // Services built on an injected clock, so each record carries the instant it belongs to.
+  const bundleAt = (instant: string) => {
+    const at = () => new Date(instant)
+    return {
+      visits: createVisitsService({ clock: at, newId: () => uuidv7() }),
+      billing: createBillingService({
+        clock: at,
+        newId: () => uuidv7(),
+        receiptNumber: defaultReceiptNumber,
+      }),
+      cashbox: createCashboxService({ clock: at, newId: () => uuidv7() }),
+      rx: { clock: at, newId: () => uuidv7() },
+    }
+  }
 
   // Branches, schedules and services.
   const branchId = await as("owner", async (scope) => {
@@ -531,19 +565,17 @@ async function seedFresh(
   }
 
   // Past and same-day rows: the booking service refuses past starts, so these use the appointment repository.
+  // Each row is booked the day before it starts; every later record is dated to the appointment's Cairo day.
   const historical = async (
     patientId: string,
     providerId: string,
-    date: string,
-    time: string,
+    startsAt: string,
     status: string,
   ): Promise<string> => {
-    const startsAt = resolveCairoMinute(date, time)
-    if (startsAt === null) throw new Error(`no instant for ${date} ${time}`)
     const parsedStatus = appointmentStatusSchema.parse(status)
     const id = uuidv7()
-    const endsAt = new Date(Date.parse(startsAt) + 30 * 60_000).toISOString()
-    const at = now().toISOString()
+    const endsAt = shiftInstant(startsAt, 30)
+    const createdAt = shiftInstant(startsAt, -24 * 60)
     await as("reception", async (scope) => {
       await insertAppointment(scope, {
         id,
@@ -558,15 +590,15 @@ async function seedFresh(
         source: "walk_in",
         bookingCode: generateBookingCode(),
         notes: null,
-        createdAt: at,
-        updatedAt: at,
+        createdAt,
+        updatedAt: createdAt,
       })
       await appendEvent(scope, {
         id: uuidv7(),
         appointmentId: id,
         fromStatus: null,
         toStatus: parsedStatus,
-        at,
+        at: createdAt,
       })
     })
     appointmentCount += 1
@@ -574,9 +606,10 @@ async function seedFresh(
   }
   const pastDates = workingDates(
     now(),
-    [-1, -2, -3, -4, -5, -6, -7, -8, -9, -10],
+    Array.from({ length: HISTORY_DAYS }, (_, index) => -(index + 1)),
   )
   const todayDate = cairoDate(now().toISOString())
+  const ledgerDates = [...pastDates].reverse().concat(todayDate)
   const todayPlan: ReadonlyArray<readonly [string, string]> = [
     ["09:00", "done"],
     ["09:30", "in_room"],
@@ -586,175 +619,198 @@ async function seedFresh(
     ["15:00", "booked"],
     ["16:00", "confirmed"],
   ]
-  const completed: Array<{
-    appointmentId: string
-    patientId: string
-    providerKey: string
-    providerId: string
-  }> = []
-  for (const date of [...pastDates, todayDate]) {
-    const plan =
-      date === todayDate
-        ? todayPlan
-        : ([
-            ["09:00", "done"],
-            ["09:30", "done"],
-            ["10:00", "no_show"],
-            ["10:30", "done"],
-            ["11:00", "cancelled"],
-          ] as const)
+  const pastPlan: ReadonlyArray<readonly [string, string]> = [
+    ["09:00", "done"],
+    ["09:30", "done"],
+    ["10:00", "no_show"],
+    ["10:30", "done"],
+    ["11:00", "cancelled"],
+  ]
+  const completedByDate = new Map<string, CompletedVisit[]>()
+  for (const date of ledgerDates) {
+    const plan = date === todayDate ? todayPlan : pastPlan
     for (const doctor of doctors) {
       for (const [time, status] of plan) {
+        const startsAt = instantAt(date, time)
         const patientId = nextPatient()
         const id = await historical(
           patientId,
           doctor.providerId,
-          date,
-          time,
+          startsAt,
           status,
         )
-        if (status === "done")
-          completed.push({
-            appointmentId: id,
-            patientId,
-            providerKey: doctor.key,
-            providerId: doctor.providerId,
-          })
+        if (status !== "done") continue
+        const list = completedByDate.get(date) ?? []
+        list.push({
+          appointmentId: id,
+          patientId,
+          providerKey: doctor.key,
+          providerId: doctor.providerId,
+          startsAt,
+        })
+        completedByDate.set(date, list)
       }
     }
   }
 
-  // Visits and prescriptions for completed appointments, written by the treating doctor.
+  // Day ledger: one cashbox per day opened at 08:00, every record timed inside the appointment's day,
+  // expenses at 16:00, and the drawer closed at 18:00 with counted cash equal to expected cash.
+  // Today's drawer stays open as the live shift.
   let visitCount = 0
   let rxCount = 0
-  for (const [index, item] of completed.entries()) {
-    const visit = await as(item.providerKey, (scope) =>
-      visits.create(
-        scope,
-        item.patientId,
-        visitCreateSchema.parse({
-          providerId: item.providerId,
-          appointmentId: item.appointmentId,
-        }),
-      ),
+  let chargeCount = 0
+  let paymentCount = 0
+  let expenseCount = 0
+  let closedCashboxDays = 0
+  for (const [dayIndex, date] of ledgerDates.entries()) {
+    const items = (completedByDate.get(date) ?? []).sort((left, right) =>
+      left.startsAt.localeCompare(right.startsAt),
     )
-    visitCount += 1
-    await as(item.providerKey, (scope) =>
-      visits.patch(
-        scope,
-        item.patientId,
-        visit.id,
-        visitPatchSchema.parse({
-          expectedVersion: visit.version,
-          complaint: "ارتفاع في درجة الحرارة وسعال منذ يومين (بيانات تجريبية)",
-          exam: "حلق محتقن، الرئتان صافيتان",
-          plan: "راحة ومشروبات دافئة ومتابعة عند التدهور",
-          vitals: {
-            bpSys: 120,
-            bpDia: 80,
-            pulse: 76,
-            tempC: "37.8",
-            spo2: 98,
-            weightKg: "78.50",
-            heightCm: "170.0",
-          },
-          diagnoses: [
-            {
-              icd10Code: null,
-              text: "التهاب الجهاز التنفسي العلوي (بيانات تجريبية)",
-              isPrimary: true,
-            },
-          ],
-        }),
-      ),
+    if (items.length === 0) continue
+    const opened = await as("reception", (scope) =>
+      bundleAt(instantAt(date, "08:00")).cashbox.open(scope, {
+        branchId,
+        openingPiastres: 50_000,
+      }),
     )
-    if (index % 2 === 0) {
-      await as(item.providerKey, (scope) =>
-        putPrescription(
+    const drawerId = opened.id
+
+    for (const [position, item] of items.entries()) {
+      const visit = await as(item.providerKey, (scope) =>
+        bundleAt(shiftInstant(item.startsAt, 5)).visits.create(
           scope,
-          rxDeps,
+          item.patientId,
+          visitCreateSchema.parse({
+            providerId: item.providerId,
+            appointmentId: item.appointmentId,
+          }),
+        ),
+      )
+      visitCount += 1
+      await as(item.providerKey, (scope) =>
+        bundleAt(shiftInstant(item.startsAt, 10)).visits.patch(
+          scope,
           item.patientId,
           visit.id,
-          prescriptionPutSchema.parse({
-            expectedUpdatedAt: null,
-            advice: "شرب السوائل بكثرة والراحة",
-            nextVisitDate: null,
-            items: [
+          visitPatchSchema.parse({
+            expectedVersion: visit.version,
+            complaint:
+              "ارتفاع في درجة الحرارة وسعال منذ يومين (بيانات تجريبية)",
+            exam: "حلق محتقن، الرئتان صافيتان",
+            plan: "راحة ومشروبات دافئة ومتابعة عند التدهور",
+            vitals: {
+              bpSys: 120,
+              bpDia: 80,
+              pulse: 76,
+              tempC: "37.8",
+              spo2: 98,
+              weightKg: "78.50",
+              heightCm: "170.0",
+            },
+            diagnoses: [
               {
-                drugId: null,
-                freeText: "باراسيتامول 500 مجم (بيانات تجريبية)",
-                dose: "قرص واحد",
-                frequency: "كل 8 ساعات",
-                duration: "5 أيام",
-                route: "فم",
+                icd10Code: null,
+                text: "التهاب الجهاز التنفسي العلوي (بيانات تجريبية)",
+                isPrimary: true,
               },
             ],
           }),
         ),
       )
-      rxCount += 1
-    }
-  }
+      if (position % 2 === 0) {
+        await as(item.providerKey, (scope) =>
+          putPrescription(
+            scope,
+            bundleAt(shiftInstant(item.startsAt, 12)).rx,
+            item.patientId,
+            visit.id,
+            prescriptionPutSchema.parse({
+              expectedUpdatedAt: null,
+              advice: "شرب السوائل بكثرة والراحة",
+              nextVisitDate: null,
+              items: [
+                {
+                  drugId: null,
+                  freeText: "باراسيتامول 500 مجم (بيانات تجريبية)",
+                  dose: "قرص واحد",
+                  frequency: "كل 8 ساعات",
+                  duration: "5 أيام",
+                  route: "فم",
+                },
+              ],
+            }),
+          ),
+        )
+        rxCount += 1
+      }
 
-  // Cashbox, invoices (charges) and payments for completed visits.
-  const cashboxId = await as("reception", async (scope) => {
-    const opened = await cashbox.open(scope, {
-      branchId,
-      openingPiastres: 50_000,
+      const charge = await as("reception", (scope) =>
+        bundleAt(shiftInstant(item.startsAt, 15)).billing.createCharge(
+          scope,
+          item.patientId,
+          chargeCreateSchema.parse({
+            serviceId: consultId,
+            appointmentId: item.appointmentId,
+            discountPiastres: position % 6 === 0 ? 2000 : 0,
+            requestKey: requestKey(`charge:${item.appointmentId}`),
+          }),
+        ),
+      )
+      chargeCount += 1
+      if (position % 4 === 3) continue
+      const method =
+        PAYMENT_METHODS[position % PAYMENT_METHODS.length] ?? "cash"
+      const amount =
+        position % 4 === 2
+          ? Math.floor(charge.netPiastres / 2)
+          : charge.netPiastres
+      await as("reception", (scope) =>
+        bundleAt(shiftInstant(item.startsAt, 20)).billing.createPayment(
+          scope,
+          item.patientId,
+          paymentCreateSchema.parse({
+            branchId,
+            chargeId: charge.id,
+            amountPiastres: amount,
+            method,
+            reference: method === "cash" ? null : "مرجع تجريبي",
+            cashboxId: method === "cash" ? drawerId : null,
+            requestKey: requestKey(`payment:${item.appointmentId}`),
+          }),
+        ),
+      )
+      paymentCount += 1
+    }
+
+    if (dayIndex % 7 === 0) {
+      await as("reception", (scope) =>
+        bundleAt(instantAt(date, "16:00")).cashbox.addExpense(
+          scope,
+          drawerId,
+          expenseCreateSchema.parse({
+            category: "supplies",
+            amountPiastres: 12_000,
+            note: "مستلزمات تعقيم (بيانات تجريبية)",
+            requestKey: requestKey(`expense:${date}`),
+          }),
+        ),
+      )
+      expenseCount += 1
+    }
+
+    if (date === todayDate) continue
+    await as("reception", async (scope) => {
+      const at = bundleAt(instantAt(date, "18:00")).cashbox
+      const live = await at.current(scope, branchId)
+      if (live === null) throw new Error("demo drawer missing before close")
+      const closed = await at.close(scope, drawerId, {
+        countedPiastres: live.expectedPiastres,
+      })
+      if (closed.cashbox.differencePiastres !== 0)
+        throw new Error("demo drawer does not balance")
     })
-    return opened.id
-  })
-  let chargeCount = 0
-  let paymentCount = 0
-  let expenseCount = 0
-  for (const [index, item] of completed.entries()) {
-    const charge = await as("reception", (scope) =>
-      billing.createCharge(
-        scope,
-        item.patientId,
-        chargeCreateSchema.parse({
-          serviceId: consultId,
-          appointmentId: item.appointmentId,
-          discountPiastres: index % 6 === 0 ? 2000 : 0,
-          requestKey: requestKey(`charge:${item.appointmentId}`),
-        }),
-      ),
-    )
-    chargeCount += 1
-    if (index % 4 === 3) continue
-    const method = PAYMENT_METHODS[index % PAYMENT_METHODS.length] ?? "cash"
-    const amount =
-      index % 4 === 2 ? Math.floor(charge.netPiastres / 2) : charge.netPiastres
-    await as("reception", (scope) =>
-      billing.createPayment(
-        scope,
-        item.patientId,
-        paymentCreateSchema.parse({
-          branchId,
-          chargeId: charge.id,
-          amountPiastres: amount,
-          method,
-          reference: method === "cash" ? null : "مرجع تجريبي",
-          cashboxId: method === "cash" ? cashboxId : null,
-          requestKey: requestKey(`payment:${item.appointmentId}`),
-        }),
-      ),
-    )
-    paymentCount += 1
+    closedCashboxDays += 1
   }
-  await as("reception", (scope) =>
-    cashbox.addExpense(
-      scope,
-      cashboxId,
-      expenseCreateSchema.parse({
-        category: "supplies",
-        amountPiastres: 12_000,
-        note: "مستلزمات تعقيم (بيانات تجريبية)",
-        requestKey: requestKey("expense:supplies"),
-      }),
-    ),
-  )
-  expenseCount += 1
 
   // Post-run check: no outbound message may exist, because nothing may be sent.
   const outbox = await database.transaction((tx) =>
@@ -777,6 +833,7 @@ async function seedFresh(
       charges: chargeCount,
       payments: paymentCount,
       expenses: expenseCount,
+      closedCashboxDays,
     },
   }
 }

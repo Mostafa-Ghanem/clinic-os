@@ -33,6 +33,10 @@ create. A folder left half-seeded by a crash is also refused: delete it and reru
 - Reminders stay disabled and the post-run check fails if any outbound message exists.
 - Past and same-day appointments are written through the appointment repository,
   because the booking service rejects past start times. Upcoming ones go through
-  the appointment service (slots, create, transitions). Visits are dated to the run
-  time, not the appointment day.
+  the appointment service (slots, create, transitions).
+- History covers the last 35 days (about five weeks, Fridays skipped). Each visit,
+  prescription, charge and payment is timed inside its appointment day in Cairo time.
+  Each past day has one cashbox opened at 08:00 and closed at 18:00 with counted cash
+  equal to expected cash; expenses sit at 16:00. Today's drawer stays open.
+- Patients are registered 65 days back, before their first record.
 - Diagnoses are free text: the ICD catalogue is not loaded in a fresh folder.

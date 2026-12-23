@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDatabase, openPglite } from "@clinic-os/db/db"
 import { runMigrations } from "@clinic-os/db/migrate"
+import { cairoDate } from "@clinic-os/shared/free-slots"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { registerOwner } from "../modules/auth/owner.ts"
 import {
@@ -17,13 +18,24 @@ const ENV = {
   NODE_ENV: "development",
 } as const
 const FIXED_NOW = new Date("2026-12-24T10:00:00.000Z")
-const SETUP_TIMEOUT = 240_000
+const SETUP_TIMEOUT = 900_000
+const DAY_MS = 86_400_000
 
 const dirs: string[] = []
 async function tempDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "clinic-demo-seed-"))
   dirs.push(dir)
   return dir
+}
+
+async function queryRows<Row>(dataDir: string, sql: string): Promise<Row[]> {
+  const client = await openPglite(dataDir)
+  try {
+    const result = await client.query<Row>(sql)
+    return result.rows
+  } finally {
+    await client.close()
+  }
 }
 
 async function countRows(dataDir: string, sql: string): Promise<number> {
@@ -169,6 +181,93 @@ describe("runDemoSeed", () => {
     expect(
       await countRows(dataDir, "SELECT count(*)::int AS n FROM users"),
     ).toBe(6)
+  })
+
+  it("spreads history across several weeks with completed visits on many days", async () => {
+    const rows = await queryRows<{ ts: number; status: string }>(
+      dataDir,
+      "SELECT EXTRACT(EPOCH FROM starts_at)::float8 AS ts, status FROM appointments",
+    )
+    const stamps = rows.map((row) => row.ts * 1000)
+    const spanDays = (Math.max(...stamps) - Math.min(...stamps)) / DAY_MS
+    expect(spanDays).toBeGreaterThanOrEqual(28)
+    const doneDays = new Set(
+      rows
+        .filter((row) => row.status === "done")
+        .map((row) => cairoDate(new Date(row.ts * 1000).toISOString())),
+    )
+    expect(doneDays.size).toBeGreaterThanOrEqual(20)
+  })
+
+  it("dates each visit, prescription, charge and payment to its appointment's Cairo day", async () => {
+    const visitRows = await queryRows<{ v: number; a: number }>(
+      dataDir,
+      `SELECT EXTRACT(EPOCH FROM v.created_at)::float8 AS v, EXTRACT(EPOCH FROM a.starts_at)::float8 AS a
+       FROM visits v JOIN appointments a ON a.id = v.appointment_id`,
+    )
+    const rxRows = await queryRows<{ v: number; a: number }>(
+      dataDir,
+      `SELECT EXTRACT(EPOCH FROM p.created_at)::float8 AS v, EXTRACT(EPOCH FROM a.starts_at)::float8 AS a
+       FROM prescriptions p JOIN visits vi ON vi.id = p.visit_id JOIN appointments a ON a.id = vi.appointment_id`,
+    )
+    const chargeRows = await queryRows<{ v: number; a: number }>(
+      dataDir,
+      `SELECT EXTRACT(EPOCH FROM c.created_at)::float8 AS v, EXTRACT(EPOCH FROM a.starts_at)::float8 AS a
+       FROM charges c JOIN appointments a ON a.id = c.appointment_id`,
+    )
+    const paymentRows = await queryRows<{ v: number; a: number }>(
+      dataDir,
+      `SELECT EXTRACT(EPOCH FROM p.created_at)::float8 AS v, EXTRACT(EPOCH FROM a.starts_at)::float8 AS a
+       FROM payments p JOIN charges c ON c.id = p.charge_id JOIN appointments a ON a.id = c.appointment_id`,
+    )
+    for (const rows of [visitRows, rxRows, chargeRows, paymentRows]) {
+      expect(rows.length).toBeGreaterThan(0)
+      for (const row of rows) {
+        expect(cairoDate(new Date(row.v * 1000).toISOString())).toBe(
+          cairoDate(new Date(row.a * 1000).toISOString()),
+        )
+        expect(row.v).toBeGreaterThanOrEqual(row.a)
+      }
+    }
+  })
+
+  it("balances every closed cashbox day and keeps cash inside its drawer's day", async () => {
+    const drawers = await queryRows<{
+      id: string
+      opened: number
+      closed: number | null
+      expected: number | null
+      counted: number | null
+    }>(
+      dataDir,
+      `SELECT id, EXTRACT(EPOCH FROM opened_at)::float8 AS opened,
+              EXTRACT(EPOCH FROM closed_at)::float8 AS closed,
+              expected_piastres AS expected, counted_piastres AS counted
+       FROM cashbox_sessions`,
+    )
+    const closed = drawers.filter((drawer) => drawer.closed !== null)
+    expect(closed.length).toBeGreaterThanOrEqual(20)
+    expect(drawers.length - closed.length).toBe(1)
+    const dayOf = (seconds: number) =>
+      cairoDate(new Date(seconds * 1000).toISOString())
+    for (const drawer of closed) {
+      expect(drawer.counted).toBe(drawer.expected)
+      expect(dayOf(drawer.closed ?? 0)).toBe(dayOf(drawer.opened))
+    }
+    const cashRows = await queryRows<{ v: number; drawer: string }>(
+      dataDir,
+      `SELECT EXTRACT(EPOCH FROM p.created_at)::float8 AS v, p.cashbox_session_id AS drawer
+       FROM payments p WHERE p.method = 'cash'
+       UNION ALL
+       SELECT EXTRACT(EPOCH FROM e.created_at)::float8 AS v, e.cashbox_session_id AS drawer FROM expenses e`,
+    )
+    expect(cashRows.length).toBeGreaterThan(0)
+    const byId = new Map(drawers.map((drawer) => [drawer.id, drawer]))
+    for (const row of cashRows) {
+      const drawer = byId.get(row.drawer)
+      expect(drawer).toBeDefined()
+      expect(dayOf(row.v)).toBe(dayOf(drawer?.opened ?? 0))
+    }
   })
 
   it(
