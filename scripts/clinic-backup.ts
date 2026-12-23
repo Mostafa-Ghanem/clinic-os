@@ -461,7 +461,12 @@ export async function runRestore(
   try {
     await deps.run(
       "pg_restore",
-      ["--no-owner", "--exit-on-error", join(from, DUMP_NAME)],
+      [
+        "--no-owner",
+        "--exit-on-error",
+        `--dbname=${target.database}`,
+        join(from, DUMP_NAME),
+      ],
       target.env,
     )
     const counts = await countTables(deps, target)

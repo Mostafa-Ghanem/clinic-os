@@ -460,6 +460,7 @@ describe("clinic-backup", () => {
       expect(restore?.args).toEqual([
         "--no-owner",
         "--exit-on-error",
+        "--dbname=clinic_empty",
         join(from, "database.dump"),
       ])
       expect(restore?.args).not.toContain("--enable-row-security")

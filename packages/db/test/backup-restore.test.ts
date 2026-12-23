@@ -74,6 +74,7 @@ describe.skipIf(!postgresMode)(
     let sourceDb = ""
     let attachmentRoot = ""
     let backupDir = ""
+    const createdRoles: string[] = []
 
     beforeAll(async () => {
       base = adminUrl()
@@ -112,9 +113,9 @@ describe.skipIf(!postgresMode)(
           PATIENT_A,
           BLOB_A,
           size,
+          BLOB_B,
           CLINIC_B,
           PATIENT_B,
-          BLOB_B,
           BLOB_B,
         ],
       )
@@ -130,17 +131,21 @@ describe.skipIf(!postgresMode)(
       await testDb.admin.query(
         `CREATE ROLE ${backupRole} LOGIN BYPASSRLS PASSWORD '${backupPassword}'`,
       )
+      createdRoles.push(backupRole)
       await testDb.admin.query(
         `CREATE ROLE ${plainRole} LOGIN NOBYPASSRLS PASSWORD '${plainPassword}'`,
       )
+      createdRoles.push(plainRole)
       for (const role of [backupRole, plainRole]) {
-        await testDb.admin.query(`GRANT USAGE ON SCHEMA public TO ${role}`)
-        await testDb.admin.query(
-          `GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${role}`,
-        )
-        await testDb.admin.query(
-          `GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO ${role}`,
-        )
+        for (const schema of ["public", "drizzle"]) {
+          await testDb.admin.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
+          await testDb.admin.query(
+            `GRANT SELECT ON ALL TABLES IN SCHEMA ${schema} TO ${role}`,
+          )
+          await testDb.admin.query(
+            `GRANT SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role}`,
+          )
+        }
       }
       await testDb.admin.query(`CREATE DATABASE ${restoreDb}`)
     })
@@ -150,7 +155,7 @@ describe.skipIf(!postgresMode)(
         await testDb.admin.query(
           `DROP DATABASE IF EXISTS ${restoreDb} WITH (FORCE)`,
         )
-        for (const role of [backupRole, plainRole]) {
+        for (const role of createdRoles) {
           await testDb.admin.query(`DROP OWNED BY ${role}`)
           await testDb.admin.query(`DROP ROLE IF EXISTS ${role}`)
         }
@@ -209,8 +214,8 @@ describe.skipIf(!postgresMode)(
     it("aborts when an active attachment's blob is missing", async () => {
       await testDb?.admin.query(
         `INSERT INTO attachments (id, clinic_id, patient_id, kind, storage_key, mime, size)
-       VALUES ($1, $2, $3, 'lab', $1, 'application/pdf', 8)`,
-        [BLOB_MISSING, CLINIC_A, PATIENT_A],
+       VALUES ($1, $2, $3, 'lab', $4, 'application/pdf', 8)`,
+        [BLOB_MISSING, CLINIC_A, PATIENT_A, BLOB_MISSING],
       )
       try {
         await expect(
