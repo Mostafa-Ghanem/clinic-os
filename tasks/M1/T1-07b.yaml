@@ -1,0 +1,42 @@
+id: T1-07b
+title: "Add the protected attachment tab"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-07a"
+  - "T1-06a"
+branch: task/T1-07b
+objective: "Add the protected attachment tab."
+files_allowed:
+  - "apps/web/src/features/patients/attachments.tsx"
+  - "apps/web/src/features/patients/attachments.test.tsx"
+  - "apps/web/src/router.tsx"
+  - "packages/i18n/src/ar.json"
+  - "packages/i18n/src/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/features/patients/file.tsx"
+  - "apps/api/src/modules/attachments/routes.ts"
+  - "apps/web/src/features/services/api.ts"
+context: |-
+  Attach /attachments under both patient layouts and add its tab link only for medical:read. Guard the direct route before query. Render an authenticated download link; never expose a bucket path or persistent browser URL.
+spec:
+  - |-
+    Use memory query ['attachments',clinicId,patientId,page], normal pagination and safe errors. Render kind, byte count and Cairo time, and a download link to content. For medical:write expose labeled file and kind controls; send File as raw body with its MIME and canonical kind after checking 1..20971520 bytes and the three types, no upload when invalid. Reset on success and invalidate this patient's list only; keep selection on failure. No preview, filename display in metadata list, service worker, or object URLs.
+  - |-
+    Add attachments keys ar / en: title=المرفقات / Attachments; selectFile=اختر ملفًا / Choose a file; kind=نوع المرفق / Attachment type; image=صورة / Image; radiology=أشعة / Radiology; lab=تحليل / Lab; consent=موافقة / Consent; other=أخرى / Other; upload=رفع / Upload; download=تنزيل / Download; invalidFile=اختر ملف PDF أو PNG أو JPEG بحجم لا يتجاوز 20 ميغابايت / Choose a PDF, PNG or JPEG file up to 20 MB. Consent may be displayed from metadata and is absent from upload options.
+  - |-
+    SSR fixture JPEG size 3 has Arabic تنزيل and a relative scoped link; doctor sees رفع, nurse sees download only, secretary sees no link and direct access makes zero fetches. Simulated file sizes 0 and 20971521 produce invalidFile and zero POSTs, 20971520 PDF sends raw bytes and application/pdf, mocked success invalidates only matching keys, mocked 400 retains file choice. Deferred browser test covers file picker and download.
+acceptance:
+  - "pnpm test apps/web/src/features/patients/attachments.test.tsx apps/web/src/features/patients/file.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

@@ -1,0 +1,38 @@
+id: T1-01a
+title: "Migrate patient clinical metadata and the ICD catalog"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T1-01"
+branch: task/T1-01a
+objective: "Migrate patient clinical metadata and the ICD catalog."
+files_allowed:
+  - "packages/db/src/schema/patient-records.ts"
+  - "packages/db/drizzle/0008_patient_records.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/patient-records.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/patients.ts"
+  - "packages/db/test/database.ts"
+  - "tasks/M0/T0-14.yaml"
+context: |-
+  Journal index 8. Export icd10Codes, allergies, conditions, attachments and consents. Use the exact data model; create ICD catalog first and attachments before consents.
+spec:
+  - |-
+    Declare all tenant references and FK-index tuples from the model. Leave visit_id nullable and omit its FK and FK-driven index until the visits migration. Add no catalog import, real codes or fixtures outside tests. Only clinic_app may SELECT the global catalog at runtime; it has no INSERT/UPDATE/DELETE on it.
+  - |-
+    Run the full README isolation matrix on each of the four tenant tables. Run the disposable negative control on consents. A patient clinical child targeting B returns 23503 on every patient FK. Consent file in B or attached to another A patient -> 23503; same A patient and attachment -> success. Version 0 or array length 4 -> 23514, version 1 with five entries passes. Attachment sizes 0 and 20971521 -> 23514, sizes 1 and 20971520 pass; duplicate A storage key -> 23505, same key in B passes. Blank allergy substance/condition text -> 23514. Seed synthetic code Z99.0000 using admin, read it with no tenant context as clinic_app; clinic_app catalog writes and clinic_auth reads -> 42501; lowercase code -> 23514 under admin; missing condition code -> 23503 under A.
+acceptance:
+  - "pnpm --filter @clinic-os/db db:migrate --memory"
+  - "pnpm test packages/db/test/patient-records.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

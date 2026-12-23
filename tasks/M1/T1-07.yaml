@@ -1,0 +1,41 @@
+id: T1-07
+title: "Implement private attachment storage and metadata"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-01a"
+  - "T1-03a"
+branch: task/T1-07
+objective: "Implement private attachment storage and metadata."
+files_allowed:
+  - "apps/api/src/modules/attachments/storage.ts"
+  - "apps/api/src/modules/attachments/repo.ts"
+  - "apps/api/src/modules/attachments/service.ts"
+  - "apps/api/src/modules/attachments/service.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/patient-records.ts"
+  - "apps/api/src/modules/patients/repo.ts"
+  - "packages/db/src/schema/audit.ts"
+  - "docs/open-questions.md"
+context: |-
+  Local fake is process-scoped and volatile. Approved interface is private and byte-based, with no publicly resolvable URL. Access belongs to medical permissions at the route; staff identity is never embedded in object keys.
+spec:
+  - |-
+    Define PrivateStorage put(key,bytes), get(key), remove(key), where put must not overwrite, get returns bytes or undefined, remove is idempotent. Fake uses copied Uint8Arrays; total cap 64 MiB, fail at capacity with safe 429, no filesystem. Limit individual file bytes to 1..20971520 inclusive. Kinds image/radiology/lab/other; reserve consent for a later approved workflow. Allow application/pdf, image/png and image/jpeg only, exactly lowercase types, with PDF prefix %PDF-, PNG eight-byte signature and JPEG FF D8 FF. Reject mismatch, filenames, paths and client storage keys. No transformed content and no inline preview.
+  - |-
+    Generate opaque UUIDv7 object key distinct from metadata UUID; persist metadata {kind,mime,size,storageKey} against live patient with visitId:null and write audit create diff {kind,mime,size} atomically. Expose DTO {id,kind,mime,size,createdAt} only. Repo list/count (20 default, created_at/id DESC) and get filter both clinic and patient and active rows. Route coordinates object staging and cleanup across transaction outcomes in T1-07a. Object operations stay outside DB transactions. A missing fake object is 404 on download, including after restart; this local demo can keep metadata but may lose bytes. No delete API.
+  - |-
+    Cases valid PDF at 1 byte cannot satisfy signature and returns 400; valid PDF 5 bytes and exact 20971520 bytes succeed, 0 and 20971521 fail, PNG declared with JPEG bytes and image/svg+xml fail. Duplicate fake key fails without overwrite, mutating input or downloaded bytes leaves stored bytes unchanged. Reusing key data never grants access: A list excludes B and other A-patient items, get wrong tuple 404. Three max-size objects fit; fourth exceeds 64 MiB and returns 429; removing restores space. Forced audit failure rolls back metadata insert. API tests verify cleanup after staging.
+acceptance:
+  - "pnpm test apps/api/src/modules/attachments/service.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

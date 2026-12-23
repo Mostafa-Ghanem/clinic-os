@@ -1,0 +1,36 @@
+id: T1-02
+title: "Specify patient contracts and normalize Arabic names"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-14f"
+branch: task/T1-02
+objective: "Specify patient contracts and normalize Arabic names."
+files_allowed:
+  - "packages/shared/src/patients.ts"
+  - "packages/shared/src/patients.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/base.ts"
+  - "tasks/M0/T0-14a.yaml"
+context: |-
+  Expose @clinic-os/shared/patients using M0 wildcard exports. Use base id, date, instant, mobile and pagination contracts. No clock in schemas.
+spec:
+  - |-
+    Export normalizePatientName, patientCreateSchema, patientPatchSchema, patientSchema, patientListSchema, patientQuerySchema, patientDuplicatesSchema and inferred types. Normalize for lookup only: NFC, strip Arabic combining marks (Unicode Mark intersect Script_Extensions=Arabic) and tatweel U+0640, map أ إ آ ٱ to ا, ؤ to و, ئ to ي, ء to empty, ة to ه, ى to ي, lowercase, trim and collapse Unicode whitespace to ASCII space. Store display name trimmed and NFC without folding. Reject C0/C1 controls and bidi override/isolate characters in names; reject resulting empty names. Do not apply compatibility or transliteration rules.
+  - |-
+    Strict create: fullName 1–160, required sex female|male|unknown, nullable birthDate, phoneE164, nationalId (14 ASCII digits), address (trimmed 1–300), bloodGroup (A+/A-/B+/B-/AB+/AB-/O+/O-), emergencyContact (strict {name,phoneE164}, name trimmed 1–160). All nullable inputs default null. Patch accepts same fields individually optional, at least one defined, no defaults. DTO requires all fields plus id, createdAt and updatedAt; omit normalized name, clinic and deletion fields. List uses base pagination. Query extends base pagination with optional trimmed nonempty q up to 160, no unknown keys. Duplicates response is {data:[{id,fullName,matchedOn}]} with matchedOn drawn from nationalId,phoneE164,fullNameAndBirthDate in that order, max 10 rows. Share a strict duplicates request limited to fullName, birthDate, phoneE164, nationalId and optional excludeId.
+  - |-
+    Cases (escapes denote actual code points) normalize `  أَإِآٱ  مُؤْمِنٌ\tبِيئَة  فَتَى  جُزْء  ` -> `اااا مومن بييه فتي جز`; decomposed `ا\u0654` -> `ا`; `مـريـض\u00a0تجريبي` -> `مريض تجريبي`; `  TEST   A  ` -> `test a`; `ُـء` -> empty and invalid in create. Confirm idempotence using the first four expected outputs. Create {fullName:'  مَرِيض تجريبي أ  ',sex:'unknown'} keeps marks and returns birthDate, phoneE164, nationalId, address, bloodGroup and emergencyContact as null. '+201000000000' passes; local mobile, Arabic national-ID digits, invalid leap date 2026-02-29, unknown nested emergency key, bad blood group and supplied clinicId/fullNameNormalized fail. Patch {birthDate:null} changes only that key; {} fails. Query {} -> page 1/pageSize 20; q:'  تجريبي  ' -> 'تجريبي'; q whitespace and page:'01' fail. DTO rejects additional normalized name.
+acceptance:
+  - "pnpm test packages/shared/src/patients.test.ts --coverage.enabled --coverage.include=packages/shared/src/patients.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna
