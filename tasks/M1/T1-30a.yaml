@@ -1,0 +1,52 @@
+id: T1-30a
+title: "Show the audit history and medical access history to the owner"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-02a"
+  - "T1-A1"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-12d"
+  - "T0-13a"
+branch: task/T1-30a
+objective: "Show the audit history and medical access history to the owner."
+files_allowed:
+  - "apps/web/src/features/audit/page.tsx"
+  - "apps/web/src/features/audit/page.test.tsx"
+  - "apps/web/src/features/audit/ar.json"
+  - "apps/web/src/features/audit/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/patient-records.ts"
+  - "packages/shared/src/administration.ts"
+  - "tasks/M1/T1-30.yaml"
+  - "tasks/M1/T1-A8.yaml"
+  - "tasks/M1/T1-A6.yaml"
+  - "apps/web/src/lib/client.ts"
+  - "apps/web/src/clinic-session.tsx"
+  - "packages/ui/src/controls.tsx"
+  - "packages/ui/src/data.tsx"
+  - "packages/ui/src/overlays.tsx"
+context: |-
+  Export AuditHistory for /app/clinics/$clinicId/audit and PatientAccessHistory for the /access child of the patient layouts. T1-A8a mounts both. Load the paired JSON keys with featureTranslator from T1-04c and use the base translator for inherited keys. Call the API only through apiRequest and use the money and time helpers of lib/client.ts. Test against mocked fetch.
+spec:
+  - |-
+    Resolve audit:read before any query. AuditHistory lists Cairo time, staff name, entity, action and a short summary, with filters for entity, staff member and date, and paging. Take names from GET /v1/clinics/:clinicId/staff-directory by userId; an unknown or missing actor shows system. Show amounts with formatEgp and signed differences. PatientAccessHistory lists time, staff name and source for one patient. Both are read-only.
+  - |-
+    Write one label for each AUDIT_ENTITIES value, action and access source in both languages through typed exhaustive maps, so that a new value fails typecheck. Fixed keys: title=سجل التعديلات / Audit log; access=سجل الاطلاع على الملف / File access history; staff=الموظف / Staff member; system=النظام / System; entity=النوع / Type; action=الإجراء / Action; summary=التفاصيل / Details; refund=استرداد دفعة / Payment refund; void=إلغاء رسوم / Charge void; difference=فرق الخزنة / Cash difference.
+  - |-
+    SSR and mock tests: a refund of 1500 shows the staff name, استرداد دفعة and 15.00; a difference of -10 shows a negative 0.10; a missing actor shows النظام; secretary and doctor make zero requests; changing a filter returns to page 1; switching the clinic clears the rows; English renders Audit log.
+acceptance:
+  - "pnpm test apps/web/src/features/audit/page.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

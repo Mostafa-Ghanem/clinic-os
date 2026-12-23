@@ -11,7 +11,8 @@ depends_on:
   - "T1-21"
   - "T1-23"
   - "T1-24a"
-  - "T1-30"
+  - "T1-05"
+  - "T1-06c"
 branch: task/T1-24b
 objective: "Register and integrate the visits and prescriptions lane."
 files_allowed:
@@ -29,16 +30,18 @@ files_readonly:
   - "apps/web/src/router.tsx"
   - "tasks/M1/T1-18.yaml"
   - "tasks/M1/T1-24a.yaml"
+  - "apps/web/src/features/patients/file.tsx"
+  - "apps/web/src/features/patients/health.tsx"
 context: |-
-  Mount ICD, visits, drug, prescriptions and audit APIs. Register protected child routes for both patient file roots plus audit staff page if provided by T1-30 API only via owner tests; no audit UI in this scope.
+  Mount ICD, visits, drug and prescriptions APIs. Register protected child routes for both patient file roots. T1-A8a mounts audit and access history.
 spec:
   - |-
-    Integrate nested routes without editing patient lane registration: expose medical children from medical lane builder against shared patient URL identifiers as siblings and render approved patient header/layout wrapper as needed. Patient tabs use known URLs and role gates, not cross-lane imports. Preserve source shell. Default createApp PGlite authenticates doctor and nurse; doctor creates visit, saves vitals version 2, stale conflict, synthetic ICD search, saves Rx with moderate warning, marks print and owner reads redacted audit; nurse sees vitals-only, Rx 403, B own clinic with A patient 404. SSR guards direct medical route and verifies print link points to same clinic.
+    Integrate nested routes without editing patient lane registration: register the full paths /app and /reception .../patients/$patientId/visits, /visits/$visitId, /visits/$visitId/prescription and /visits/$visitId/prescription/print from the medical lane builder. Wrap every page except print in PatientFileLayout from features/patients/file.tsx with section visits, and render AllergyBanner from features/patients/health.tsx above the visit editor and the prescription editor. Preserve source shell. Default createApp PGlite authenticates doctor and nurse; doctor creates visit, saves vitals version 2, stale conflict, synthetic ICD search, saves Rx with moderate warning, marks print; nurse sees vitals-only, Rx 403, B own clinic with A patient 404. SSR shows the allergy banner on the visit and prescription pages, guards direct medical route and verifies print link points to same clinic.
 acceptance:
   - "pnpm test apps/api/src/modules/visits/lane.test.ts apps/web/src/lanes/medical.test.tsx"
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

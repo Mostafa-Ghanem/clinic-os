@@ -31,12 +31,12 @@ spec:
   - |-
     Admin import validates then atomically upserts fixed UUIDv7 fixture drugs with refs SYN-01, SYN-02, SYN-03 and names دواء تجريبي أ/ب/ج, English Synthetic Drug A/B/C. Use generic form synthetic tablet and strength synthetic, null manufacturer and price, fixed deterministic IDs from test fixture range. Ingredients SYN-A, SYN-B, SYN-C respectively. Interactions only ordered SYN-A/SYN-B severe and SYN-B/SYN-C moderate with note 'Synthetic fixture'. No real medicine, substance, dosage or encounter advice. CLI --memory migrates, imports and prints totals. clinic_app receives read-only catalog access.
   - |-
-    Search NFC lowercased escaped prefix Arabic/English/EDA, active rows only; consistent list total and order EDA then id. DTO {id,nameAr,nameEn,form,strength,edaRegNo}, never return ingredient interactions through generic search. Import twice -> 3 drugs,3 ingredients,2 interactions unchanged; lower q syn-02 -> B only; q synthetic drug -> 3; q '_' -> zero; deleted fixture hidden; page 2 size 3 -> [] total 3. Doctor 200, secretary and nurse 403, foreign clinic 403, malformed query 400.
+    search_text holds the NFC, lowercase Arabic trade name. Match the escaped prefix of the normalized q against search_text, lower(trade_name_en) or lower(eda_reg_no), active rows only; consistent list total and order EDA then id. DTO {id,nameAr,nameEn,form,strength,edaRegNo}, never return ingredient interactions through generic search. Import twice -> 3 drugs,3 ingredients,2 interactions unchanged; lower q syn-02 -> B only; q synthetic drug -> 3; q '_' -> zero; deleted fixture hidden; page 2 size 3 -> [] total 3. Doctor 200, secretary and nurse 403, foreign clinic 403, malformed query 400.
 acceptance:
   - "pnpm --filter @clinic-os/db exec node --experimental-strip-types src/import-drugs.ts --memory"
   - "pnpm test apps/api/src/modules/drugs/drugs.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku
