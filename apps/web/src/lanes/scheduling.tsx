@@ -20,6 +20,7 @@ import {
 } from "../features/scheduling/doctor-home.tsx"
 import homeAr from "../features/scheduling/home/ar.json" with { type: "json" }
 import homeEn from "../features/scheduling/home/en.json" with { type: "json" }
+import { PhoneMatchReview } from "../features/scheduling/phone-matches.tsx"
 import receptionAr from "../features/scheduling/reception/ar.json" with {
   type: "json",
 }
@@ -149,11 +150,17 @@ export function buildSchedulingRoutes(root: AnyRoute): readonly AnyRoute[] {
       <ScheduleScreen
         shell="reception"
         render={({ locale, membership, now }) => (
-          <ReceptionAppointments
-            locale={locale}
-            membership={dayMembership(membership)}
-            now={now}
-          />
+          <>
+            <PhoneMatchReview
+              locale={locale}
+              membership={dayMembership(membership)}
+            />
+            <ReceptionAppointments
+              locale={locale}
+              membership={dayMembership(membership)}
+              now={now}
+            />
+          </>
         )}
       />
     ),

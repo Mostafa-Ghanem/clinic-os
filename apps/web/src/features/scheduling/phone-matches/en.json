@@ -1,0 +1,17 @@
+{
+  "title": "Online bookings needing phone review",
+  "hint": "Families may share a phone number. Bookings are never linked automatically.",
+  "newBooking": "New booking name",
+  "existingFile": "Existing file",
+  "bookingCode": "Booking code",
+  "appointmentTime": "Appointment time",
+  "link": "Link to existing file",
+  "dismiss": "Keep separate",
+  "confirmLinkTitle": "Confirm linking to existing file",
+  "confirmLinkBody": "This appointment will be moved to the existing patient file.",
+  "confirmDismissTitle": "Confirm keeping files separate",
+  "confirmDismissBody": "This appointment will stay attached to the new separate file.",
+  "confirm": "Confirm",
+  "cancel": "Cancel",
+  "close": "Close"
+}

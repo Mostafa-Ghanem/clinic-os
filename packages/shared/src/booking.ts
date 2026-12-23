@@ -123,6 +123,44 @@ export const publicManageRequestSchema = z.discriminatedUnion("action", [
 
 export const publicManageResponseSchema = publicBookingReceiptSchema
 
+export const bookingPhoneMatchStatusSchema = z.enum([
+  "pending",
+  "linked",
+  "dismissed",
+])
+export const bookingPhoneMatchActionSchema = z.enum(["link", "dismiss"])
+
+export const bookingPhoneMatchItemSchema = z.strictObject({
+  id: z.string(),
+  appointmentId: z.string(),
+  bookingCode: z.string(),
+  startsAt: z.string(),
+  newPatientId: z.string(),
+  newPatientName: z.string().nullable(),
+  matchedPatientId: z.string(),
+  matchedPatientName: z.string().nullable(),
+  status: bookingPhoneMatchStatusSchema,
+  createdAt: z.string(),
+})
+
+export const bookingPhoneMatchListResponseSchema = z.strictObject({
+  data: z.array(bookingPhoneMatchItemSchema),
+})
+
+export const bookingPhoneMatchResolveResponseSchema = z.strictObject({
+  data: z.strictObject({
+    id: z.string(),
+    status: z.enum(["linked", "dismissed"]),
+    appointmentId: z.string(),
+    patientId: z.string(),
+  }),
+})
+
+export type BookingPhoneMatchItem = z.infer<typeof bookingPhoneMatchItemSchema>
+export type BookingPhoneMatchAction = z.infer<
+  typeof bookingPhoneMatchActionSchema
+>
+
 export type PublicClinic = z.infer<typeof publicClinicSchema>
 export type PublicClinicSlug = z.infer<typeof publicClinicSlugSchema>
 export type PublicSlotsQuery = z.infer<typeof publicSlotsQuerySchema>
