@@ -1,0 +1,11 @@
+{
+  "file": "Patient file",
+  "summary": "Summary",
+  "health": "Allergies and conditions",
+  "visits": "Visits",
+  "consents": "Consents",
+  "attachments": "Attachments",
+  "billing": "Billing",
+  "access": "Access history",
+  "patientId": "Patient ID"
+}
