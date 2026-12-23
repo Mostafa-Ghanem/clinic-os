@@ -2,7 +2,11 @@ import { createHash } from "node:crypto"
 import type { Id } from "@clinic-os/shared/base"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { registerAppointmentRoutes } from "../appointments/routes.ts"
-import { createFakeDepositPort } from "../booking/deposits.ts"
+import {
+  createFakeDepositPort,
+  FAKE_DEPOSIT_PROVIDER,
+} from "../booking/deposits.ts"
+import { createFakeSettlementService } from "../booking/settlement.ts"
 import { processMessageCallback } from "../messaging/callbacks.ts"
 import { createFakeChannels } from "../messaging/channels.ts"
 import {
@@ -388,6 +392,81 @@ describe("waiting list", () => {
 
     depositRequestFails = false
     expect((await respond(token, "accept")).status).toBe(200)
+  })
+
+  // The payment event names the deposit by the reference the provider was given.
+  async function settle(outcome: "paid" | "failed") {
+    const { rows } = await fixture.db.admin.query<{ reference: string }>(
+      "SELECT provider_reference AS reference FROM booking_deposits",
+    )
+    return createFakeSettlementService({ clock: () => new Date(nowMs) })(
+      fixture.db.database,
+      {
+        verified: true,
+        merchantClinicId: A.clinic,
+        provider: FAKE_DEPOSIT_PROVIDER,
+        providerReference: rows[0]?.reference ?? "missing",
+        amountPiastres: 5000,
+        currency: "EGP",
+        outcome,
+      },
+    )
+  }
+
+  it("confirms the booking and records one payment when its deposit is paid", async () => {
+    await requireDeposit()
+    const token = await offeredToken()
+    expect((await respond(token, "accept")).status).toBe(200)
+
+    expect(await settle("paid")).toMatchObject({
+      outcome: "settled",
+      appointmentStatus: "confirmed",
+      needsReview: false,
+    })
+    // The provider may report the same payment again.
+    expect(await settle("paid")).toMatchObject({ outcome: "duplicate" })
+    expect(await depositRows()).toEqual([
+      {
+        status: "paid",
+        amount_piastres: 5000,
+        appointment_status: "confirmed",
+      },
+    ])
+    const payments = await fixture.db.admin.query(
+      "SELECT patient_id, branch_id, amount_piastres, method FROM payments WHERE clinic_id = $1",
+      [A.clinic],
+    )
+    expect(payments.rows).toEqual([
+      {
+        patient_id: second,
+        branch_id: A.branch,
+        amount_piastres: 5000,
+        method: "card",
+      },
+    ])
+  })
+
+  it("cancels the booking and offers the time on when its deposit fails", async () => {
+    await requireDeposit()
+    const token = await offeredToken()
+    const next = await join(third)
+    expect((await respond(token, "accept")).status).toBe(200)
+
+    expect(await settle("failed")).toMatchObject({
+      outcome: "failed",
+      appointmentStatus: "cancelled",
+    })
+    expect(await depositRows()).toEqual([
+      {
+        status: "failed",
+        amount_piastres: 5000,
+        appointment_status: "cancelled",
+      },
+    ])
+    expect(await offers()).toMatchObject([
+      { status: "accepted" },
+      { entry_id: next, status: "pending" },
+    ])
   })
 
   it("holds a text while a ceiling is full, without spending an attempt", async () => {
