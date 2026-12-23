@@ -26,7 +26,7 @@ export type RuntimeConfig = {
   readonly booking?: BookingRuntimeConfig
   readonly nodeEnv: "production" | "development" | "test" | "unset"
   readonly database:
-    | { readonly mode: "pglite" }
+    | { readonly mode: "pglite"; readonly dataDir?: string }
     | { readonly mode: "postgres"; readonly url: string }
 }
 
@@ -239,6 +239,7 @@ function readDatabase(
   mode: string | undefined,
   databaseUrl: string | undefined,
   production: boolean,
+  dataDir: string | undefined,
 ): RuntimeConfig["database"] {
   const selectedMode = mode ?? (production ? "postgres" : "pglite")
   if (selectedMode !== "pglite" && selectedMode !== "postgres") {
@@ -247,7 +248,13 @@ function readDatabase(
   if (production && selectedMode !== "postgres") {
     throw new Error("Production requires PostgreSQL mode")
   }
-  if (selectedMode === "pglite") return { mode: "pglite" }
+  if (selectedMode === "pglite") {
+    if (dataDir === undefined) return { mode: "pglite" }
+    if (!isAbsolute(dataDir)) {
+      throw new Error("CLINIC_PGLITE_DIR must be an absolute path")
+    }
+    return { mode: "pglite", dataDir }
+  }
   if (databaseUrl === undefined || databaseUrl.length === 0) {
     throw new Error("CLINIC_DATABASE_URL is required for PostgreSQL mode")
   }
@@ -287,6 +294,7 @@ export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
     env.CLINIC_DB_MODE,
     env.CLINIC_DATABASE_URL,
     production,
+    env.CLINIC_PGLITE_DIR,
   )
   if (nodeEnv === "unset" && origin.protocol === "https:") {
     throw new Error(

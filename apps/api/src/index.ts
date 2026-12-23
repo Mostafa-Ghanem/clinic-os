@@ -84,9 +84,9 @@ async function startServer(): Promise<void> {
 
   try {
     if (config.database.mode === "pglite") {
-      const dataDir = fileURLToPath(
-        new URL("../../../.turbo/clinic-pg", import.meta.url),
-      )
+      const dataDir =
+        config.database.dataDir ??
+        fileURLToPath(new URL("../../../.turbo/clinic-pg", import.meta.url))
       await mkdir(dirname(dataDir), { recursive: true })
       client = await openPglite(dataDir)
       await runMigrations({ mode: "pglite", client })
@@ -168,8 +168,16 @@ async function startServer(): Promise<void> {
       }
     }
 
+    const authConfig = {
+      trustedOrigin: config.trustedOrigin,
+      secret: config.authSecret,
+      ...(config.bootstrapToken === undefined
+        ? {}
+        : { bootstrapToken: config.bootstrapToken }),
+    }
     const app = createApp({
       logger: (record) => console.log(JSON.stringify(record)),
+      services: { database, config: authConfig },
       ...(config.attachmentRoot === undefined
         ? {}
         : { attachmentRoot: config.attachmentRoot }),
@@ -178,13 +186,7 @@ async function startServer(): Promise<void> {
       auth: {
         database,
         ...(trustedRelays === undefined ? {} : { trustedRelays }),
-        config: {
-          trustedOrigin: config.trustedOrigin,
-          secret: config.authSecret,
-          ...(config.bootstrapToken === undefined
-            ? {}
-            : { bootstrapToken: config.bootstrapToken }),
-        },
+        config: authConfig,
       },
     })
     server = serve({
