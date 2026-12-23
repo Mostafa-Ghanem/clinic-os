@@ -97,12 +97,22 @@ describe("persistent sign-in quotas", () => {
   it("allows thirty client attempts across identities and refuses the thirty-first", async () => {
     const app = createApp({ logger: () => {}, auth: setup() })
     const peer = { address: "192.0.2.60" }
+    const before = await testDb.admin.query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM sign_in_limits WHERE scope = 'pair'",
+    )
     const statuses: number[] = []
     for (let index = 0; index < 31; index += 1) {
       statuses.push(await signIn(app, synthEmail(`client-${index}`), peer))
     }
     expect(statuses.slice(0, 30).every((status) => status === 401)).toBe(true)
     expect(statuses[30]).toBe(429)
+    expect(await signIn(app, synthEmail("client-after-cap"), peer)).toBe(429)
+    const after = await testDb.admin.query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM sign_in_limits WHERE scope = 'pair'",
+    )
+    expect(Number(after.rows[0]?.count) - Number(before.rows[0]?.count)).toBe(
+      30,
+    )
   })
 
   it("does not let a remote pair exhaust the account for a second trusted client", async () => {
