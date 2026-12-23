@@ -4,8 +4,6 @@ import {
   ATTACHMENT_MIMES,
   type Attachment,
   type AttachmentMime,
-  attachmentListSchema,
-  attachmentSchema,
   attachmentUploadKindSchema,
   MAX_ATTACHMENT_SIZE_BYTES,
 } from "@clinic-os/shared/patient-records"
@@ -16,16 +14,14 @@ import { z } from "zod"
 import { AppError, type HttpEnv, parseInput } from "../../lib/http.ts"
 import { type TenantContext, withTenant } from "../../lib/tenancy.ts"
 import { type AuthConfig, readSession } from "../auth/instance.ts"
-import { recordMedicalAccess } from "../medical-access/service.ts"
 import {
-  countAttachments,
-  findActivePatientId,
-  findAttachment,
-  listAttachments,
-} from "./repo.ts"
+  getMedicalAccessHistory,
+  recordMedicalAccess,
+} from "../medical-access/service.ts"
 import {
   type AttachmentActor,
   type AttachmentsRepo,
+  type AttachmentsService,
   createAttachmentsService,
 } from "./service.ts"
 import type { PrivateStorage } from "./storage.ts"
@@ -85,8 +81,8 @@ async function sessionUserId(
   return parseInput(idSchema, session.userId, "session.userId")
 }
 
-// One short protected transaction: session, active membership, permission.
-// Returns the callback's value; the commit happens before the caller reads storage.
+// One short protected transaction: active membership, then permission.
+// The caller's commit happens before any storage read or write.
 function authorized<Result>(
   deps: AttachmentRouteDeps,
   clinicId: string,
@@ -134,6 +130,12 @@ async function readBounded(
   return bytes
 }
 
+// The patient must be live before any byte is read. getMedicalAccessHistory
+// performs that check and writes nothing; it throws NOT_FOUND otherwise.
+async function assertLivePatient(scope: TenantContext, patientId: Id) {
+  await getMedicalAccessHistory(scope, patientId, 1, 1)
+}
+
 function mimeFromContentType(value: string | undefined): AttachmentMime {
   const match = ATTACHMENT_MIMES.find((mime) => mime === value)
   if (match === undefined) {
@@ -157,38 +159,68 @@ export function registerAttachmentRoutes(
   const clock = deps.clock ?? (() => new Date())
   const newId = deps.newId ?? (() => uuidv7())
 
-  // Built per request: the write recheck carries that request's own patient.
-  function serviceFor(request: {
-    clinicId: string
-    userId: Id
-    patientId: Id
-  }) {
+  // Each request gets its own service. The storage port carries the request's
+  // checks: uploads recheck medical:write before the object write, and downloads
+  // record attachment_download in a committed transaction before the bytes are read.
+  function serviceFor(port: PrivateStorage): AttachmentsService {
     return createAttachmentsService({
       database: deps.database,
-      storage: {
-        get: (key) => objects.get(key),
-        remove: (key) => objects.remove(key),
-        put: async (key, bytes) => {
-          // Recheck permission and the active patient in a short transaction
-          // before the object write, which itself stays outside any transaction.
-          await authorized(
-            deps,
-            request.clinicId,
-            request.userId,
-            "medical:write",
-            async (scope) => {
-              if (!(await findActivePatientId(scope, request.patientId))) {
-                throw new AppError("NOT_FOUND")
-              }
-            },
-          )
-          await objects.put(key, bytes)
-        },
-      },
+      storage: port,
       clock,
       newId,
       repo: deps.repo,
     })
+  }
+
+  function uploadStorage(request: {
+    clinicId: string
+    userId: Id
+    patientId: Id
+  }): PrivateStorage {
+    return {
+      get: (key) => objects.get(key),
+      remove: (key) => objects.remove(key),
+      put: async (key, bytes) => {
+        // Recheck session, membership, permission and the live patient before the write.
+        await authorized(
+          deps,
+          request.clinicId,
+          request.userId,
+          "medical:write",
+          (scope) => assertLivePatient(scope, request.patientId),
+        )
+        await objects.put(key, bytes)
+      },
+    }
+  }
+
+  function downloadStorage(request: {
+    clinicId: string
+    userId: Id
+    patientId: Id
+  }): PrivateStorage {
+    return {
+      get: async (key) => {
+        // Committed before the read: a missing object still keeps this row.
+        await authorized(
+          deps,
+          request.clinicId,
+          request.userId,
+          "medical:read",
+          (scope) =>
+            recordMedicalAccess(
+              scope,
+              request.patientId,
+              "attachment_download",
+              clock,
+              newId,
+            ),
+        )
+        return objects.get(key)
+      },
+      remove: () => Promise.reject(new Error("download storage is read-only")),
+      put: () => Promise.reject(new Error("download storage is read-only")),
+    }
   }
 
   app.get(`${PATIENT_BASE}`, async (context) => {
@@ -204,42 +236,13 @@ export function registerAttachmentRoutes(
       parseQuery(context.req.url),
       "query",
     )
-    const page = await authorized(
-      deps,
-      clinicId,
-      userId,
-      "medical:read",
-      async (scope) => {
-        // The access row is written in the same transaction as the read, so a
-        // failed record aborts the response.
-        await recordMedicalAccess(
-          scope,
-          patientId,
-          "attachment_list",
-          clock,
-          newId,
-        )
-        const total = await countAttachments(scope, patientId)
-        const rows = await listAttachments(scope, patientId, query)
-        return { total, rows }
-      },
+    // Committed access row first; the list read then runs in its own transaction.
+    await authorized(deps, clinicId, userId, "medical:read", (scope) =>
+      recordMedicalAccess(scope, patientId, "attachment_list", clock, newId),
     )
-    return context.json(
-      attachmentListSchema.parse({
-        data: page.rows.map((row) =>
-          attachmentSchema.parse({
-            id: row.id,
-            kind: row.kind,
-            mime: row.mime,
-            size: row.size,
-            createdAt: row.createdAt,
-          }),
-        ),
-        page: query.page,
-        pageSize: query.pageSize,
-        total: page.total,
-      }),
-    )
+    const service = serviceFor(objects)
+    const list = await service.list({ clinicId, userId }, patientId, query)
+    return context.json(list)
   })
 
   app.get(`${PATIENT_BASE}/:attachmentId/content`, async (context) => {
@@ -255,36 +258,26 @@ export function registerAttachmentRoutes(
       "path.attachmentId",
     )
     const userId = await sessionUserId(deps, context.req.raw.headers)
-
-    // Commit the access attempt before the storage read: a missing object
-    // then answers 404 but keeps the row.
-    const record = await authorized(
+    await authorized(
       deps,
       clinicId,
       userId,
       "medical:read",
-      async (scope) => {
-        const found = await findAttachment(scope, patientId, attachmentId)
-        if (found === undefined) throw new AppError("NOT_FOUND")
-        await recordMedicalAccess(
-          scope,
-          patientId,
-          "attachment_download",
-          clock,
-          newId,
-        )
-        return found
-      },
+      async () => undefined,
     )
 
-    const stored = await objects.get(record.storageKey)
-    if (stored === undefined) throw new AppError("NOT_FOUND")
-    const bytes = new Uint8Array(stored)
+    const service = serviceFor(downloadStorage({ clinicId, userId, patientId }))
+    const { attachment, bytes } = await service.download(
+      { clinicId, userId },
+      patientId,
+      attachmentId,
+    )
 
-    const mime = mimeFromContentType(record.mime)
-    return context.body(bytes, 200, {
+    const mime: AttachmentMime = mimeFromContentType(attachment.mime)
+    const body = new Uint8Array(bytes)
+    return context.body(body, 200, {
       "Content-Type": mime,
-      "Content-Length": String(bytes.byteLength),
+      "Content-Length": String(body.byteLength),
       "Content-Disposition": `attachment; filename="attachment.${FILE_EXTENSION[mime]}"`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",
@@ -301,12 +294,10 @@ export function registerAttachmentRoutes(
     requireOrigin(context.req.header("origin"), deps.config.trustedOrigin)
     const userId = await sessionUserId(deps, context.req.raw.headers)
 
-    // Permission and the active patient are checked before any byte is read.
-    await authorized(deps, clinicId, userId, "medical:write", async (scope) => {
-      if (!(await findActivePatientId(scope, patientId))) {
-        throw new AppError("NOT_FOUND")
-      }
-    })
+    // Membership, permission and the live patient are checked before any byte is read.
+    await authorized(deps, clinicId, userId, "medical:write", (scope) =>
+      assertLivePatient(scope, patientId),
+    )
 
     const query = parseInput(
       uploadQuerySchema,
@@ -337,7 +328,7 @@ export function registerAttachmentRoutes(
     }
 
     const actor: AttachmentActor = { clinicId, userId }
-    const service = serviceFor({ clinicId, userId, patientId })
+    const service = serviceFor(uploadStorage({ clinicId, userId, patientId }))
     const created: Attachment = await service.upload(
       actor,
       patientId,
