@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto"
+import { clinics } from "@clinic-os/db/schema/locations"
 import type {
   Appointment,
   AppointmentBookingOptions,
@@ -13,12 +14,19 @@ import {
   canReschedule,
   transitionDecision,
 } from "@clinic-os/shared/appointments"
-import type { Id } from "@clinic-os/shared/base"
+import type { Id, Instant } from "@clinic-os/shared/base"
 import { cairoDate, freeSlots } from "@clinic-os/shared/free-slots"
 import { hasPermission } from "@clinic-os/shared/permissions"
+import { eq } from "drizzle-orm"
 import { v7 as uuidv7 } from "uuid"
 import { AppError } from "../../lib/http.ts"
 import type { TenantContext } from "../../lib/tenancy.ts"
+import { outboxRepository } from "../messaging/outbox-repo.ts"
+import {
+  type ClinicMessagingSettings,
+  reconcileAppointment,
+} from "../messaging/outbox-service.ts"
+import { preferencesRepository } from "../messaging/preferences-repo.ts"
 import {
   appendAudit,
   appendEvent,
@@ -51,10 +59,49 @@ const CONFLICT_23505_CONSTRAINTS = new Set([
   "appointments_clinic_id_booking_code_key",
 ])
 
+export type AppointmentDepositState = "none" | "pending" | "paid" | "cancelled"
+
+export interface AppointmentDepositPort {
+  getState(
+    scope: TenantContext,
+    appointmentId: Id,
+  ): Promise<AppointmentDepositState>
+  cancelPending(
+    scope: TenantContext,
+    appointmentId: Id,
+    now: Instant,
+  ): Promise<void>
+}
+
+export interface AppointmentReconcileInput {
+  readonly appointmentId: Id
+  readonly now: Instant
+  readonly newlyConfirmed: boolean
+}
+
 export interface AppointmentsServiceDeps {
   readonly clock?: () => Date
   readonly newId?: () => Id
   readonly bookingCode?: () => string
+  readonly deposits?: AppointmentDepositPort
+  readonly reconcile?: (
+    scope: TenantContext,
+    input: AppointmentReconcileInput,
+  ) => Promise<void>
+}
+
+async function readClinicMessagingSettings(
+  scope: TenantContext,
+): Promise<ClinicMessagingSettings | undefined> {
+  const [clinic] = await scope.orm
+    .select({
+      remindersEnabled: clinics.remindersEnabled,
+      reminderChannel: clinics.reminderChannel,
+    })
+    .from(clinics)
+    .where(eq(clinics.id, scope.clinicId))
+    .limit(1)
+  return clinic
 }
 
 export function generateBookingCode(): string {
@@ -147,6 +194,26 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
   const clock = deps.clock ?? (() => new Date())
   const newId = deps.newId ?? (() => uuidv7())
   const bookingCode = deps.bookingCode ?? generateBookingCode
+  const reconcile =
+    deps.reconcile ??
+    (async (scope: TenantContext, input: AppointmentReconcileInput) => {
+      const settings = await readClinicMessagingSettings(scope)
+      if (settings === undefined) return
+      await reconcileAppointment(
+        { clinicId: scope.clinicId, orm: scope.orm },
+        {
+          appointmentId: input.appointmentId,
+          now: input.now,
+          settings,
+          newlyConfirmed: input.newlyConfirmed,
+        },
+        {
+          repository: outboxRepository,
+          getPreference: preferencesRepository.read,
+          newId,
+        },
+      )
+    })
 
   return {
     list(
@@ -248,6 +315,11 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
           diffJson: { fields: createdFields },
           createdAt: now,
         })
+        await reconcile(scope, {
+          appointmentId: id,
+          now,
+          newlyConfirmed: false,
+        })
         return created
       } catch (error) {
         mapConflictError(error)
@@ -290,6 +362,22 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
           throw new AppError("CONFLICT")
         }
 
+        if (locked.source === "online" && deps.deposits !== undefined) {
+          const depositState = await deps.deposits.getState(scope, id)
+          if (
+            depositState === "pending" &&
+            (input.status === "confirmed" || input.status === "arrived")
+          ) {
+            throw new AppError("CONFLICT")
+          }
+          if (depositState === "paid" && input.status === "cancelled") {
+            throw new AppError("CONFLICT")
+          }
+          if (depositState === "pending" && input.status === "cancelled") {
+            await deps.deposits.cancelPending(scope, id, now)
+          }
+        }
+
         await updateAppointment(scope, id, { status: input.status }, now)
         if (input.status === "arrived") {
           await enqueue(scope, { id: newId(), appointmentId: id, now })
@@ -317,6 +405,12 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
           action: "status_change",
           diffJson: { fromStatus: locked.status, toStatus: input.status },
           createdAt: now,
+        })
+        await reconcile(scope, {
+          appointmentId: id,
+          now,
+          newlyConfirmed:
+            input.status === "confirmed" && locked.status !== "confirmed",
         })
         return requireAppointmentDto(scope, id)
       }
@@ -360,6 +454,11 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
             action: "update",
             diffJson: { fields: ["endsAt", "startsAt"] },
             createdAt: now,
+          })
+          await reconcile(scope, {
+            appointmentId: id,
+            now,
+            newlyConfirmed: false,
           })
           return requireAppointmentDto(scope, id)
         } catch (error) {
