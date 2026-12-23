@@ -10,7 +10,7 @@ import {
   providers,
   users,
 } from "@clinic-os/db/schema/staff"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, gt, isNull } from "drizzle-orm"
 import type { PgRemoteDatabase } from "drizzle-orm/pg-proxy"
 
 export interface NewInvitationRow {
@@ -22,6 +22,7 @@ export interface NewInvitationRow {
   readonly tokenDigest: Buffer
   readonly createdAt: string
   readonly expiresAt: string
+  readonly managed: boolean
 }
 
 export interface LockedInvitation {
@@ -33,12 +34,22 @@ export interface LockedInvitation {
   readonly expiresAt: string
   readonly usedAt: string | null
   readonly revokedAt: string | null
+  readonly managed: boolean
 }
 
 export interface AuthUserRecord {
   readonly id: string
   readonly email: string
   readonly name: string
+  readonly managedClinicId: string | null
+}
+
+export interface PendingInvitationRow {
+  readonly id: string
+  readonly email: string
+  readonly role: InvitationRole
+  readonly managed: boolean
+  readonly expiresAt: string
 }
 
 export interface ExistingMembership {
@@ -54,7 +65,8 @@ export interface InviteAuditRow {
   readonly actorId: string
   readonly entity: "staff_invitation" | "membership"
   readonly entityId: string
-  readonly role: InvitationRole
+  readonly action: "create" | "delete"
+  readonly diffJson: Record<string, string>
   readonly createdAt: string
 }
 
@@ -72,6 +84,7 @@ export async function insertStaffInvitation(
     role: row.role,
     tokenDigest: row.tokenDigest,
     expiresAt: row.expiresAt,
+    managed: row.managed,
   })
 }
 
@@ -86,9 +99,87 @@ export async function insertInviteAudit(
     actorId: row.actorId,
     entity: row.entity,
     entityId: row.entityId,
-    action: "create",
-    diffJson: { role: row.role },
+    action: row.action,
+    diffJson: row.diffJson,
   })
+}
+
+// Pending means unused, unrevoked and unexpired. Newest first, at most 100 rows.
+export async function listPendingInvitations(
+  orm: PgRemoteDatabase,
+  clinicId: string,
+  now: string,
+): Promise<PendingInvitationRow[]> {
+  const rows = await orm
+    .select({
+      id: staffInvitations.id,
+      email: staffInvitations.email,
+      role: staffInvitations.role,
+      managed: staffInvitations.managed,
+      expiresAt: staffInvitations.expiresAt,
+    })
+    .from(staffInvitations)
+    .where(
+      and(
+        eq(staffInvitations.clinicId, clinicId),
+        isNull(staffInvitations.usedAt),
+        isNull(staffInvitations.revokedAt),
+        isNull(staffInvitations.deletedAt),
+        gt(staffInvitations.expiresAt, now),
+      ),
+    )
+    .orderBy(desc(staffInvitations.createdAt), desc(staffInvitations.id))
+    .limit(100)
+  return rows
+}
+
+export async function lockInvitationById(
+  orm: PgRemoteDatabase,
+  clinicId: string,
+  invitationId: string,
+): Promise<LockedInvitation | undefined> {
+  const [invite] = await orm
+    .select({
+      id: staffInvitations.id,
+      email: staffInvitations.email,
+      role: staffInvitations.role,
+      invitedBy: staffInvitations.invitedBy,
+      createdAt: staffInvitations.createdAt,
+      expiresAt: staffInvitations.expiresAt,
+      usedAt: staffInvitations.usedAt,
+      revokedAt: staffInvitations.revokedAt,
+      managed: staffInvitations.managed,
+    })
+    .from(staffInvitations)
+    .where(
+      and(
+        eq(staffInvitations.clinicId, clinicId),
+        eq(staffInvitations.id, invitationId),
+        isNull(staffInvitations.deletedAt),
+      ),
+    )
+    .limit(1)
+    .for("update")
+  return invite
+}
+
+export async function markInvitationRevoked(
+  orm: PgRemoteDatabase,
+  clinicId: string,
+  invitationId: string,
+  revokedAt: string,
+): Promise<void> {
+  await orm
+    .update(staffInvitations)
+    .set({ revokedAt, updatedAt: revokedAt })
+    .where(
+      and(
+        eq(staffInvitations.clinicId, clinicId),
+        eq(staffInvitations.id, invitationId),
+        isNull(staffInvitations.usedAt),
+        isNull(staffInvitations.revokedAt),
+      ),
+    )
 }
 
 export async function lockClinic(
@@ -120,6 +211,7 @@ export async function lockInvitationByDigest(
       expiresAt: staffInvitations.expiresAt,
       usedAt: staffInvitations.usedAt,
       revokedAt: staffInvitations.revokedAt,
+      managed: staffInvitations.managed,
     })
     .from(staffInvitations)
     .where(
@@ -167,6 +259,7 @@ export async function findAuthUserByEmail(
       id: users.id,
       email: users.email,
       name: users.name,
+      managedClinicId: users.managedClinicId,
     })
     .from(users)
     .where(eq(users.email, email))
