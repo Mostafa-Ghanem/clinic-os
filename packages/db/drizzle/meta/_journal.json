@@ -57,6 +57,13 @@
       "when": 1767225607000,
       "tag": "0007_admin_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1767225608000,
+      "tag": "0008_patients",
+      "breakpoints": true
     }
   ]
 }
