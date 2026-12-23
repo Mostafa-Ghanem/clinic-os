@@ -31,7 +31,9 @@ export function createChallengeHandle(
   generation: number,
 ): string {
   return createHmac("sha256", secret)
-    .update(`clinic-os/challenge-handle/v1:${clinicId}:${challengeId}:${generation}`)
+    .update(
+      `clinic-os/challenge-handle/v1:${clinicId}:${challengeId}:${generation}`,
+    )
     .digest("base64url")
 }
 

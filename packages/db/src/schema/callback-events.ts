@@ -1,5 +1,12 @@
 import { sql } from "drizzle-orm"
-import { check, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core"
+import {
+  check,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core"
 import { clinics } from "./locations.ts"
 
 export const callbackEvents = pgTable(

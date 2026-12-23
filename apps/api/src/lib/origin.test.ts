@@ -20,7 +20,9 @@ describe("centralOriginGuard", () => {
   it("protects every non-allowlisted mutation route registered by createApp", async () => {
     const unusedDb = {
       transaction: () => {
-        throw new Error("DB must not be touched when Origin is missing or wrong")
+        throw new Error(
+          "DB must not be touched when Origin is missing or wrong",
+        )
       },
     } as unknown as Database
 

@@ -85,7 +85,10 @@ describe("public booking confirmation", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            data: { challengeHandle: HANDLE, expiresAt: "2026-01-07T07:05:00.000Z" },
+            data: {
+              challengeHandle: HANDLE,
+              expiresAt: "2026-01-07T07:05:00.000Z",
+            },
           }),
           { status: 202 },
         ),

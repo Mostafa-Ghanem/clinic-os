@@ -111,9 +111,7 @@ function readClinicIds(value: string | undefined): readonly Id[] {
   return ids
 }
 
-function readNodeEnv(
-  value: string | undefined,
-): RuntimeConfig["nodeEnv"] {
+function readNodeEnv(value: string | undefined): RuntimeConfig["nodeEnv"] {
   if (value === undefined || value === "") return "unset"
   if (value === "production" || value === "development" || value === "test") {
     return value
@@ -291,7 +289,9 @@ export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
     production,
   )
   if (nodeEnv === "unset" && origin.protocol === "https:") {
-    throw new Error("NODE_ENV must be set explicitly when using an HTTPS origin")
+    throw new Error(
+      "NODE_ENV must be set explicitly when using an HTTPS origin",
+    )
   }
   const attachmentRoot = readAttachmentRoot(env.CLINIC_ATTACHMENT_ROOT)
   const booking = readBookingConfig(

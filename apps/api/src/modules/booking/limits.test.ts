@@ -99,9 +99,15 @@ describe("public booking quotas", () => {
     await limited(pair(BASE_MS + 180_000))
     await limited(pair(BASE_MS + 180_000, "198.51.100.4"))
     // Global per-phone quota is 5/hour across all IPs and slugs.
-    await enforce(pair(BASE_MS + 180_000, pairClient, "synthetic-clinic-other-1"))
-    await enforce(pair(BASE_MS + 180_000, pairClient, "synthetic-clinic-other-2"))
-    await limited(pair(BASE_MS + 180_000, "198.51.100.14", "synthetic-clinic-other-3"))
+    await enforce(
+      pair(BASE_MS + 180_000, pairClient, "synthetic-clinic-other-1"),
+    )
+    await enforce(
+      pair(BASE_MS + 180_000, pairClient, "synthetic-clinic-other-2"),
+    )
+    await limited(
+      pair(BASE_MS + 180_000, "198.51.100.14", "synthetic-clinic-other-3"),
+    )
   })
 
   it("shares the booking and management quota and keeps staff counters separate", async () => {
