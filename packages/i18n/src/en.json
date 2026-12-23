@@ -48,7 +48,7 @@
   "services.deleteConfirm": "Delete this service?",
   "services.saved": "Service saved",
   "services.deleted": "Service deleted",
-  "services.pickType": "Choose service type.",
+  "services.pickType": "Choose service type",
   "errors.validation": "Check the entered values",
   "errors.unauthenticated": "Sign in first",
   "errors.forbidden": "Access denied",
@@ -56,5 +56,5 @@
   "errors.conflict": "Data already exists or changed",
   "errors.inviteUnavailable": "Invitation unavailable",
   "errors.rateLimited": "Try again later",
-  "errors.internal": "An error occurred."
+  "errors.internal": "An error occurred"
 }
