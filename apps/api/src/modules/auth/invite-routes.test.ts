@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
+import { v7 as uuidv7 } from "uuid"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
 import { type AuthConfig, signIn } from "./instance.ts"
@@ -337,6 +338,47 @@ describe("scoped staff invitation routes", () => {
       headers: { "x-forwarded-for": "192.0.2.2" },
     })
     expect(spoofed.status).toBe(429)
+  })
+
+  it("does not let one peer's many clinic IDs block another peer", async () => {
+    const issued = await post(
+      app,
+      ISSUE_PATH(clinicAId),
+      { email: synthEmail("route-flood-victim"), role: "nurse" },
+      { cookie: ownerACookie },
+    )
+    const victimToken = ((await issued.json()) as { data: { token: string } })
+      .data.token
+
+    let flooderLast = 0
+    for (let attempt = 0; attempt < 1100; attempt += 1) {
+      const response = await post(
+        app,
+        ACCEPT_PATH,
+        {
+          clinicId: uuidv7(),
+          token: randomToken(),
+          name: "Synthetic Flood",
+          password: PASSWORD,
+        },
+        { env: peer("192.0.2.30") },
+      )
+      flooderLast = response.status
+    }
+    expect(flooderLast).toBe(429)
+
+    const victim = await post(
+      app,
+      ACCEPT_PATH,
+      {
+        clinicId: clinicAId,
+        token: victimToken,
+        name: "Synthetic Nurse Two",
+        password: PASSWORD,
+      },
+      { env: peer("192.0.2.31") },
+    )
+    expect(victim.status).toBe(200)
   })
 
   it("keeps clinic B free of memberships created for clinic A invites", async () => {

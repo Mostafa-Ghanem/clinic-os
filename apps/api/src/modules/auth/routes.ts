@@ -62,34 +62,91 @@ const acceptInvitationSchema = z
 
 const WINDOW_MS = 15 * 60 * 1000
 const MAX_ATTEMPTS = 5
+// Table bound: total live keys across all peers.
 const MAX_KEYS = 1024
+// Per-peer cap, always below MAX_KEYS so one peer cannot fill the table alone.
+const MAX_KEYS_PER_OWNER = 256
 const UNKNOWN_PEER = "unknown"
 
-function createLimiter(clock: () => number) {
-  const attempts = new Map<string, number[]>()
-  return (
-    action: "owner-registration" | "sign-in" | "invite-accept",
-    email: string,
-  ) => {
-    const now = clock()
-    for (const [key, timestamps] of attempts) {
-      const active = timestamps.filter(
-        (timestamp) => timestamp > now - WINDOW_MS,
-      )
-      if (active.length === 0) attempts.delete(key)
-      else attempts.set(key, active)
-    }
+export type LimiterAction = "owner-registration" | "sign-in" | "invite-accept"
 
-    const key = `${action}\0${email}`
-    const current = attempts.get(key)
-    if (current !== undefined && current.length >= MAX_ATTEMPTS) {
-      throw new AppError("RATE_LIMITED")
+interface LimiterEntry {
+  readonly owner: string
+  attempts: number[]
+}
+
+// `owner` is the socket peer. A new key is refused only when that owner holds
+// MAX_KEYS_PER_OWNER keys. When the table is full, the oldest key of another
+// owner is evicted, so a new peer is never refused because of other peers, and
+// a peer never evicts its own keys (no limit reset by flooding).
+export function createLimiter(clock: () => number) {
+  const entries = new Map<string, LimiterEntry>()
+
+  function evictOther(requester: string): boolean {
+    let victimKey: string | undefined
+    let victim: LimiterEntry | undefined
+    for (const [key, entry] of entries) {
+      if (entry.owner === requester) continue
+      if (victim === undefined || isBetterVictim(entry, victim)) {
+        victimKey = key
+        victim = entry
+      }
     }
-    if (current === undefined && attempts.size >= MAX_KEYS) {
-      throw new AppError("RATE_LIMITED")
-    }
-    attempts.set(key, [...(current ?? []), now])
+    if (victimKey === undefined) return false
+    entries.delete(victimKey)
+    return true
   }
+
+  return {
+    attempt(action: LimiterAction, subject: string, owner: string): void {
+      const now = clock()
+      for (const [key, entry] of entries) {
+        const active = entry.attempts.filter(
+          (timestamp) => timestamp > now - WINDOW_MS,
+        )
+        if (active.length === 0) entries.delete(key)
+        else entry.attempts = active
+      }
+
+      const key = `${action}\0${subject}`
+      const current = entries.get(key)
+      if (current !== undefined) {
+        if (current.attempts.length >= MAX_ATTEMPTS) {
+          throw new AppError("RATE_LIMITED")
+        }
+        current.attempts.push(now)
+        return
+      }
+
+      let owned = 0
+      for (const entry of entries.values()) {
+        if (entry.owner === owner) owned += 1
+      }
+      if (owned >= MAX_KEYS_PER_OWNER) {
+        throw new AppError("RATE_LIMITED")
+      }
+      if (entries.size >= MAX_KEYS && !evictOther(owner)) {
+        throw new AppError("RATE_LIMITED")
+      }
+      entries.set(key, { owner, attempts: [now] })
+    },
+    size: (): number => entries.size,
+  }
+}
+
+// Prefer unsaturated keys, then the least recently used.
+function isBetterVictim(
+  candidate: LimiterEntry,
+  victim: LimiterEntry,
+): boolean {
+  const candidateSaturated = candidate.attempts.length >= MAX_ATTEMPTS
+  const victimSaturated = victim.attempts.length >= MAX_ATTEMPTS
+  if (candidateSaturated !== victimSaturated) return !candidateSaturated
+  return lastAttempt(candidate) < lastAttempt(victim)
+}
+
+function lastAttempt(entry: LimiterEntry): number {
+  return entry.attempts[entry.attempts.length - 1] ?? 0
 }
 
 function requireOrigin(context: Context<HttpEnv>, trustedOrigin: string): void {
@@ -171,7 +228,7 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
       context.req.header("x-clinic-bootstrap"),
     )
     const input = await jsonBody(context.req, registrationSchema, "body")
-    limiter("owner-registration", input.email)
+    limiter.attempt("owner-registration", input.email, socketPeer(context.env))
     const result = await registerOwner(setup.database, setup.config, input)
     return context.json({ data: result }, 201)
   })
@@ -179,7 +236,7 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
   app.post("/v1/auth/sign-in", async (context) => {
     requireOrigin(context, setup.config.trustedOrigin)
     const input = await jsonBody(context.req, signInSchema, "body")
-    limiter("sign-in", input.email)
+    limiter.attempt("sign-in", input.email, socketPeer(context.env))
     const result = await withAuthTransaction(setup, (tx) =>
       signIn(tx, setup.config, input, context.req.raw.headers),
     )
@@ -258,9 +315,11 @@ export function mountAuthRoutes(app: Hono<HttpEnv>, setup: AuthSetup): void {
     originGuard(setup.config.trustedOrigin),
     async (context) => {
       const input = await jsonBody(context.req, acceptInvitationSchema, "body")
-      inviteAcceptLimiter(
+      const peer = socketPeer(context.env)
+      inviteAcceptLimiter.attempt(
         "invite-accept",
-        `${socketPeer(context.env)}\0${input.clinicId}`,
+        `${peer}\0${input.clinicId}`,
+        peer,
       )
       const result = await acceptStaffInvite(
         setup.database,
