@@ -254,21 +254,24 @@ export function laneNav(
   return links
 }
 
-// Renders one clinic screen inside the app shell. The membership must match
-// the clinic in the URL, so a page never opens for another clinic.
+// Renders one clinic screen inside the app shell. A clinic in the URL must match
+// the membership, so a page never opens for another clinic. A URL without one
+// uses the selected clinic.
 function ClinicRoute({
   render,
 }: {
   readonly render: (membership: StaffMembership) => ReactNode
 }) {
   const params = useParams({ strict: false })
-  const clinicId = params.clinicId ?? ""
+  const clinicId = params.clinicId
   return (
     <Shell locale={LANE_LOCALE} section="doctor">
       <ClinicSession
         locale={LANE_LOCALE}
         renderSelectedClinic={(membership) =>
-          membership.clinicId === clinicId ? render(membership) : null
+          clinicId === undefined || membership.clinicId === clinicId
+            ? render(membership)
+            : null
         }
       />
     </Shell>

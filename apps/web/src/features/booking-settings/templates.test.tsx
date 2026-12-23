@@ -17,7 +17,7 @@ const templates: MessageTemplate[] = [
   {
     kind: "booking_confirmation",
     locale: "ar",
-    body: "Ù…ÙˆØ¹Ø¯ {{clinicName}}",
+    body: "موعد {{clinicName}}",
     variables: ["clinicName"],
   },
 ]
@@ -45,9 +45,9 @@ const render = (locale: "ar" | "en") =>
 
 describe("booking message templates", () => {
   it("renders both locales and escaped placeholder samples", () => {
-    expect(render("ar")).toContain("Ø§Ù„Ù†Øµ Ø¨Ø§Ù„Ø¹Ø±Ø¨ÙŠØ©")
+    expect(render("ar")).toContain("النص بالعربية")
     expect(render("en")).toContain("Arabic text")
-    expect(render("en")).toContain("Ø¹ÙŠØ§Ø¯Ø© ØªØ¬Ø±ÙŠØ¨ÙŠØ©")
+    expect(render("en")).toContain("عيادة تجريبية")
     expect(render("ar")).toContain('dir="rtl"')
   })
   it("validates Arabic requirements and invalid placeholders before save", () => {

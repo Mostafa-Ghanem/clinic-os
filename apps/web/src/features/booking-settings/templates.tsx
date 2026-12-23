@@ -15,7 +15,7 @@ const t = featureTranslator(ar, en)
 const KINDS = ["booking_confirmation", "reminder_24h", "reminder_2h"] as const
 const LOCALES = ["ar", "en"] as const
 const SAMPLE = {
-  clinicName: "Ø¹ÙŠØ§Ø¯Ø© ØªØ¬Ø±ÙŠØ¨ÙŠØ©",
+  clinicName: "عيادة تجريبية",
   cairoDate: "2026-12-23",
   cairoTime: "10:30",
   bookingCode: "AB12CD34EF56",
