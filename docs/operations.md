@@ -13,6 +13,16 @@
 - Leave `CLINIC_BOOTSTRAP_TOKEN` unset during normal operation (disables `/v1/auth/register-owner`).
 - If used to provision the first owner account, **remove `CLINIC_BOOTSTRAP_TOKEN` from the deployment environment and restart the API immediately after initial setup**.
 
+## Backup and Restore (`scripts/clinic-backup.ts`)
+- Every command needs `CLINIC_BACKUP_KEY`: 32 random bytes in base64 (for example from `openssl rand -base64 32`). Pass it through the environment of the operator's shell only.
+- Archives use AES-256-GCM. The dump, the attachments and the manifest are encrypted and authenticated, and no plaintext dump is written to disk. File names, file sizes and attachment IDs stay visible.
+- **Never store the key beside the archives.** Losing it makes every archive made with it unreadable. Who holds the key, where, and how it is rotated is still an owner decision (`docs/open-questions.md`).
+- `verify --from <archive>` authenticates an archive and prints its source database and date without touching a database. Check the date: an older valid archive also passes.
+- Real records restore only with `--confirm-real-restore <source database>`, into an empty database and a new directory. Archives in the earlier unencrypted format are refused.
+- A restore ends all sessions and closes open invitations, password reset links, booking manage links and booking codes. Patients need a new manage link from reception.
+- A restore also brings back passwords, memberships and pending messages as they were. Before reopening, deactivate staff who left after the backup, reset passwords changed since, and review pending reminders.
+- Rehearse a restore on PostgreSQL 16 before the first real record and after every change to this procedure.
+
 ## Reverse Proxy & `X-Real-IP` Rules
 - Set `CLINIC_TRUSTED_RELAYS` to the comma-separated allowlist of reverse-proxy IP addresses only (required in production).
 - Configure the reverse proxy to **overwrite** `X-Real-IP` with the single connecting client IP address (do not append to a client-supplied `X-Real-IP` header).
