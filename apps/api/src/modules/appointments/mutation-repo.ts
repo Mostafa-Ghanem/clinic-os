@@ -14,6 +14,7 @@ import type { Id, Instant } from "@clinic-os/shared/base"
 import { cairoDate, cairoDayBounds } from "@clinic-os/shared/free-slots"
 import { and, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import type { TenantContext } from "../../lib/tenancy.ts"
+import type { AppointmentWriteScope } from "./repo.ts"
 
 export interface LockedAppointment {
   readonly id: Id
@@ -70,7 +71,7 @@ function invariant(message: string): Error {
 }
 
 export async function lockAppointment(
-  scope: TenantContext,
+  scope: AppointmentWriteScope,
   id: Id,
 ): Promise<LockedAppointment | undefined> {
   const [discovered] = await scope.orm
@@ -157,7 +158,7 @@ export async function lockAppointment(
 }
 
 export async function updateAppointment(
-  scope: TenantContext,
+  scope: AppointmentWriteScope,
   id: Id,
   patch: AppointmentPersistedPatch,
   updatedAt: Instant,
@@ -188,13 +189,28 @@ export async function appendEvent(
   scope: TenantContext,
   event: AppointmentEventInput,
 ): Promise<void> {
+  return appendEventWithActor(scope, event, scope.userId)
+}
+
+export async function appendSystemEvent(
+  scope: AppointmentWriteScope,
+  event: AppointmentEventInput,
+): Promise<void> {
+  return appendEventWithActor(scope, event, null)
+}
+
+async function appendEventWithActor(
+  scope: AppointmentWriteScope,
+  event: AppointmentEventInput,
+  actorId: Id | null,
+): Promise<void> {
   await scope.orm.insert(appointmentEvents).values({
     id: event.id,
     clinicId: scope.clinicId,
     appointmentId: event.appointmentId,
     fromStatus: event.fromStatus,
     toStatus: event.toStatus,
-    actorId: scope.userId,
+    actorId,
     at: event.at,
   })
 }
@@ -203,10 +219,25 @@ export async function appendAudit(
   scope: TenantContext,
   event: AppointmentAuditInput,
 ): Promise<void> {
+  return appendAuditWithActor(scope, event, scope.userId)
+}
+
+export async function appendSystemAudit(
+  scope: AppointmentWriteScope,
+  event: AppointmentAuditInput,
+): Promise<void> {
+  return appendAuditWithActor(scope, event, null)
+}
+
+async function appendAuditWithActor(
+  scope: AppointmentWriteScope,
+  event: AppointmentAuditInput,
+  actorId: Id | null,
+): Promise<void> {
   await scope.orm.insert(auditLog).values({
     id: event.id,
     clinicId: scope.clinicId,
-    actorId: scope.userId,
+    actorId,
     entity: "appointment",
     entityId: event.entityId,
     action: event.action,
