@@ -1,0 +1,1021 @@
+import type { Locale, TranslationKey } from "@clinic-os/i18n"
+import { direction, featureTranslator, translate } from "@clinic-os/i18n"
+import type { ClinicProfile } from "@clinic-os/shared/administration"
+import type {
+  ChargeDto,
+  Ledger,
+  PaymentCreate,
+  PaymentDto,
+  Receipt as ReceiptDto,
+} from "@clinic-os/shared/billing"
+import { hasPermission, type Role } from "@clinic-os/shared/permissions"
+import { Button, Input, Select } from "@clinic-os/ui/controls"
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
+import { type FormEvent, useRef, useState } from "react"
+import {
+  ApiError,
+  formatCairoDateTime,
+  formatEgp,
+  parseEgp,
+} from "../../lib/client.ts"
+import {
+  createCharge,
+  createPayment,
+  getChargeServices,
+  getLedger,
+  getOpenCashbox,
+  getProfile,
+  getReceipt,
+  type RefundDto,
+  refundPayment,
+  type VoidDto,
+  voidCharge,
+} from "./api.ts"
+import arMessages from "./ar.json" with { type: "json" }
+import enMessages from "./en.json" with { type: "json" }
+
+const billingT = featureTranslator(arMessages, enMessages)
+export type BillingKey = keyof typeof arMessages
+
+export type BillingMembership = {
+  readonly clinicId: string
+  readonly role: Role
+}
+
+export type PrintWindow = { readonly print: () => void }
+
+export type PatientBillingProps = {
+  readonly locale: Locale
+  // Null means no signed-in staff session: nothing is requested.
+  readonly membership: BillingMembership | null
+  readonly clinicId: string
+  readonly patientId: string
+  readonly printWindow?: PrintWindow | undefined
+  // Injected so tests can supply fixed request keys.
+  readonly mintKey?: (() => string) | undefined
+}
+
+export function canReadBilling(role: Role): boolean {
+  return hasPermission(role, "billing:read")
+}
+
+export function canWriteBilling(role: Role): boolean {
+  return hasPermission(role, "billing:write")
+}
+
+// Corrections are for owner and accountant only, whatever else the role holds.
+export function canCorrectBilling(role: Role): boolean {
+  return role === "owner" || role === "accountant"
+}
+
+export function netOf(pricePiastres: number, discountPiastres: number): number {
+  return pricePiastres - discountPiastres
+}
+
+// Null when the text is not a valid EGP amount (1.234 is invalid).
+export function parseAmount(text: string): number | null {
+  return parseEgp(text)
+}
+
+// Plain decimal text for the amount field, so the shortcut round-trips through parseEgp.
+export function piastresToInput(piastres: number): string {
+  const whole = Math.trunc(piastres / 100)
+  const fraction = String(piastres % 100).padStart(2, "0")
+  return `${whole}.${fraction}`
+}
+
+export type IntentKey = { readonly key: string; readonly signature: string }
+
+// A stable key per intent: retries of the same payload reuse it, and a changed
+// payload gets a fresh key.
+export function nextIntentKey(
+  current: IntentKey | null,
+  signature: string,
+  mint: () => string,
+): IntentKey {
+  if (current !== null && current.signature === signature) return current
+  return { key: mint(), signature }
+}
+
+export function defaultMintKey(): string {
+  return crypto.randomUUID()
+}
+
+export function billingErrorKey(error: unknown): TranslationKey {
+  return error instanceof ApiError ? error.messageKey : "errors.internal"
+}
+
+function invalidateBilling(queryClient: QueryClient, clinicId: string) {
+  void queryClient.invalidateQueries({ queryKey: ["billing", clinicId] })
+  void queryClient.invalidateQueries({ queryKey: ["cashbox", clinicId] })
+}
+
+export function methodLabelKey(method: PaymentDto["method"]): BillingKey {
+  return method
+}
+
+// ---- receipt -------------------------------------------------------------
+
+export type ReceiptPrintProps = {
+  readonly locale: Locale
+  readonly clinicName: string
+  readonly branch: {
+    readonly name: string
+    readonly address: string | null
+    readonly phone: string | null
+  } | null
+  readonly receipt: ReceiptDto
+  readonly onPrint: () => void
+}
+
+// Printable receipt. App chrome is hidden in print; the payment reference is never printed.
+export function ReceiptPrint({
+  locale,
+  clinicName,
+  branch,
+  receipt,
+  onPrint,
+}: ReceiptPrintProps) {
+  const t = (key: BillingKey) => billingT(locale, key)
+  const payment = receipt.payment
+  return (
+    <>
+      <style>{`
+        @media print {
+          body * { visibility: hidden !important; }
+          .receipt, .receipt * { visibility: visible !important; }
+          .receipt { position: fixed; inset: 0; margin: 0 auto; width: 100%; }
+        }
+      `}</style>
+      <section
+        className="receipt mx-auto max-w-sm space-y-3 border border-slate-300 p-4 text-start print:border-0 print:p-0"
+        lang={locale}
+        dir={direction(locale)}
+      >
+        <header className="space-y-1 text-center">
+          <p className="text-lg font-semibold">{clinicName}</p>
+          {branch === null ? null : (
+            <>
+              <p>{branch.name}</p>
+              {branch.address === null ? null : <p>{branch.address}</p>}
+              {branch.phone === null ? null : <p dir="ltr">{branch.phone}</p>}
+            </>
+          )}
+        </header>
+        <h2 className="text-center font-semibold">{t("receipt")}</h2>
+        <dl className="space-y-1 text-sm">
+          <div className="flex justify-between gap-2">
+            <dt>{t("receiptNo")}</dt>
+            <dd dir="ltr">{payment.receiptNo}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt>{t("dateTime")}</dt>
+            <dd dir="ltr">{formatCairoDateTime(payment.createdAt, locale)}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt>{t("patient")}</dt>
+            <dd>{receipt.patientName}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt>{t("service")}</dt>
+            <dd>{receipt.serviceNameAr ?? t("unapplied")}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt>{t("method")}</dt>
+            <dd>{t(methodLabelKey(payment.method))}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt>{t("amount")}</dt>
+            <dd dir="ltr">{formatEgp(payment.amountPiastres, locale)}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt>{t("refunded")}</dt>
+            <dd dir="ltr">{formatEgp(payment.refundedPiastres, locale)}</dd>
+          </div>
+        </dl>
+        <div className="print:hidden">
+          <Button variant="secondary" onClick={onPrint}>
+            {t("print")}
+          </Button>
+        </div>
+      </section>
+    </>
+  )
+}
+
+export type ReceiptProps = {
+  readonly locale: Locale
+  readonly clinicId: string
+  readonly patientId: string
+  readonly paymentId: string
+  readonly printWindow: PrintWindow
+}
+
+export function Receipt({
+  locale,
+  clinicId,
+  patientId,
+  paymentId,
+  printWindow,
+}: ReceiptProps) {
+  const receiptQuery = useQuery({
+    queryKey: ["billing", clinicId, "receipt", patientId, paymentId],
+    queryFn: ({ signal }) => getReceipt(clinicId, patientId, paymentId, signal),
+  })
+  const profileQuery = useQuery({
+    queryKey: ["billing", clinicId, "profile"],
+    queryFn: ({ signal }) => getProfile(clinicId, signal),
+  })
+  const base = (key: TranslationKey) => translate(locale, key)
+
+  if (receiptQuery.isPending || profileQuery.isPending) {
+    return <p role="status">{base("services.loading")}</p>
+  }
+  if (receiptQuery.isError || profileQuery.isError) {
+    return (
+      <p role="alert">
+        {base(billingErrorKey(receiptQuery.error ?? profileQuery.error))}
+      </p>
+    )
+  }
+  const profile: ClinicProfile = profileQuery.data
+  const branch =
+    profile.branches.find((b) => b.id === receiptQuery.data.payment.branchId) ??
+    null
+  return (
+    <ReceiptPrint
+      locale={locale}
+      clinicName={profile.clinic.name}
+      branch={branch}
+      receipt={receiptQuery.data}
+      onPrint={() => printWindow.print()}
+    />
+  )
+}
+
+// ---- forms ---------------------------------------------------------------
+
+type FormCommon = {
+  readonly locale: Locale
+  readonly clinicId: string
+  readonly patientId: string
+  readonly mintKey: () => string
+}
+
+function FailureNotice({
+  locale,
+  error,
+}: {
+  readonly locale: Locale
+  readonly error: unknown
+}) {
+  return (
+    <p role="alert" className="text-sm text-red-700">
+      {translate(locale, billingErrorKey(error))}
+    </p>
+  )
+}
+
+export function ChargeForm({
+  locale,
+  clinicId,
+  patientId,
+  mintKey,
+  onSaved,
+}: FormCommon & { readonly onSaved: () => void }) {
+  const queryClient = useQueryClient()
+  const t = (key: BillingKey) => billingT(locale, key)
+  const base = (key: TranslationKey) => translate(locale, key)
+  const [serviceId, setServiceId] = useState("")
+  const [discount, setDiscount] = useState("")
+  const intent = useRef<IntentKey | null>(null)
+  const inFlight = useRef(false)
+
+  const servicesQuery = useQuery({
+    queryKey: ["billing", clinicId, "services"],
+    queryFn: ({ signal }) => getChargeServices(clinicId, signal),
+  })
+  const service = servicesQuery.data?.data.find((s) => s.id === serviceId)
+  const discountPiastres = discount.trim() === "" ? 0 : parseAmount(discount)
+  const discountOk =
+    discountPiastres !== null &&
+    (service === undefined || discountPiastres <= service.pricePiastres)
+  const net =
+    service !== undefined && discountPiastres !== null && discountOk
+      ? netOf(service.pricePiastres, discountPiastres)
+      : null
+
+  const save = useMutation({
+    mutationFn: (body: {
+      serviceId: string
+      appointmentId: null
+      discountPiastres: number
+      requestKey: string
+    }) => createCharge(clinicId, patientId, body),
+    onSuccess: () => {
+      intent.current = null
+      setServiceId("")
+      setDiscount("")
+      invalidateBilling(queryClient, clinicId)
+      onSaved()
+    },
+    onError: () => {
+      invalidateBilling(queryClient, clinicId)
+    },
+    onSettled: () => {
+      inFlight.current = false
+    },
+  })
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (
+      inFlight.current ||
+      service === undefined ||
+      discountPiastres === null ||
+      !discountOk
+    )
+      return
+    const signature = JSON.stringify({
+      serviceId: service.id,
+      discountPiastres,
+    })
+    intent.current = nextIntentKey(intent.current, signature, mintKey)
+    inFlight.current = true
+    save.mutate({
+      serviceId: service.id,
+      appointmentId: null,
+      discountPiastres,
+      requestKey: intent.current.key,
+    })
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+      <h3 className="text-lg font-semibold sm:col-span-2">{t("newCharge")}</h3>
+      <Select
+        label={t("service")}
+        chooseLabel={base("ui.choose")}
+        options={(servicesQuery.data?.data ?? []).map((s) => ({
+          value: s.id,
+          label: s.nameAr,
+        }))}
+        value={serviceId}
+        onChange={(event) => setServiceId(event.target.value)}
+      />
+      <Input
+        label={t("discount")}
+        inputMode="decimal"
+        value={discount}
+        onChange={(event) => setDiscount(event.target.value)}
+      />
+      <p className="text-sm sm:col-span-2">
+        {service === undefined ? null : (
+          <>
+            <span dir="ltr">{formatEgp(service.pricePiastres, locale)}</span>
+            {" → "}
+            {t("net")}:{" "}
+            <span dir="ltr">{net === null ? "—" : formatEgp(net, locale)}</span>
+          </>
+        )}
+      </p>
+      {discountPiastres === null || (service !== undefined && !discountOk) ? (
+        <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+          {service !== undefined && discountPiastres !== null
+            ? t("discountTooHigh")
+            : t("invalidAmount")}
+        </p>
+      ) : null}
+      {save.isError ? (
+        <div className="sm:col-span-2">
+          <FailureNotice locale={locale} error={save.error} />
+        </div>
+      ) : null}
+      <div className="sm:col-span-2">
+        <Button type="submit" disabled={save.isPending || net === null}>
+          {t("charge")}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export function PaymentForm({
+  locale,
+  clinicId,
+  patientId,
+  mintKey,
+  profile,
+  ledger,
+  onSaved,
+}: FormCommon & {
+  readonly profile: ClinicProfile
+  readonly ledger: Ledger
+  readonly onSaved: () => void
+}) {
+  const queryClient = useQueryClient()
+  const t = (key: BillingKey) => billingT(locale, key)
+  const base = (key: TranslationKey) => translate(locale, key)
+  const [branchId, setBranchId] = useState(
+    profile.branches.length === 1 ? (profile.branches[0]?.id ?? "") : "",
+  )
+  const [method, setMethod] = useState<PaymentDto["method"]>("cash")
+  const [amount, setAmount] = useState("")
+  const [chargeId, setChargeId] = useState("")
+  const [reference, setReference] = useState("")
+  const intent = useRef<IntentKey | null>(null)
+  const inFlight = useRef(false)
+
+  const amountPiastres = parseAmount(amount)
+  const isCash = method === "cash"
+  // Cash needs the actor's own open drawer for the chosen branch.
+  const boxQuery = useQuery({
+    queryKey: ["billing", clinicId, "cashbox", branchId],
+    queryFn: ({ signal }) => getOpenCashbox(clinicId, branchId, signal),
+    enabled: isCash && branchId !== "",
+  })
+  const cashboxId = isCash ? (boxQuery.data?.id ?? null) : null
+
+  // The server computes outstandingPiastres over all payments, not this page.
+  const openCharges = ledger.charges.filter((c) => c.outstandingPiastres > 0)
+  const selectedCharge = openCharges.find((c) => c.id === chargeId)
+  const outstanding =
+    selectedCharge === undefined ? 0 : selectedCharge.outstandingPiastres
+
+  const canSubmit =
+    amountPiastres !== null &&
+    amountPiastres > 0 &&
+    branchId !== "" &&
+    (!isCash || cashboxId !== null)
+
+  const save = useMutation({
+    mutationFn: (body: PaymentCreate) =>
+      createPayment(clinicId, patientId, body),
+    onSuccess: () => {
+      intent.current = null
+      setAmount("")
+      setChargeId("")
+      setReference("")
+      invalidateBilling(queryClient, clinicId)
+      onSaved()
+    },
+    onError: () => {
+      invalidateBilling(queryClient, clinicId)
+    },
+    onSettled: () => {
+      inFlight.current = false
+    },
+  })
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (inFlight.current || !canSubmit || amountPiastres === null) return
+    const body = {
+      branchId,
+      chargeId: chargeId === "" ? null : chargeId,
+      amountPiastres,
+      method,
+      reference: reference.trim() === "" ? null : reference.trim(),
+      cashboxId,
+    }
+    intent.current = nextIntentKey(
+      intent.current,
+      JSON.stringify(body),
+      mintKey,
+    )
+    inFlight.current = true
+    save.mutate({ ...body, requestKey: intent.current.key })
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+      <h3 className="text-lg font-semibold sm:col-span-2">{t("payment")}</h3>
+      <Select
+        label={t("branch")}
+        chooseLabel={base("ui.choose")}
+        options={profile.branches.map((b) => ({ value: b.id, label: b.name }))}
+        value={branchId}
+        onChange={(event) => setBranchId(event.target.value)}
+      />
+      <Select
+        label={t("method")}
+        options={(
+          ["cash", "card", "transfer", "wallet", "instapay"] as const
+        ).map((m) => ({
+          value: m,
+          label: t(m),
+        }))}
+        value={method}
+        onChange={(event) =>
+          setMethod(event.target.value as PaymentDto["method"])
+        }
+      />
+      <Select
+        label={t("charge")}
+        chooseLabel={t("unapplied")}
+        options={openCharges.map((c) => ({
+          value: c.id,
+          label: `${formatEgp(c.netPiastres, locale)} — ${t("outstanding")}: ${formatEgp(c.outstandingPiastres, locale)}`,
+        }))}
+        value={chargeId}
+        onChange={(event) => setChargeId(event.target.value)}
+      />
+      <div className="space-y-2">
+        <Input
+          label={t("amount")}
+          inputMode="decimal"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+        />
+        {selectedCharge === undefined ? null : (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setAmount(piastresToInput(outstanding))}
+          >
+            {t("useOutstanding")}
+          </Button>
+        )}
+      </div>
+      {isCash ? null : (
+        <Input
+          label={t("reference")}
+          value={reference}
+          onChange={(event) => setReference(event.target.value)}
+        />
+      )}
+      {isCash && branchId !== "" && boxQuery.data === null ? (
+        <p role="status" className="sm:col-span-2">
+          <a
+            className="underline"
+            href={`/reception/clinics/${clinicId}/cashbox`}
+          >
+            {t("openCashbox")}
+          </a>
+        </p>
+      ) : null}
+      {amount.trim() !== "" && amountPiastres === null ? (
+        <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+          {t("invalidAmount")}
+        </p>
+      ) : null}
+      {save.isError ? (
+        <div className="sm:col-span-2">
+          <FailureNotice locale={locale} error={save.error} />
+        </div>
+      ) : null}
+      <div className="sm:col-span-2">
+        <Button type="submit" disabled={!canSubmit || save.isPending}>
+          {t("payment")}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+// Two steps: the review shows the amount, then the confirm button sends it.
+export function CorrectionPanel({
+  locale,
+  clinicId,
+  patientId,
+  mintKey,
+  target,
+  onSaved,
+}: FormCommon & {
+  readonly target:
+    | { readonly kind: "refund"; readonly payment: PaymentDto }
+    | { readonly kind: "void"; readonly charge: ChargeDto }
+  readonly onSaved: () => void
+}) {
+  const queryClient = useQueryClient()
+  const t = (key: BillingKey) => billingT(locale, key)
+  const [reason, setReason] = useState("")
+  const [amount, setAmount] = useState(
+    target.kind === "refund"
+      ? piastresToInput(
+          target.payment.amountPiastres - target.payment.refundedPiastres,
+        )
+      : "",
+  )
+  const [reviewing, setReviewing] = useState(false)
+  const intent = useRef<IntentKey | null>(null)
+  const inFlight = useRef(false)
+  const refundAmount = target.kind === "refund" ? parseAmount(amount) : null
+  const remaining =
+    target.kind === "refund"
+      ? target.payment.amountPiastres - target.payment.refundedPiastres
+      : 0
+  const refundValid =
+    refundAmount !== null && refundAmount > 0 && refundAmount <= remaining
+  const reasonText = reason.trim()
+
+  // A cash refund needs the actor's open drawer in the original branch.
+  const originBranch = target.kind === "refund" ? target.payment.branchId : null
+  const boxQuery = useQuery({
+    queryKey: ["billing", clinicId, "cashbox", originBranch],
+    queryFn: ({ signal }) =>
+      getOpenCashbox(clinicId, originBranch ?? "", signal),
+    enabled: target.kind === "refund" && target.payment.method === "cash",
+  })
+  const cashboxId =
+    target.kind === "refund" && target.payment.method === "cash"
+      ? (boxQuery.data?.id ?? null)
+      : null
+  const refundReady =
+    target.kind !== "refund" ||
+    target.payment.method !== "cash" ||
+    cashboxId !== null
+
+  const save = useMutation({
+    mutationFn: (requestKey: string): Promise<RefundDto | VoidDto> => {
+      if (target.kind === "refund") {
+        return refundPayment(clinicId, patientId, target.payment.id, {
+          amountPiastres: refundAmount ?? 0,
+          reason: reasonText,
+          cashboxId,
+          requestKey,
+        })
+      }
+      return voidCharge(clinicId, patientId, target.charge.id, {
+        reason: reasonText,
+        requestKey,
+      })
+    },
+    onSuccess: () => {
+      intent.current = null
+      setReviewing(false)
+      invalidateBilling(queryClient, clinicId)
+      onSaved()
+    },
+    onError: () => {
+      invalidateBilling(queryClient, clinicId)
+    },
+    onSettled: () => {
+      inFlight.current = false
+    },
+  })
+
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (inFlight.current || reasonText === "") return
+    if (target.kind === "refund" && !refundValid) return
+    if (!refundReady) return
+    const signature = JSON.stringify({
+      kind: target.kind,
+      id: target.kind === "refund" ? target.payment.id : target.charge.id,
+      amount: refundAmount,
+      reason: reasonText,
+      cashboxId,
+    })
+    intent.current = nextIntentKey(intent.current, signature, mintKey)
+    inFlight.current = true
+    save.mutate(intent.current.key)
+  }
+
+  return (
+    <form
+      onSubmit={confirm}
+      className="space-y-2 rounded-md border border-slate-200 p-3"
+    >
+      {target.kind === "refund" ? (
+        <Input
+          label={t("amount")}
+          inputMode="decimal"
+          value={amount}
+          onChange={(event) => {
+            setAmount(event.target.value)
+            setReviewing(false)
+          }}
+        />
+      ) : null}
+      <Input
+        label={t("reason")}
+        value={reason}
+        onChange={(event) => {
+          setReason(event.target.value)
+          setReviewing(false)
+        }}
+      />
+      {reviewing ? (
+        <p role="status" className="text-sm">
+          {target.kind === "refund"
+            ? `${t("refund")}: ${formatEgp(refundAmount ?? 0, locale)} — ${reasonText}`
+            : `${t("void")}: ${reasonText}`}
+        </p>
+      ) : null}
+      {save.isError ? (
+        <FailureNotice locale={locale} error={save.error} />
+      ) : null}
+      {reviewing ? (
+        <Button type="submit" disabled={save.isPending}>
+          {target.kind === "refund" ? t("confirmRefund") : t("confirmVoid")}
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="danger"
+          disabled={
+            reasonText === "" ||
+            (target.kind === "refund" && !refundValid) ||
+            !refundReady
+          }
+          onClick={() => setReviewing(true)}
+        >
+          {target.kind === "refund" ? t("refund") : t("void")}
+        </Button>
+      )}
+    </form>
+  )
+}
+
+// ---- page ----------------------------------------------------------------
+
+const PAGE_SIZE = 20
+
+// Typed amounts and request keys belong to one patient: a new patient remounts the screen.
+export function patientBillingKey(
+  props: Pick<PatientBillingProps, "membership" | "clinicId" | "patientId">,
+): string {
+  return [
+    props.membership?.clinicId ?? "none",
+    props.clinicId,
+    props.patientId,
+  ].join("/")
+}
+
+export function PatientBilling(props: PatientBillingProps) {
+  return <PatientBillingScreen key={patientBillingKey(props)} {...props} />
+}
+
+function PatientBillingScreen({
+  locale,
+  membership,
+  clinicId,
+  patientId,
+  printWindow,
+  mintKey,
+}: PatientBillingProps) {
+  const access =
+    membership !== null &&
+    membership.clinicId === clinicId &&
+    canReadBilling(membership.role)
+  const canWrite =
+    access && membership !== null && canWriteBilling(membership.role)
+  const canCorrect =
+    canWrite && membership !== null && canCorrectBilling(membership.role)
+  const [page, setPage] = useState(1)
+  const [receiptFor, setReceiptFor] = useState<string | null>(null)
+  const [correction, setCorrection] = useState<
+    | { readonly kind: "refund"; readonly paymentId: string }
+    | { readonly kind: "void"; readonly chargeId: string }
+    | null
+  >(null)
+  const mint = mintKey ?? defaultMintKey
+  const print = printWindow ?? { print: () => globalThis.print() }
+  const t = (key: BillingKey) => billingT(locale, key)
+  const base = (key: TranslationKey) => translate(locale, key)
+
+  const ledgerQuery = useQuery({
+    queryKey: ["billing", clinicId, "ledger", patientId, page],
+    queryFn: ({ signal }) => getLedger(clinicId, patientId, page, signal),
+    enabled: access,
+  })
+  const profileQuery = useQuery({
+    queryKey: ["billing", clinicId, "profile"],
+    queryFn: ({ signal }) => getProfile(clinicId, signal),
+    enabled: canWrite,
+  })
+
+  if (!access) {
+    return <p role="status">{base("errors.forbidden")}</p>
+  }
+
+  const ledger = ledgerQuery.data
+  const rows = (
+    <>
+      <h2 className="text-lg font-semibold">
+        {t("balance")}:{" "}
+        <span dir="ltr">
+          {ledger === undefined
+            ? "—"
+            : formatEgp(ledger.balancePiastres, locale)}
+        </span>
+      </h2>
+      {ledger === undefined ? null : (
+        <>
+          <table className="w-full border-collapse text-sm">
+            <caption className="text-start font-medium">{t("charge")}</caption>
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th scope="col" className="py-2 text-start">
+                  {t("amount")}
+                </th>
+                <th scope="col" className="py-2 text-start">
+                  {t("discount")}
+                </th>
+                <th scope="col" className="py-2 text-start">
+                  {t("net")}
+                </th>
+                {canCorrect ? <th scope="col" className="py-2" /> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {ledger.charges.map((charge) => (
+                <tr key={charge.id} className="border-b border-slate-100">
+                  <td className="py-2" dir="ltr">
+                    {formatEgp(charge.amountPiastres, locale)}
+                  </td>
+                  <td className="py-2" dir="ltr">
+                    {formatEgp(charge.discountPiastres, locale)}
+                  </td>
+                  <td className="py-2" dir="ltr">
+                    {formatEgp(charge.netPiastres, locale)}
+                    {charge.voided ? ` · ${t("voided")}` : ""}
+                  </td>
+                  {canCorrect ? (
+                    <td className="py-2">
+                      {charge.voided ? null : (
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            setCorrection({ kind: "void", chargeId: charge.id })
+                          }
+                        >
+                          {t("void")}
+                        </Button>
+                      )}
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <table className="w-full border-collapse text-sm">
+            <caption className="text-start font-medium">{t("payment")}</caption>
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th scope="col" className="py-2 text-start">
+                  {t("method")}
+                </th>
+                <th scope="col" className="py-2 text-start">
+                  {t("amount")}
+                </th>
+                <th scope="col" className="py-2 text-start">
+                  {t("refunded")}
+                </th>
+                <th scope="col" className="py-2 text-start">
+                  {t("receiptNo")}
+                </th>
+                <th scope="col" className="py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {ledger.payments.map((payment) => (
+                <tr key={payment.id} className="border-b border-slate-100">
+                  <td className="py-2">{t(methodLabelKey(payment.method))}</td>
+                  <td className="py-2" dir="ltr">
+                    {formatEgp(payment.amountPiastres, locale)}
+                  </td>
+                  <td className="py-2" dir="ltr">
+                    {formatEgp(payment.refundedPiastres, locale)}
+                  </td>
+                  <td className="py-2" dir="ltr">
+                    {payment.receiptNo}
+                  </td>
+                  <td className="space-x-2 py-2">
+                    <Button
+                      variant="secondary"
+                      onClick={() => setReceiptFor(payment.id)}
+                    >
+                      {t("receipt")}
+                    </Button>
+                    {canCorrect &&
+                    payment.amountPiastres > payment.refundedPiastres ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          setCorrection({
+                            kind: "refund",
+                            paymentId: payment.id,
+                          })
+                        }
+                      >
+                        {t("refund")}
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <nav className="flex items-center justify-between gap-2">
+            <Button
+              variant="secondary"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              {base("services.previous")}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={
+                ledger.charges.length < PAGE_SIZE &&
+                ledger.payments.length < PAGE_SIZE
+              }
+              onClick={() => setPage((p) => p + 1)}
+            >
+              {base("services.next")}
+            </Button>
+          </nav>
+        </>
+      )}
+    </>
+  )
+
+  const correctionTarget =
+    correction === null || ledger === undefined
+      ? null
+      : correction.kind === "refund"
+        ? ledger.payments.find((p) => p.id === correction.paymentId)
+        : ledger.charges.find((c) => c.id === correction.chargeId)
+
+  return (
+    <div
+      className="mx-auto max-w-4xl space-y-6 p-6 text-start"
+      lang={locale}
+      dir={direction(locale)}
+    >
+      <h1 className="text-2xl font-semibold text-slate-900">{t("title")}</h1>
+      {ledgerQuery.isPending ? (
+        <p role="status">{base("services.loading")}</p>
+      ) : ledgerQuery.isError ? (
+        <div role="alert" className="space-y-2">
+          <p>{base(billingErrorKey(ledgerQuery.error))}</p>
+          <Button
+            variant="secondary"
+            onClick={() => void ledgerQuery.refetch()}
+          >
+            {t("retry")}
+          </Button>
+        </div>
+      ) : (
+        rows
+      )}
+
+      {receiptFor === null ? null : (
+        <Receipt
+          locale={locale}
+          clinicId={clinicId}
+          patientId={patientId}
+          paymentId={receiptFor}
+          printWindow={print}
+        />
+      )}
+
+      {correctionTarget === null ||
+      correctionTarget === undefined ||
+      correction === null ? null : (
+        <CorrectionPanel
+          locale={locale}
+          clinicId={clinicId}
+          patientId={patientId}
+          mintKey={mint}
+          target={
+            correction.kind === "refund"
+              ? { kind: "refund", payment: correctionTarget as PaymentDto }
+              : { kind: "void", charge: correctionTarget as ChargeDto }
+          }
+          onSaved={() => setCorrection(null)}
+        />
+      )}
+
+      {canWrite && ledger !== undefined && profileQuery.data !== undefined ? (
+        <section className="grid gap-8 border-t border-slate-200 pt-6">
+          <ChargeForm
+            locale={locale}
+            clinicId={clinicId}
+            patientId={patientId}
+            mintKey={mint}
+            onSaved={() => undefined}
+          />
+          <PaymentForm
+            locale={locale}
+            clinicId={clinicId}
+            patientId={patientId}
+            mintKey={mint}
+            profile={profileQuery.data}
+            ledger={ledger}
+            onSaved={() => undefined}
+          />
+        </section>
+      ) : null}
+    </div>
+  )
+}
