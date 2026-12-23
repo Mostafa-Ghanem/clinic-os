@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core"
 import { clinics } from "./locations.ts"
 import { patients } from "./patients.ts"
+import { visits } from "./visits.ts"
 
 export type AllergySeverity = "mild" | "moderate" | "severe" | "unknown"
 export type ConditionStatus = "active" | "resolved"
@@ -168,6 +169,16 @@ export const attachments = pgTable(
       columns: [table.clinicId, table.patientId],
       foreignColumns: [patients.clinicId, patients.id],
     }),
+    foreignKey({
+      name: "attachments_clinic_id_patient_id_visit_id_fkey",
+      columns: [table.clinicId, table.patientId, table.visitId],
+      foreignColumns: [visits.clinicId, visits.patientId, visits.id],
+    }),
+    index("attachments_clinic_id_patient_id_visit_id_idx").on(
+      table.clinicId,
+      table.patientId,
+      table.visitId,
+    ),
     check(
       "attachments_kind_ck",
       sql`${table.kind} IN ('image', 'radiology', 'lab', 'consent', 'other')`,
