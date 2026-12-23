@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, featureTranslator, type Locale } from "@clinic-os/i18n"
+import { featureTranslator, type Locale } from "@clinic-os/i18n"
 import type { Role } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
@@ -41,6 +41,7 @@ import {
   canViewWaitingRoom,
   WaitingRoomPage,
 } from "../features/scheduling/waiting-room.tsx"
+import { documentLocale } from "../locale.ts"
 import { Shell } from "../shell.tsx"
 
 export type LaneLink = {
@@ -73,12 +74,6 @@ type ScreenProps = {
   readonly now: string
 }
 
-// The route builder receives no locale, so screens render in the default
-// locale until router.tsx threads the active locale through.
-function localeOf(): Locale {
-  return DEFAULT_LOCALE
-}
-
 function ScheduleScreen({
   shell,
   render,
@@ -87,7 +82,7 @@ function ScheduleScreen({
   render: (props: ScreenProps) => ReactNode
 }) {
   const { clinicId } = useParams({ strict: false })
-  const locale = localeOf()
+  const locale = documentLocale()
   const now = new Date().toISOString()
   return (
     <Shell locale={locale} section={shell === "app" ? "doctor" : "reception"}>

@@ -1,5 +1,5 @@
 import type { Locale } from "@clinic-os/i18n"
-import { DEFAULT_LOCALE, direction, featureTranslator } from "@clinic-os/i18n"
+import { direction, featureTranslator } from "@clinic-os/i18n"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
@@ -29,6 +29,7 @@ import {
   PatientHealth,
 } from "../features/patients/health.tsx"
 import { canReadPatients, PatientList } from "../features/patients/page.tsx"
+import { documentLocale } from "../locale.ts"
 import { type Section, Shell } from "../shell.tsx"
 
 export type LaneLink = {
@@ -46,18 +47,6 @@ const patientT = featureTranslator(arMessages, enMessages)
 const SECTION_BY_SHELL: Readonly<Record<PatientShell, Section>> = {
   app: "doctor",
   reception: "reception",
-}
-
-// Used only when the router passes no locale: mirrors main.tsx, which takes the
-// document language set before the router mounts, Arabic by default.
-function documentLocale(): Locale {
-  if (
-    typeof document !== "undefined" &&
-    document.documentElement.lang === "en"
-  ) {
-    return "en"
-  }
-  return DEFAULT_LOCALE
 }
 
 type PatientParams = { patientId: string; consentId: string }

@@ -1,15 +1,15 @@
 /// <reference types="vite/client" />
 
 import type { Locale } from "@clinic-os/i18n"
-import { DEFAULT_LOCALE, direction } from "@clinic-os/i18n"
+import { direction } from "@clinic-os/i18n"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider } from "@tanstack/react-router"
 import { createRoot } from "react-dom/client"
+import { savedLocale } from "./locale.ts"
 import { makeRouter } from "./router.tsx"
 import "./styles.css"
 
-const locale: Locale =
-  document.documentElement.lang === "en" ? "en" : DEFAULT_LOCALE
+const locale: Locale = savedLocale()
 document.documentElement.lang = locale
 document.documentElement.dir = direction(locale)
 

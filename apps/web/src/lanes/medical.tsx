@@ -1,5 +1,4 @@
 import {
-  DEFAULT_LOCALE,
   direction,
   featureTranslator,
   type Locale,
@@ -32,6 +31,7 @@ import { PrescriptionPrintView } from "../features/prescriptions/print.tsx"
 import visitAr from "../features/visits/ar.json" with { type: "json" }
 import visitEn from "../features/visits/en.json" with { type: "json" }
 import { VisitEditor, VisitsPage } from "../features/visits/page.tsx"
+import { documentLocale } from "../locale.ts"
 import { Shell } from "../shell.tsx"
 
 export type LaneLink = {
@@ -60,14 +60,6 @@ function visitHref(
     patientId,
     `/visits/${encodeURIComponent(visitId)}${suffix}`,
   )
-}
-
-// The builder receives only the root route, so the locale follows the same rule as main.tsx.
-function documentLocale(): Locale {
-  return typeof document !== "undefined" &&
-    document.documentElement.lang === "en"
-    ? "en"
-    : DEFAULT_LOCALE
 }
 
 function useRouteParams(): Record<string, string | undefined> {

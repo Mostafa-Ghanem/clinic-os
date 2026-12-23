@@ -1,5 +1,5 @@
 import type { Locale } from "@clinic-os/i18n"
-import { DEFAULT_LOCALE, featureTranslator } from "@clinic-os/i18n"
+import { featureTranslator } from "@clinic-os/i18n"
 import type { Role } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
@@ -16,6 +16,7 @@ import cashboxAr from "../features/cashbox/ar.json" with { type: "json" }
 import cashboxEn from "../features/cashbox/en.json" with { type: "json" }
 import { CashboxPage, canReadCashbox } from "../features/cashbox/page.tsx"
 import { PatientFileLayout } from "../features/patients/file.tsx"
+import { documentLocale } from "../locale.ts"
 import { Shell } from "../shell.tsx"
 
 export type LaneLink = {
@@ -32,13 +33,6 @@ export type LaneMembership = {
 const cashboxT = featureTranslator(cashboxAr, cashboxEn)
 const quickPayT = featureTranslator(quickPayAr, quickPayEn)
 
-// Route components receive no locale from the router, so they read the
-// document language that main.tsx sets before the router mounts.
-function currentLocale(): Locale {
-  if (typeof document === "undefined") return DEFAULT_LOCALE
-  return document.documentElement.lang === "en" ? "en" : DEFAULT_LOCALE
-}
-
 // Each page sits in its shell and waits for the session to pick the clinic.
 // Clinic-scoped pages take the clinic from the URL and show only when the
 // selected membership is that clinic. Patient tabs have no clinic in the URL,
@@ -52,7 +46,7 @@ function ShellPage({
   render: (membership: StaffMembership, clinicId: string) => ReactNode
   clinicFromUrl?: boolean
 }) {
-  const locale = currentLocale()
+  const locale = documentLocale()
   const { clinicId } = useParams({ strict: false })
   const id = clinicId ?? ""
   return (
@@ -74,7 +68,7 @@ function CashboxRoute() {
       section="reception"
       render={(membership, clinicId) => (
         <CashboxPage
-          locale={currentLocale()}
+          locale={documentLocale()}
           membership={membership}
           clinicId={clinicId}
           now={new Date().toISOString()}
@@ -90,7 +84,7 @@ function QuickPayRoute() {
       section="reception"
       render={(membership, clinicId) => (
         <QuickPay
-          locale={currentLocale()}
+          locale={documentLocale()}
           membership={membership}
           clinicId={clinicId}
         />
@@ -107,7 +101,7 @@ function PatientBillingTabRoute({ shell }: { shell: "app" | "reception" }) {
       clinicFromUrl={false}
       render={(membership, clinicId) => (
         <PatientFileLayout
-          locale={currentLocale()}
+          locale={documentLocale()}
           shell={shell}
           clinicId={clinicId}
           patientId={patientId ?? ""}
@@ -115,7 +109,7 @@ function PatientBillingTabRoute({ shell }: { shell: "app" | "reception" }) {
           activeSection="billing"
         >
           <PatientBilling
-            locale={currentLocale()}
+            locale={documentLocale()}
             membership={membership}
             clinicId={clinicId}
             patientId={patientId ?? ""}
@@ -134,7 +128,7 @@ function BillingOnlyLedgerRoute() {
       section="reception"
       render={(membership, clinicId) => (
         <PatientBilling
-          locale={currentLocale()}
+          locale={documentLocale()}
           membership={membership}
           clinicId={clinicId}
           patientId={patientId ?? ""}

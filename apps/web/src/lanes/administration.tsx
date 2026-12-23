@@ -66,6 +66,7 @@ import {
   canEditBookingSettings,
 } from "../features/booking-settings/templates.tsx"
 import { apiRequest, type ResponseSchema } from "../lib/client.ts"
+import { documentLocale } from "../locale.ts"
 import { Shell } from "../shell.tsx"
 
 export type LaneLink = {
@@ -78,10 +79,6 @@ export type LaneMembership = {
   clinicId: string
   role: Role
 }
-
-// Lane builders take no locale yet. T1-07c adds an optional locale argument
-// in router.tsx, so until then the Arabic default is used everywhere here.
-const LANE_LOCALE: Locale = "ar"
 
 const settingsT = featureTranslator(settingsAr, settingsEn)
 const hoursT = featureTranslator(hoursAr, hoursEn)
@@ -265,9 +262,9 @@ function ClinicRoute({
   const params = useParams({ strict: false })
   const clinicId = params.clinicId
   return (
-    <Shell locale={LANE_LOCALE} section="doctor">
+    <Shell locale={documentLocale()} section="doctor">
       <ClinicSession
-        locale={LANE_LOCALE}
+        locale={documentLocale()}
         renderSelectedClinic={(membership) =>
           clinicId === undefined || membership.clinicId === clinicId
             ? render(membership)
@@ -287,12 +284,14 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
         render={(membership) =>
           canEditBookingSettings(membership.role) ? (
             <BookingSettingsPage
-              locale={LANE_LOCALE}
+              locale={documentLocale()}
               clinicId={membership.clinicId}
               templateEditor={BookingTemplateEditor}
             />
           ) : (
-            <p role="alert">{translate(LANE_LOCALE, "errors.forbidden")}</p>
+            <p role="alert">
+              {translate(documentLocale(), "errors.forbidden")}
+            </p>
           )
         }
       />
@@ -305,7 +304,7 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
       <ClinicRoute
         render={(membership) => (
           <AdministrationSettings
-            locale={LANE_LOCALE}
+            locale={documentLocale()}
             clinicId={membership.clinicId}
             role={membership.role}
             gateway={liveGateway}
@@ -320,7 +319,7 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
     component: () => (
       <ClinicRoute
         render={(membership) => (
-          <WorkingHours locale={LANE_LOCALE} membership={membership} />
+          <WorkingHours locale={documentLocale()} membership={membership} />
         )}
       />
     ),
@@ -331,7 +330,7 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
     component: () => (
       <ClinicRoute
         render={(membership) => (
-          <StaffPage locale={LANE_LOCALE} membership={membership} />
+          <StaffPage locale={documentLocale()} membership={membership} />
         )}
       />
     ),
@@ -342,7 +341,7 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
     component: () => (
       <ClinicRoute
         render={(membership) => (
-          <AuditHistory locale={LANE_LOCALE} membership={membership} />
+          <AuditHistory locale={documentLocale()} membership={membership} />
         )}
       />
     ),
@@ -350,19 +349,19 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
   const acceptInviteRoute = createRoute({
     getParentRoute: () => root,
     path: "/staff/accept-invite",
-    component: () => <AcceptInvitePage locale={LANE_LOCALE} />,
+    component: () => <AcceptInvitePage locale={documentLocale()} />,
   })
   const resetPasswordRoute = createRoute({
     getParentRoute: () => root,
     path: "/staff/reset-password",
-    component: () => <StaffResetPage locale={LANE_LOCALE} />,
+    component: () => <StaffResetPage locale={documentLocale()} />,
   })
   const ownPasswordRoute = createRoute({
     getParentRoute: () => root,
     path: "/account/password",
     component: () => (
-      <Shell locale={LANE_LOCALE} section="doctor">
-        <OwnPasswordPage locale={LANE_LOCALE} />
+      <Shell locale={documentLocale()} section="doctor">
+        <OwnPasswordPage locale={documentLocale()} />
       </Shell>
     ),
   })
