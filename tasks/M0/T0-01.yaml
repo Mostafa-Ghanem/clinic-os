@@ -39,7 +39,7 @@ allowed_new_deps:
   - "turbo@2.11.17"
   - "typescript@6.0.3"
   - "@types/node@24.19.5"
-  - "@biomejs/biome@2.6.12"
+  - "@biomejs/biome@2.6.11"
   - "dependency-cruiser@18.9.1"
   - "yaml@2.9.1"
   - "vitest@5.1.2"
