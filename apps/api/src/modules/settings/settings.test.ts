@@ -487,4 +487,52 @@ describe("settings HTTP routes", () => {
       "فرع يفشل",
     )
   })
+
+  it("clears branch address and phone when patched with null while leaving omitted fields unchanged", async () => {
+    const created = await send(`/v1/clinics/${CLINIC_A}/branches`, {
+      method: "POST",
+      cookie: cookies.owner,
+      body: {
+        name: "فرع قابل للمسح",
+        address: "عنوان تجريبي",
+        phone: "+201000000010",
+      },
+    })
+    expect(created.status).toBe(201)
+    const createdBody = (await created.json()) as { data: { id: string } }
+    const branchId = createdBody.data.id
+
+    const keepRes = await send(`/v1/clinics/${CLINIC_A}/branches/${branchId}`, {
+      method: "PATCH",
+      cookie: cookies.owner,
+      body: { name: "فرع محدّث" },
+    })
+    expect(keepRes.status).toBe(200)
+    const kept = (await keepRes.json()) as {
+      data: { name: string; address: string | null; phone: string | null }
+    }
+    expect(kept.data).toMatchObject({
+      name: "فرع محدّث",
+      address: "عنوان تجريبي",
+      phone: "+201000000010",
+    })
+
+    const clearRes = await send(
+      `/v1/clinics/${CLINIC_A}/branches/${branchId}`,
+      {
+        method: "PATCH",
+        cookie: cookies.owner,
+        body: { address: null, phone: null },
+      },
+    )
+    expect(clearRes.status).toBe(200)
+    const cleared = (await clearRes.json()) as {
+      data: { name: string; address: string | null; phone: string | null }
+    }
+    expect(cleared.data).toMatchObject({
+      name: "فرع محدّث",
+      address: null,
+      phone: null,
+    })
+  })
 })

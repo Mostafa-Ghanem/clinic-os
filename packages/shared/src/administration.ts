@@ -147,8 +147,12 @@ const branchFieldsSchema = z.strictObject({
 
 export const branchCreateSchema = branchFieldsSchema
 
-export const branchPatchSchema = branchFieldsSchema
-  .partial()
+export const branchPatchSchema = z
+  .strictObject({
+    name: trimmedText(1, 120).optional(),
+    address: trimmedText(1, 300).nullable().optional(),
+    phone: mobileSchema.nullable().optional(),
+  })
   .refine((value) => Object.keys(value).length > 0, {
     message: "patch must include at least one field",
   })
