@@ -1,0 +1,330 @@
+import type { Locale } from "@clinic-os/i18n"
+import { direction, featureTranslator, translate } from "@clinic-os/i18n"
+import * as booking from "@clinic-os/shared/booking"
+import { Button, Input } from "@clinic-os/ui/controls"
+import type { FormEvent } from "react"
+import { useEffect, useRef, useState } from "react"
+import {
+  ApiError,
+  apiRequest,
+  formatCairoDateTime,
+  formatEgp,
+  type ResponseSchema,
+} from "../../lib/client.ts"
+import arMessages from "./confirm/ar.json" with { type: "json" }
+import enMessages from "./confirm/en.json" with { type: "json" }
+
+const t = featureTranslator(arMessages, enMessages)
+type Key = keyof typeof arMessages
+type ErrorKey = Key | "invalid" | "rateLimited"
+export type BookingSummary = {
+  clinicName: string
+  branchId: string
+  branchName: string
+  providerId: string
+  providerName: string
+  serviceId: string
+  serviceName: string
+  durationMin: number
+  pricePiastres: number
+  depositPiastres: number
+  startsAt: string
+}
+type Draft = {
+  fullName: string
+  phoneE164: string
+  code: string
+  reminderOptIn: boolean
+}
+type Props = {
+  locale: Locale
+  slug: string
+  summary: BookingSummary
+  onReceipt?: (receipt: booking.PublicBookingReceipt) => void
+  onReselect?: () => void
+}
+
+const envelope = <T,>(schema: ResponseSchema<T>): ResponseSchema<T> => ({
+  parse: (value) => {
+    if (typeof value !== "object" || value === null || !("data" in value))
+      throw new TypeError("Invalid booking response")
+    return schema.parse(value.data)
+  },
+})
+const path = (slug: string) =>
+  `/v1/public/clinics/${encodeURIComponent(booking.publicClinicSlugSchema.parse(slug))}`
+export const requestChallenge = (slug: string, phoneE164: string) =>
+  apiRequest(
+    `${path(slug)}/challenges`,
+    envelope(booking.bookingChallengeResponseSchema),
+    {
+      method: "POST",
+      body: booking.bookingChallengeRequestSchema.parse({ phoneE164 }),
+    },
+  )
+export const submitOnlineBooking = (
+  slug: string,
+  input: booking.PublicBookingRequest,
+) =>
+  apiRequest(
+    `${path(slug)}/bookings`,
+    envelope(booking.publicBookingReceiptSchema),
+    { method: "POST", body: booking.publicBookingRequestSchema.parse(input) },
+  )
+export const challengeExpired = (expiresAt: string, now = Date.now()) =>
+  Date.parse(expiresAt) <= now
+export function bookingRequestFor(
+  s: BookingSummary,
+  draft: Draft,
+  challenge: booking.BookingChallengeResponse,
+) {
+  return booking.publicBookingRequestSchema.parse({
+    ...draft,
+    generation: challenge.generation,
+    branchId: s.branchId,
+    providerId: s.providerId,
+    serviceId: s.serviceId,
+    startsAt: s.startsAt,
+  })
+}
+export function confirmationError(error: unknown): ErrorKey {
+  if (error instanceof ApiError && error.status === 429) return "rateLimited"
+  if (error instanceof ApiError && error.status === 409) return "slotTaken"
+  return "bookingError"
+}
+
+export function BookingConfirmation({
+  locale,
+  slug,
+  summary,
+  onReceipt,
+  onReselect,
+}: Props) {
+  const [draft, setDraft] = useState<Draft>({
+    fullName: "",
+    phoneE164: "",
+    code: "",
+    reminderOptIn: false,
+  })
+  const [challenge, setChallenge] =
+    useState<booking.BookingChallengeResponse | null>(null)
+  const [receipt, setReceipt] = useState<booking.PublicBookingReceipt | null>(
+    null,
+  )
+  const [error, setError] = useState<ErrorKey | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [now, setNow] = useState(Date.now())
+  const [retryAt, setRetryAt] = useState(0)
+  const locked = useRef(false)
+  const requestVersion = useRef(0)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  const update = (patch: Partial<Draft>) =>
+    setDraft((value) => ({ ...value, ...patch }))
+  useEffect(() => {
+    if (challenge) {
+      const id = window.setInterval(() => setNow(Date.now()), 1000)
+      return () => window.clearInterval(id)
+    }
+  }, [challenge])
+  useEffect(() => {
+    if (error) errorRef.current?.focus()
+  }, [error])
+
+  async function sendCode() {
+    if (locked.current || now < retryAt) return
+    const phone = booking.bookingChallengeRequestSchema.safeParse({
+      phoneE164: draft.phoneE164.trim(),
+    })
+    if (!phone.success) {
+      setError("invalid")
+      return
+    }
+    locked.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      const version = ++requestVersion.current
+      const next = await requestChallenge(slug, phone.data.phoneE164)
+      if (version === requestVersion.current) {
+        setChallenge(next)
+        update({ code: "" })
+        setRetryAt(Date.now() + 60_000)
+      }
+    } catch (failure: unknown) {
+      setError(confirmationError(failure))
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (locked.current || !challenge) return
+    if (challengeExpired(challenge.expiresAt)) {
+      setError("expired")
+      return
+    }
+    const input = booking.publicBookingRequestSchema.safeParse({
+      ...draft,
+      generation: challenge.generation,
+      branchId: summary.branchId,
+      providerId: summary.providerId,
+      serviceId: summary.serviceId,
+      startsAt: summary.startsAt,
+    })
+    if (!input.success) {
+      setError("invalid")
+      return
+    }
+    locked.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      const value = await submitOnlineBooking(slug, input.data)
+      setReceipt(value)
+      onReceipt?.(value)
+    } catch (failure: unknown) {
+      setError(confirmationError(failure))
+      if (failure instanceof ApiError && failure.status === 409) {
+        setChallenge(null)
+        update({ code: "" })
+        onReselect?.()
+      }
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+
+  const expired =
+    challenge !== null && challengeExpired(challenge.expiresAt, now)
+  const seconds = challenge
+    ? Math.max(0, Math.ceil((Date.parse(challenge.expiresAt) - now) / 1000))
+    : 0
+  const time = (instant: string) => (
+    <bdi dir="ltr">{formatCairoDateTime(instant, locale)}</bdi>
+  )
+  const shell = "mx-auto w-full max-w-xl space-y-4 px-4 py-4"
+  if (receipt)
+    return (
+      <section lang={locale} dir={direction(locale)} className={shell}>
+        <p role="status">
+          {receipt.status === "booked"
+            ? t(locale, "pendingApproval")
+            : t(locale, "confirmed")}
+        </p>
+        {receipt.depositStatus === "pending" ? (
+          <p>{t(locale, "depositPending")}</p>
+        ) : receipt.depositStatus === "paid" ? (
+          <p>{t(locale, "depositPaid")}</p>
+        ) : null}
+        <p>
+          {t(locale, "bookingCode")}: <bdi dir="ltr">{receipt.bookingCode}</bdi>
+        </p>
+        <p>
+          {t(locale, "date")}: {time(receipt.startsAt)}
+        </p>
+      </section>
+    )
+  return (
+    <section lang={locale} dir={direction(locale)} className={shell}>
+      <h2 className="text-xl font-semibold">{t(locale, "summary")}</h2>
+      <p>
+        {summary.clinicName} · {t(locale, "branch")}: {summary.branchName} ·{" "}
+        {t(locale, "service")}: {summary.serviceName} · {t(locale, "provider")}:{" "}
+        {summary.providerName}
+      </p>
+      <p>
+        {time(summary.startsAt)} · <bdi dir="ltr">{summary.durationMin}</bdi> ·{" "}
+        <bdi dir="ltr">{formatEgp(summary.pricePiastres, locale)}</bdi> ·{" "}
+        {t(locale, "deposit")}:{" "}
+        <bdi dir="ltr">{formatEgp(summary.depositPiastres, locale)}</bdi>
+      </p>
+      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+        <Input
+          label={translate(locale, "ui.name")}
+          value={draft.fullName}
+          onChange={(event) => update({ fullName: event.target.value })}
+          autoComplete="name"
+          required
+        />
+        <Input
+          label={t(locale, "phone")}
+          type="tel"
+          dir="ltr"
+          value={draft.phoneE164}
+          onChange={(event) => {
+            requestVersion.current += 1
+            update({ phoneE164: event.target.value, code: "" })
+            setChallenge(null)
+            setRetryAt(0)
+          }}
+          autoComplete="tel"
+          inputMode="tel"
+          required
+        />
+        {challenge ? (
+          <>
+            <Input
+              label={t(locale, "code")}
+              value={draft.code}
+              onChange={(event) => update({ code: event.target.value })}
+              dir="ltr"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              pattern="[0-9]{6}"
+            />
+            <p role="status">
+              {expired
+                ? t(locale, "expired")
+                : t(locale, "codeExpires").replace(
+                    "{seconds}",
+                    String(seconds),
+                  )}
+            </p>
+          </>
+        ) : null}
+        <label className="flex items-start gap-2 text-start text-sm">
+          <input
+            type="checkbox"
+            checked={draft.reminderOptIn}
+            onChange={(event) =>
+              update({ reminderOptIn: event.target.checked })
+            }
+          />
+          {t(locale, "reminderOptIn")}
+        </label>
+        {error ? (
+          <p ref={errorRef} role="alert" tabIndex={-1}>
+            {error === "slotTaken" || error === "expired"
+              ? t(locale, error)
+              : error === "invalid"
+                ? translate(locale, "errors.validation")
+                : error === "rateLimited"
+                  ? translate(locale, "errors.rateLimited")
+                  : translate(locale, "errors.internal")}
+          </p>
+        ) : null}
+        {!challenge || expired ? (
+          <Button
+            type="button"
+            disabled={busy || now < retryAt}
+            onClick={() => void sendCode()}
+          >
+            {challenge ? t(locale, "resendCode") : t(locale, "requestCode")}
+          </Button>
+        ) : null}
+        {challenge ? (
+          <Button
+            type="submit"
+            disabled={busy || expired || draft.code.length !== 6}
+          >
+            {translate(locale, "app.booking")}
+          </Button>
+        ) : null}
+      </form>
+    </section>
+  )
+}

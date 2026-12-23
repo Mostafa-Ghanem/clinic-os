@@ -1,0 +1,11 @@
+{
+  "unavailable": "Online booking is unavailable for this clinic",
+  "retry": "Try again",
+  "noSlots": "No times are available on this day",
+  "branch": "Branch",
+  "service": "Service",
+  "provider": "Doctor",
+  "date": "Date",
+  "time": "Time",
+  "deposit": "Deposit"
+}
