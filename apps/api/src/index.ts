@@ -4,9 +4,22 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { createDatabase, type Database, openPglite } from "@clinic-os/db/db"
 import { runMigrations } from "@clinic-os/db/migrate"
 import { type ServerType, serve } from "@hono/node-server"
+import { v7 as uuidv7 } from "uuid"
 import { createApp } from "./app.ts"
+import { createBookingRuntimeAdapters } from "./lanes/booking.ts"
 import { openLocalPrivateStorage } from "./modules/attachments/local-storage.ts"
 import { readTrustedRelays } from "./modules/auth/sign-in-limit.ts"
+import type { BookingSetup } from "./modules/booking/routes.ts"
+import type { CallbackRoutesSetup } from "./modules/messaging/callback-routes.ts"
+import {
+  createFakeCallbackVerifier,
+  createFakeChannels,
+} from "./modules/messaging/channels.ts"
+import {
+  createMemoryQueue,
+  createMessagingWorker,
+  type MessagingWorker,
+} from "./modules/messaging/queue.ts"
 import { readRuntimeConfig } from "./runtime-config.ts"
 
 function closeServer(server: ServerType): Promise<void> {
@@ -21,7 +34,15 @@ function closeServer(server: ServerType): Promise<void> {
 async function closeResources(
   server: ServerType | undefined,
   database: Database,
+  worker?: MessagingWorker,
 ): Promise<void> {
+  if (worker !== undefined) {
+    try {
+      await worker.stop()
+    } catch {
+      // Preserve shutdown progress even if the worker stop fails.
+    }
+  }
   if (server !== undefined) {
     try {
       await closeServer(server)
@@ -38,6 +59,7 @@ async function startServer(): Promise<void> {
   let client: Awaited<ReturnType<typeof openPglite>> | undefined
   let database: Database | undefined
   let server: ServerType | undefined
+  let worker: MessagingWorker | undefined
 
   try {
     if (config.database.mode === "pglite") {
@@ -63,11 +85,74 @@ async function startServer(): Promise<void> {
         reservedRoots: [fileURLToPath(new URL("../../web/", import.meta.url))],
       })
     }
+    let booking: BookingSetup | undefined
+    let messagingCallbacks: CallbackRoutesSetup | undefined
+    if (config.booking !== undefined) {
+      if (!config.booking.syntheticMode) {
+        throw new Error(
+          "Booking runtime requires explicit CLINIC_SYNTHETIC_MODE=true until live providers are configured",
+        )
+      }
+      const bookingConfig = config.booking
+      const adapters = createBookingRuntimeAdapters({
+        syntheticMode: true,
+        depositEnabled: bookingConfig.depositEnabled,
+      })
+      const fakeChannels = createFakeChannels()
+      booking = {
+        database,
+        secret: bookingConfig.secret,
+        otpSecret: Buffer.from(bookingConfig.otpSecret, "utf8"),
+        ...(trustedRelays === undefined ? {} : { trustedRelays }),
+        sms: {
+          async send({ phoneE164, code }) {
+            await fakeChannels.sms.send({
+              idempotencyKey: uuidv7(),
+              destination: phoneE164,
+              text: code,
+            })
+          },
+        },
+        bookingPorts: adapters.bookingPorts,
+        managePorts: adapters.managePorts,
+      }
+      if (bookingConfig.callbackSecret !== undefined) {
+        const senderClinics = new Map<string, string>(
+          bookingConfig.clinicIds.map((id) => [id, id]),
+        )
+        const verifier = createFakeCallbackVerifier(
+          bookingConfig.callbackSecret,
+          senderClinics,
+        )
+        messagingCallbacks = { database, verifier }
+      }
+      if (bookingConfig.clinicIds.length > 0) {
+        const activeDb = database
+        const queue = createMemoryQueue()
+        worker = createMessagingWorker({
+          clinicIds: bookingConfig.clinicIds,
+          runInClinic: (clinicId, fn) =>
+            activeDb.transaction(async (tx) => {
+              await tx.setRole("clinic_app")
+              await tx.setLocal("app.clinic_id", clinicId)
+              return fn({ clinicId, orm: tx.orm })
+            }),
+          queue,
+          channels: fakeChannels,
+          now: () => new Date().toISOString(),
+          newId: uuidv7,
+        })
+        await worker.start()
+      }
+    }
+
     const app = createApp({
       logger: (record) => console.log(JSON.stringify(record)),
       ...(config.attachmentRoot === undefined
         ? {}
         : { attachmentRoot: config.attachmentRoot }),
+      ...(booking === undefined ? {} : { booking }),
+      ...(messagingCallbacks === undefined ? {} : { messagingCallbacks }),
       auth: {
         database,
         ...(trustedRelays === undefined ? {} : { trustedRelays }),
@@ -88,12 +173,17 @@ async function startServer(): Promise<void> {
 
     const activeServer = server
     const activeDatabase = database
+    const activeWorker = worker
     if (activeServer === undefined || activeDatabase === undefined) {
       throw new Error("API startup did not create its resources")
     }
     let shutdownPromise: Promise<void> | undefined
     const shutdown = (): Promise<void> => {
-      shutdownPromise ??= closeResources(activeServer, activeDatabase)
+      shutdownPromise ??= closeResources(
+        activeServer,
+        activeDatabase,
+        activeWorker,
+      )
       return shutdownPromise
     }
     const stop = () => {
@@ -107,7 +197,7 @@ async function startServer(): Promise<void> {
   } catch (error) {
     if (database !== undefined) {
       try {
-        await closeResources(server, database)
+        await closeResources(server, database, worker)
       } catch {
         // Preserve the original startup failure.
       }

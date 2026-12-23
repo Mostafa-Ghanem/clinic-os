@@ -4,6 +4,10 @@ import {
   registerAdministration,
 } from "./lanes/administration.ts"
 import { type BillingDependencies, registerBilling } from "./lanes/billing.ts"
+import {
+  type BookingLaneDependencies,
+  registerBooking,
+} from "./lanes/booking.ts"
 import { type MedicalDependencies, registerMedical } from "./lanes/medical.ts"
 import {
   type PatientsDependencies,
@@ -21,10 +25,8 @@ import {
   requestContext,
 } from "./lib/http.ts"
 import { type AuthSetup, mountAuthRoutes } from "./modules/auth/routes.ts"
-import {
-  type BookingSetup,
-  mountBookingRoutes,
-} from "./modules/booking/routes.ts"
+import type { BookingSetup } from "./modules/booking/routes.ts"
+import type { CallbackRoutesSetup } from "./modules/messaging/callback-routes.ts"
 import {
   mountServiceRoutes,
   type ServicesSetup,
@@ -33,6 +35,7 @@ import {
 export type {
   AdministrationDependencies,
   BillingDependencies,
+  BookingLaneDependencies,
   MedicalDependencies,
   PatientsDependencies,
   SchedulingDependencies,
@@ -40,6 +43,7 @@ export type {
 export {
   registerAdministration,
   registerBilling,
+  registerBooking,
   registerMedical,
   registerPatients,
   registerScheduling,
@@ -56,6 +60,7 @@ export interface AppDependencies {
   readonly logger: RequestLogger
   readonly auth?: AuthSetup
   readonly booking?: BookingSetup
+  readonly messagingCallbacks?: CallbackRoutesSetup
   readonly services?: ServicesSetup
   readonly localAttachmentStorage?: boolean
   readonly attachmentRoot?: string
@@ -78,6 +83,7 @@ export function createApp({
   logger,
   auth,
   booking,
+  messagingCallbacks,
   services,
   localAttachmentStorage = false,
   attachmentRoot,
@@ -92,7 +98,12 @@ export function createApp({
   app.notFound(notFound)
   app.get("/health", (context) => context.json({ data: { status: "ok" } }))
   if (auth !== undefined) mountAuthRoutes(app, auth)
-  if (booking !== undefined) mountBookingRoutes(app, booking)
+  registerBooking(app, {
+    ...(booking === undefined ? {} : { booking }),
+    ...(messagingCallbacks === undefined
+      ? {}
+      : { callbacks: messagingCallbacks }),
+  })
   if (services !== undefined) mountServiceRoutes(app, services)
 
   const deps: FeatureDependencies = {

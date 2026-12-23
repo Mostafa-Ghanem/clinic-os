@@ -2,6 +2,7 @@ import type { Hono } from "hono"
 import type { HttpEnv } from "../lib/http.ts"
 import { registerAuditHistoryRoutes } from "../modules/audit-history/routes.ts"
 import type { AuthSetup } from "../modules/auth/routes.ts"
+import { registerBookingSettingsRoutes } from "../modules/messaging/settings-routes.ts"
 import { registerSettingsRoutes } from "../modules/settings/routes.ts"
 import { registerInvitationAdminRoutes } from "../modules/staff-admin/managed-invites.ts"
 import { registerStaffAdminRoutes } from "../modules/staff-admin/routes.ts"
@@ -23,6 +24,7 @@ export function registerAdministration(
   if (auth === undefined) return
   const shared = { database: auth.database, config: auth.config }
   registerSettingsRoutes(app, shared)
+  registerBookingSettingsRoutes(app, shared)
   registerWorkingHoursRoutes(app, shared)
   registerStaffAdminRoutes(app, shared)
   registerInvitationAdminRoutes(app, shared)

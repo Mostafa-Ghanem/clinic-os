@@ -1,6 +1,21 @@
 import { isAbsolute } from "node:path"
+import { type Id, idSchema } from "@clinic-os/shared/base"
 
 export type RuntimeEnvironment = Readonly<Record<string, string | undefined>>
+
+export type BookingRuntimeConfig = {
+  readonly enabled: true
+  readonly secret: string
+  readonly otpSecret: string
+  readonly syntheticMode: boolean
+  readonly depositEnabled: boolean
+  readonly callbackSecret?: string
+  readonly clinicIds: readonly Id[]
+  readonly queue?: {
+    readonly connectionString: string
+    readonly schema: string
+  }
+}
 
 export type RuntimeConfig = {
   readonly port: number
@@ -8,6 +23,7 @@ export type RuntimeConfig = {
   readonly authSecret: string
   readonly bootstrapToken?: string
   readonly attachmentRoot?: string
+  readonly booking?: BookingRuntimeConfig
   readonly database:
     | { readonly mode: "pglite" }
     | { readonly mode: "postgres"; readonly url: string }
@@ -53,15 +69,134 @@ function readOrigin(value: string | undefined): URL {
 
 function readSecret(
   value: string | undefined,
-  name: "CLINIC_AUTH_SECRET" | "CLINIC_BOOTSTRAP_TOKEN",
+  name:
+    | "CLINIC_AUTH_SECRET"
+    | "CLINIC_BOOTSTRAP_TOKEN"
+    | "CLINIC_BOOKING_SECRET"
+    | "CLINIC_BOOKING_OTP_SECRET"
+    | "CLINIC_CALLBACK_SECRET",
 ): string | undefined {
-  if (value === undefined && name === "CLINIC_BOOTSTRAP_TOKEN") {
+  if (
+    value === undefined &&
+    (name === "CLINIC_BOOTSTRAP_TOKEN" || name === "CLINIC_CALLBACK_SECRET")
+  ) {
     return undefined
   }
   if (value === undefined || Array.from(value).length < 32) {
     throw new Error(`${name} must be at least 32 characters`)
   }
   return value
+}
+
+const QUEUE_SCHEMA_RE = /^[a-z][a-z0-9_]{0,62}$/
+
+function readBoolean(value: string | undefined, name: string): boolean {
+  if (value === undefined || value === "false") return false
+  if (value === "true") return true
+  throw new Error(`${name} must be true or false`)
+}
+
+function readClinicIds(value: string | undefined): readonly Id[] {
+  if (value === undefined || value.trim() === "") return []
+  const ids: Id[] = []
+  for (const raw of value.split(",")) {
+    const trimmed = raw.trim()
+    const parsed = idSchema.safeParse(trimmed)
+    if (!parsed.success) {
+      throw new Error("CLINIC_MESSAGING_CLINIC_IDS must contain valid UUIDs")
+    }
+    ids.push(parsed.data)
+  }
+  return ids
+}
+
+function readBookingConfig(
+  env: RuntimeEnvironment,
+  database: RuntimeConfig["database"],
+  production: boolean,
+): BookingRuntimeConfig | undefined {
+  const syntheticMode = readBoolean(
+    env.CLINIC_SYNTHETIC_MODE,
+    "CLINIC_SYNTHETIC_MODE",
+  )
+  if (production && syntheticMode) {
+    throw new Error("Production refuses CLINIC_SYNTHETIC_MODE")
+  }
+  const enabled = readBoolean(
+    env.CLINIC_BOOKING_ENABLED,
+    "CLINIC_BOOKING_ENABLED",
+  )
+  if (!enabled) return undefined
+  if (production && !syntheticMode) {
+    throw new Error(
+      "Production booking requires live messaging and payment providers",
+    )
+  }
+
+  const secret = readSecret(env.CLINIC_BOOKING_SECRET, "CLINIC_BOOKING_SECRET")
+  const otpSecret = readSecret(
+    env.CLINIC_BOOKING_OTP_SECRET,
+    "CLINIC_BOOKING_OTP_SECRET",
+  )
+  if (secret === undefined) {
+    throw new Error("CLINIC_BOOKING_SECRET must be at least 32 characters")
+  }
+  if (otpSecret === undefined) {
+    throw new Error("CLINIC_BOOKING_OTP_SECRET must be at least 32 characters")
+  }
+  const callbackSecret = readSecret(
+    env.CLINIC_CALLBACK_SECRET,
+    "CLINIC_CALLBACK_SECRET",
+  )
+  const depositEnabled = readBoolean(
+    env.CLINIC_DEPOSIT_ENABLED,
+    "CLINIC_DEPOSIT_ENABLED",
+  )
+  const clinicIds = readClinicIds(env.CLINIC_MESSAGING_CLINIC_IDS)
+
+  let queue: BookingRuntimeConfig["queue"]
+  if (env.CLINIC_QUEUE_DATABASE_URL !== undefined) {
+    if (env.CLINIC_QUEUE_DATABASE_URL.length === 0) {
+      throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
+    }
+    let queueUrl: URL
+    try {
+      queueUrl = new URL(env.CLINIC_QUEUE_DATABASE_URL)
+    } catch {
+      throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
+    }
+    if (
+      (queueUrl.protocol !== "postgres:" &&
+        queueUrl.protocol !== "postgresql:") ||
+      queueUrl.hostname === ""
+    ) {
+      throw new Error("CLINIC_QUEUE_DATABASE_URL must be a PostgreSQL URL")
+    }
+    if (
+      database.mode === "postgres" &&
+      queueUrl.href === new URL(database.url).href
+    ) {
+      throw new Error(
+        "CLINIC_QUEUE_DATABASE_URL must not reuse CLINIC_DATABASE_URL",
+      )
+    }
+    const schema = env.CLINIC_QUEUE_SCHEMA ?? "clinic_queue"
+    if (!QUEUE_SCHEMA_RE.test(schema)) {
+      throw new Error("CLINIC_QUEUE_SCHEMA must be a valid SQL identifier")
+    }
+    queue = { connectionString: env.CLINIC_QUEUE_DATABASE_URL, schema }
+  }
+
+  return {
+    enabled: true,
+    secret,
+    otpSecret,
+    syntheticMode,
+    depositEnabled,
+    ...(callbackSecret === undefined ? {} : { callbackSecret }),
+    clinicIds,
+    ...(queue === undefined ? {} : { queue }),
+  }
 }
 
 // Only the shape is checked here; the directory itself is checked at startup.
@@ -125,12 +260,18 @@ export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
     env.NODE_ENV === "production",
   )
   const attachmentRoot = readAttachmentRoot(env.CLINIC_ATTACHMENT_ROOT)
+  const booking = readBookingConfig(
+    env,
+    database,
+    env.NODE_ENV === "production",
+  )
   return {
     port,
     trustedOrigin: origin.origin,
     authSecret,
     ...(bootstrapToken === undefined ? {} : { bootstrapToken }),
     ...(attachmentRoot === undefined ? {} : { attachmentRoot }),
+    ...(booking === undefined ? {} : { booking }),
     database,
   }
 }
