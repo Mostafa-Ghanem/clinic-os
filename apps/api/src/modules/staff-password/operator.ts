@@ -26,7 +26,8 @@ function assertLibraryComposition(): void {
   }
 }
 
-// Replaces the password of one owner and revokes that owner's sessions. Privileged; no clinic role is set.
+// Replaces the password of one owner and revokes that owner's sessions.
+// Uses clinic_app with app.user_id for membership_discovery RLS, then clinic_auth for credentials and sessions.
 export async function resetOwnerPassword(
   database: Database,
   input: { readonly userId: string; readonly password: string },
@@ -39,9 +40,13 @@ export async function resetOwnerPassword(
 
   const hash = await hashPassword(input.password)
   await database.transaction(async (tx: Transaction) => {
+    await tx.setRole("clinic_app")
+    await tx.setLocal("app.clinic_id", "")
+    await tx.setLocal("app.user_id", input.userId)
     if ((await countActiveOwnerships(tx.orm, input.userId)) === 0) {
       throw new Error("The user is not an active owner")
     }
+    await tx.setRole("clinic_auth")
     const account = await lockCredentialAccount(tx.orm, input.userId)
     if (account === undefined)
       throw new Error("The user has no credential account")

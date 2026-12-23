@@ -1,3 +1,4 @@
+import type { Database } from "@clinic-os/db/db"
 import { auditLog } from "@clinic-os/db/schema/audit"
 import { accounts } from "@clinic-os/db/schema/auth"
 import { clinics } from "@clinic-os/db/schema/locations"
@@ -6,6 +7,7 @@ import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
 import type { Id } from "@clinic-os/shared/base"
 import { hashPassword } from "better-auth/crypto"
 import { eq } from "drizzle-orm"
+import { drizzle } from "drizzle-orm/pg-proxy"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
 import {
@@ -148,9 +150,34 @@ function send(path: string, options: SendOptions = {}): Promise<Response> {
   )
 }
 
+function adminDatabase(db: TestDatabase): Database {
+  if (db.mode === "pglite") {
+    return db.database
+  }
+  const orm = drizzle(async (sqlText, params, method) => {
+    const result = await db.admin.query(sqlText, params)
+    if (method === "all") {
+      return { rows: result.rows.map((row) => Object.values(row)) }
+    }
+    return { rows: result.rows }
+  })
+  return {
+    async close() {},
+    transaction(run) {
+      return run({
+        orm,
+        query: (sqlText, params) => db.admin.query(sqlText, params),
+        async setRole() {},
+        async setLocal() {},
+      })
+    },
+  }
+}
+
 describe("staff password change and constrained reset", () => {
   let ownerACookie = ""
   let ownerBCookie = ""
+  let ownerBId = ""
   let doctorCookie = ""
   let sharedCookie = ""
   const sharedPassword = "Synthetic-shared-pass-789"
@@ -252,6 +279,7 @@ describe("staff password change and constrained reset", () => {
       role: "doctor",
     })
 
+    ownerBId = owners.b.id
     ownerACookie = await signInCookie(email("pw-owner-a"), PASSWORD)
     ownerBCookie = await signInCookie(email("pw-owner-b"), PASSWORD)
     sharedCookie = await signInCookie(email("pw-shared"), sharedPassword)
@@ -489,14 +517,27 @@ describe("staff password change and constrained reset", () => {
   })
 
   it("lets the local operator replace an owner's password only", async () => {
+    const operatorDb = adminDatabase(testDb)
+    expect(await sessionAlive(ownerBCookie)).toBe(true)
+
+    await resetOwnerPassword(operatorDb, {
+      userId: ownerBId,
+      password: NEW_PASSWORD,
+    })
+
+    expect(await sessionAlive(ownerBCookie)).toBe(false)
+    await expect(signInCookie(email("pw-owner-b"), PASSWORD)).rejects.toThrow()
+    const freshCookie = await signInCookie(email("pw-owner-b"), NEW_PASSWORD)
+    expect(freshCookie.length).toBeGreaterThan(0)
+
     await expect(
-      resetOwnerPassword(testDb.database, {
+      resetOwnerPassword(operatorDb, {
         userId: DOCTOR_A,
         password: NEW_PASSWORD,
       }),
     ).rejects.toThrow("not an active owner")
     await expect(
-      resetOwnerPassword(testDb.database, {
+      resetOwnerPassword(operatorDb, {
         userId: "not-a-uuid",
         password: NEW_PASSWORD,
       }),
