@@ -23,6 +23,8 @@ import {
   type AttachmentsRepo,
   type AttachmentsService,
   createAttachmentsService,
+  createPendingRemovals,
+  type StorageCleanupEvent,
 } from "./service.ts"
 import type { PrivateStorage } from "./storage.ts"
 
@@ -32,6 +34,7 @@ export interface AttachmentRouteDeps {
   readonly clock?: () => Date
   readonly newId?: () => Id
   readonly repo?: AttachmentsRepo | undefined
+  readonly logger?: ((event: StorageCleanupEvent) => void) | undefined
 }
 
 const PATIENT_BASE = "/v1/clinics/:clinicId/patients/:patientId/attachments"
@@ -162,6 +165,9 @@ export function registerAttachmentRoutes(
   // Each request gets its own service. The storage port carries the request's
   // checks: uploads recheck medical:write before the object write, and downloads
   // record attachment_download in a committed transaction before the bytes are read.
+  // One pending-removal list for the registration, shared by every request's service.
+  const pendingRemovals = createPendingRemovals()
+
   function serviceFor(port: PrivateStorage): AttachmentsService {
     return createAttachmentsService({
       database: deps.database,
@@ -169,6 +175,8 @@ export function registerAttachmentRoutes(
       clock,
       newId,
       repo: deps.repo,
+      pendingRemovals,
+      logger: deps.logger,
     })
   }
 
