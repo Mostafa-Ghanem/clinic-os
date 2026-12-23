@@ -1,0 +1,130 @@
+import { createHmac, timingSafeEqual } from "node:crypto"
+
+export type Channel = "chat" | "sms"
+export type SendResult =
+  | { readonly kind: "accepted"; readonly providerMessageId: string }
+  | { readonly kind: "retryable"; readonly code: "timeout" | "unavailable" }
+  | { readonly kind: "permanent"; readonly code: "rejected" }
+
+export interface SendRequest {
+  readonly idempotencyKey: string
+  readonly destination: string
+  readonly text: string
+}
+
+export interface SendAdapter {
+  send(request: SendRequest): Promise<SendResult>
+}
+
+export interface MessageChannels {
+  readonly chat: SendAdapter
+  readonly sms: SendAdapter
+}
+
+export interface VerifiedCallback {
+  readonly clinicId: string
+  readonly eventId: string
+  readonly providerMessageId: string
+  readonly occurredAt: string
+  readonly status: "delivered" | "failed" | "stop"
+}
+
+export interface CallbackVerifier {
+  verify(raw: string, signature: string): VerifiedCallback | undefined
+}
+
+interface FakeCallback extends Omit<VerifiedCallback, "clinicId"> {
+  readonly sender: string
+}
+
+export interface FakeChannel extends SendAdapter {
+  readonly accepted: readonly SendRequest[]
+  failNext(kind: "timeout_after_acceptance" | "unavailable" | "rejected"): void
+}
+
+// Test-only, process-local fake. Neither requests nor callback payloads are logged.
+export function createFakeChannel(channel: Channel): FakeChannel {
+  const accepted: SendRequest[] = []
+  const keys = new Map<string, string>()
+  let nextFailure:
+    | "timeout_after_acceptance"
+    | "unavailable"
+    | "rejected"
+    | undefined
+  return {
+    accepted,
+    failNext(kind) {
+      nextFailure = kind
+    },
+    async send(request) {
+      const previous = keys.get(request.idempotencyKey)
+      if (previous !== undefined) {
+        return { kind: "accepted", providerMessageId: previous }
+      }
+      const failure = nextFailure
+      nextFailure = undefined
+      if (failure === "unavailable")
+        return { kind: "retryable", code: "unavailable" }
+      if (failure === "rejected") return { kind: "permanent", code: "rejected" }
+      const providerMessageId = `${channel}-${accepted.length + 1}`
+      keys.set(request.idempotencyKey, providerMessageId)
+      accepted.push({ ...request })
+      if (failure === "timeout_after_acceptance") {
+        return { kind: "retryable", code: "timeout" }
+      }
+      return { kind: "accepted", providerMessageId }
+    },
+  }
+}
+
+export function createFakeChannels(): MessageChannels & {
+  readonly chat: FakeChannel
+  readonly sms: FakeChannel
+} {
+  return { chat: createFakeChannel("chat"), sms: createFakeChannel("sms") }
+}
+
+export function createFakeCallbackVerifier(
+  secret: string,
+  senderClinics: ReadonlyMap<string, string>,
+): CallbackVerifier & { sign(raw: string): string } {
+  const sign = (raw: string): string =>
+    createHmac("sha256", secret).update(raw).digest("hex")
+  return {
+    sign,
+    verify(raw, signature) {
+      if (!/^[0-9a-f]{64}$/.test(signature)) return undefined
+      const actual = Buffer.from(signature, "hex")
+      const expected = Buffer.from(sign(raw), "hex")
+      if (!timingSafeEqual(actual, expected)) return undefined
+      let event: FakeCallback
+      try {
+        event = JSON.parse(raw) as FakeCallback
+      } catch {
+        return undefined
+      }
+      if (
+        typeof event !== "object" ||
+        event === null ||
+        typeof event.sender !== "string" ||
+        typeof event.eventId !== "string" ||
+        !event.eventId ||
+        typeof event.providerMessageId !== "string" ||
+        !event.providerMessageId ||
+        typeof event.occurredAt !== "string" ||
+        Number.isNaN(Date.parse(event.occurredAt)) ||
+        !["delivered", "failed", "stop"].includes(event.status)
+      )
+        return undefined
+      const clinicId = senderClinics.get(event.sender)
+      if (clinicId === undefined) return undefined
+      return {
+        clinicId,
+        eventId: event.eventId,
+        providerMessageId: event.providerMessageId,
+        occurredAt: event.occurredAt,
+        status: event.status,
+      }
+    },
+  }
+}
