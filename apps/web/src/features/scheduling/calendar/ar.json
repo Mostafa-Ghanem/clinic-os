@@ -1,0 +1,21 @@
+{
+  "calendar": "تقويم الطبيب",
+  "provider": "الطبيب",
+  "branch": "الفرع",
+  "allBranches": "كل الفروع",
+  "date": "التاريخ",
+  "time": "الوقت",
+  "status": "الحالة",
+  "patient": "المريض",
+  "booked": "محجوز",
+  "confirmed": "مؤكّد",
+  "arrived": "وصل",
+  "in_room": "داخل الكشف",
+  "done": "تمّ",
+  "no_show": "لم يحضر",
+  "cancelled": "ملغى",
+  "enterRoom": "إدخال المريض",
+  "finish": "إنهاء الكشف",
+  "invalidDate": "اختر تاريخًا صحيحًا",
+  "retry": "إعادة المحاولة"
+}

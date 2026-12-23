@@ -1,0 +1,21 @@
+{
+  "calendar": "Doctor calendar",
+  "provider": "Provider",
+  "branch": "Branch",
+  "allBranches": "All branches",
+  "date": "Date",
+  "time": "Time",
+  "status": "Status",
+  "patient": "Patient",
+  "booked": "Booked",
+  "confirmed": "Confirmed",
+  "arrived": "Arrived",
+  "in_room": "In room",
+  "done": "Done",
+  "no_show": "No-show",
+  "cancelled": "Cancelled",
+  "enterRoom": "Bring patient in",
+  "finish": "Finish visit",
+  "invalidDate": "Choose a valid date",
+  "retry": "Try again"
+}
