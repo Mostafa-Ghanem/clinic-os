@@ -146,7 +146,7 @@ function Choice({ name, label, value, disabled, options }: ChoiceProps) {
 export function BookingSettingsPage({
   locale,
   clinicId,
-  templateEditor,
+  templateEditor: TemplateEditor,
 }: {
   readonly locale: Locale
   readonly clinicId: string
@@ -277,12 +277,16 @@ export function BookingSettingsPage({
               defaultValue={(settings.depositPiastres / 100).toFixed(2)}
             />
           ) : null}
-          {templateEditor?.({
-            locale,
-            templates: templates ?? settings.templates,
-            disabled: save.isPending,
-            onChange: setTemplates,
-          })}
+          {/* An element, not a call: the editor has its own hooks, which a
+              call would add to this component once the settings arrive. */}
+          {TemplateEditor === undefined ? null : (
+            <TemplateEditor
+              locale={locale}
+              templates={templates ?? settings.templates}
+              disabled={save.isPending}
+              onChange={setTemplates}
+            />
+          )}
         </fieldset>
         {invalid ? (
           <p role="alert">{translate(locale, "errors.validation")}</p>
