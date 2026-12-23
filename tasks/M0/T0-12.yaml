@@ -1,0 +1,42 @@
+id: T0-12
+title: "Create the Arabic-first translation package"
+model: haiku
+effort: high
+kind: config
+depends_on:
+  - "T0-01a"
+branch: task/T0-12
+objective: >-
+  Supply one typed bilingual catalog for the M0 shells, UI demo and services module.
+files_allowed:
+  - "packages/i18n/package.json"
+  - "packages/i18n/src/ar.json"
+  - "packages/i18n/src/en.json"
+  - "packages/i18n/src/index.ts"
+  - "pnpm-lock.yaml"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/conventions.md"
+  - "docs/glossary.md"
+context: |-
+  Create private ESM @clinic-os/i18n, "." export ./src/index.ts, no runtime deps. Download nothing beyond the existing lockfile. Use a flat keyed record in both JSON files and re-export direction(locale) and translate(locale,key), with ar as default locale. Keep keys matching in both languages. JSON imports use with {type:'json'}.
+spec:
+  - |-
+    Exact initial pairs ar / en: app.name=نظام العيادة / Clinic OS; app.doctor=لوحة الطبيب / Doctor workspace; app.reception=الاستقبال / Reception; app.booking=حجز موعد / Book an appointment; app.home=الرئيسية / Home; app.services=الخدمات / Services; app.language=اللغة / Language; app.ar=العربية / Arabic; app.en=الإنجليزية / English; app.signIn=تسجيل الدخول / Sign in; app.signOut=تسجيل الخروج / Sign out; app.email=البريد الإلكتروني / Email; app.password=كلمة المرور / Password; app.chooseClinic=اختر العيادة / Select a clinic; app.openServices=فتح الخدمات / Open services.
+  - |-
+    Exact UI keys ar / en: ui.demo=عرض المكونات / Component gallery; ui.example=مثال / Example; ui.name=الاسم / Name; ui.noRows=لا توجد نتائج / No results; ui.close=إغلاق / Close; ui.choose=اختر / Choose; ui.day=اليوم / Day; ui.month=الشهر / Month; ui.year=السنة / Year; ui.ok=تم / OK; ui.open=فتح / Open; ui.select=اختيار / Select.
+  - |-
+    Services ar / en: services.title=الخدمات / Services; services.nameAr=الاسم بالعربية / Arabic name; services.nameEn=الاسم بالإنجليزية / English name; services.kind=النوع / Type; services.duration=المدة بالدقائق / Minutes; services.price=السعر بالجنيه / Price in EGP; services.visible=متاحة للحجز أونلاين / Available online; services.consultation=كشف / Consultation; services.follow_up=متابعة / Follow-up; services.procedure=إجراء / Procedure; services.add=إضافة خدمة / Add service; services.edit=تعديل / Edit; services.save=حفظ / Save; services.delete=حذف / Delete; services.cancel=إلغاء / Cancel; services.empty=لا توجد خدمات / No services; services.loading=جاري التحميل / Loading; services.next=التالي / Next; services.previous=السابق / Previous; services.deleteConfirm=هل تريد حذف الخدمة؟ / Delete this service?; services.saved=تم حفظ الخدمة / Service saved; services.deleted=تم حذف الخدمة / Service deleted; services.pickType=اختر نوع الخدمة / Choose service type.
+  - |-
+    Error ar / en: errors.validation=راجع البيانات المدخلة / Check the entered values; errors.unauthenticated=سجّل الدخول أولاً / Sign in first; errors.forbidden=ليس لديك صلاحية / Access denied; errors.notFound=العنصر غير موجود / Item not found; errors.conflict=البيانات موجودة بالفعل أو تغيرت / Data already exists or changed; errors.inviteUnavailable=الدعوة غير متاحة / Invitation unavailable; errors.rateLimited=حاول مرة أخرى لاحقًا / Try again later; errors.internal=حدث خطأ / An error occurred.
+  - |-
+    Statically check dictionary key parity and that every string is nonempty. Basic cases direction(ar)=rtl, direction(en)=ltr, translate(ar,'app.booking')='حجز موعد', translate(en,'app.booking')='Book an appointment'.
+acceptance:
+  - "pnpm install --frozen-lockfile"
+  - "pnpm --filter @clinic-os/i18n exec node --input-type=module -e \"import assert from 'node:assert/strict';import fs from 'node:fs';import {direction,translate} from '@clinic-os/i18n';const a=JSON.parse(fs.readFileSync('src/ar.json','utf8'));const e=JSON.parse(fs.readFileSync('src/en.json','utf8'));assert.deepEqual(Object.keys(a).sort(),Object.keys(e).sort());assert(Object.values({...a,...Object.fromEntries(Object.entries(e).map(([k,v])=>['en.'+k,v]))}).every(x=>typeof x==='string'&&x.trim()));assert.equal(direction('ar'),'rtl');assert.equal(direction('en'),'ltr');assert.equal(translate('ar','app.booking'),a['app.booking']);assert.equal(translate('en','app.booking'),'Book an appointment');console.log('dictionary parity and direction OK')\""
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: luna

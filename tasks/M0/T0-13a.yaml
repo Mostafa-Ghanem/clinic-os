@@ -1,0 +1,36 @@
+id: T0-13a
+title: Implement DatePicker, DataTable, Dialog and Toast
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - T0-13
+branch: task/T0-13a
+objective: Create localized date and table controls and accessible Radix overlays.
+files_allowed:
+  - packages/ui/src/data.tsx
+  - packages/ui/src/data.test.tsx
+  - packages/ui/src/overlays.tsx
+  - packages/ui/src/overlays.test.tsx
+files_readonly:
+  - AGENTS.md
+  - packages/ui/src/controls.tsx
+  - docs/conventions.md
+  - packages/i18n/src/ar.json
+  - packages/ui/package.json
+context: |-
+  Provide DatePicker and DataTable. Labels come from the caller's catalog, locale ar|en. Date model is a date-only string. SSR tests supplement, and later browser evidence covers keyboard behavior.
+  Use Radix Dialog and Toast components with controlled state and translated labels. All four components will be wired into the gallery in T0-13c.
+spec:
+  - DatePicker accepts value YYYY-MM-DD or empty, onChange, locale, minYear, maxYear and labels {day,month,year,choose}. Use three labeled native selects inside a fieldset; display localized numbers and Gregorian month names via Intl using explicit UTC and calendar gregory. Emit only complete valid dates. When month/year changes clamp the day to valid month extent; empty day/month/year leaves an incomplete local selection. No implicit current date or conversion to a timestamp. Export daysInMonth(year,month) using Gregorian leap rules, with month 1–12.
+  - DataTable<Row> props columns [{key,label,cell(row)}], rows, getRowKey, caption, emptyLabel. Use table/caption, th scope col and tbody. Empty render uses one cell spanning all columns with supplied emptyLabel.
+  - Tests 2024-02 -> 29; 2026-02 -> 28; 2000-02 -> 29; 1900-02 -> 28; 2026-04 -> 30. SSR date value 2024-02-29 with Arabic month فبراير and three accessible labels. Non-empty table renders header الخدمة and single cell كشف; empty table renders لا توجد نتائج with correct colSpan 2.
+  - Dialog takes controlled open/onOpenChange, title, description, trigger and closeLabel, and content children. Use Dialog.Root, Trigger asChild, Portal, Overlay, Content, Title, Description and Close. Style with logical RTL utility classes. Toast takes controlled open/onOpenChange, title, optional description, closeLabel, viewport label and direction. Compose a Toast.Provider, Root, Title, Description, Close and Viewport. Use Radix default focus management and configure a 5s duration. No app text in primitives.
+  - SSR tests render legitimate caller trigger 'فتح' for closed dialog; verify a custom trigger remains a single button. Use server-safe Radix portal behavior and assert closed overlay content isn't exposed. Check real focus restore, Escape dismissal, title association, LTR/RTL positioning and toast announcement when Playwright is authorized; record pending instead of claiming this from SSR.
+acceptance:
+  - pnpm test packages/ui/src/data.test.tsx packages/ui/src/overlays.test.tsx
+  - pnpm typecheck
+stop_if:
+  - An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

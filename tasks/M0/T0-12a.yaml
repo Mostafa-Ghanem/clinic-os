@@ -1,0 +1,51 @@
+id: T0-12a
+title: "Configure the React, Vite and Tailwind web workspace"
+model: luna
+effort: max
+kind: config
+depends_on:
+  - "T0-12"
+  - "T0-05"
+branch: task/T0-12a
+objective: >-
+  Define the browser entry, dependencies and local same-origin proxy.
+files_allowed:
+  - "apps/web/package.json"
+  - "apps/web/vite.config.ts"
+  - "apps/web/index.html"
+  - "apps/web/src/main.tsx"
+  - "pnpm-lock.yaml"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/architecture.md"
+  - "docs/decisions/ADR-004.md"
+  - "packages/i18n/package.json"
+  - "packages/shared/package.json"
+context: |-
+  Create private ESM @clinic-os/web. Deps react, react-dom, @tanstack/react-router, @tanstack/react-query, workspace i18n and shared. Dev deps @types/react, @types/react-dom, vite, tailwindcss, @tailwindcss/vite. Use the Vite built-in JSX TS transform and root jsx react-jsx. Browser install is deferred.
+spec:
+  - |-
+    Scripts dev=vite and build=vite build. vite.config.ts uses defineConfig, Tailwind plugin and server host '127.0.0.1', port 5173, strictPort:true. Proxy /v1 and /health to http://127.0.0.1:3000; changeOrigin stays false. Code-based routes, no generator or generated route tree.
+  - |-
+    HTML defaults lang=ar dir=rtl, charset UTF-8, responsive viewport, root mount <div id='root'></div>, entry <script type='module' src='/src/main.tsx'></script>. Use empty html title placeholder until main sets the translated title. No inline CDN, fonts or icons. Provide a small React main.tsx that mounts a single translated app.name heading and sets the document title. The next packet replaces the minimal entry with router and query setup. Keep the web build runnable after this merge.
+  - |-
+    Static cases verify proxy URLs, lang and dir, expected main.tsx and root element. Toolchain installs from workspace lock; no CLI generator.
+acceptance:
+  - "pnpm install --frozen-lockfile"
+  - "pnpm --filter @clinic-os/web exec node --input-type=module -e \"import assert from 'node:assert/strict';import fs from 'node:fs';import c from './vite.config.ts';const i=fs.readFileSync('index.html','utf8');for(const s of ['lang=','dir=','rtl','/src/main.tsx','root'])assert(i.includes(s));assert.equal(c.server.proxy['/v1'],'http://127.0.0.1:3000');assert.equal(c.server.proxy['/health'],'http://127.0.0.1:3000');console.log('RTL entry and Vite proxy OK')\""
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps:
+  - "react@19.3.1"
+  - "react-dom@19.3.1"
+  - "@types/react@19.3.4"
+  - "@types/react-dom@19.3.0"
+  - "vite@8.4.5"
+  - "@tanstack/react-router@1.171.0"
+  - "@tanstack/react-query@5.108.9"
+  - "tailwindcss@4.3.5"
+  - "@tailwindcss/vite@4.3.5"
+reviewer: haiku

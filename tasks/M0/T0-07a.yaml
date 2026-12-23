@@ -1,0 +1,37 @@
+id: T0-07a
+title: "Migrate staff identity, memberships and provider profiles"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-07"
+branch: task/T0-07a
+objective: >-
+  Separate global auth identities from tenant membership and provider records.
+files_allowed:
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/drizzle/0002_staff.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/staff.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/locations.ts"
+  - "packages/db/test/database.ts"
+context: |-
+  Use exact users, memberships and providers definitions and RLS from docs/data-model.md; export the named tables. Journal idx 2. Better Auth maps via Drizzle keys (id, name, email, emailVerified, image, locale, phone, createdAt, updatedAt).
+spec:
+  - |-
+    Grant user CRUD solely to the global auth role. Create standard tenant policies and grants on memberships and providers. Add the SELECT-only membership discovery policy. Enforce provider→membership composite foreign key. Set up A and B with active memberships in their own clinics. Construct the fixture emails from local parts one and two, String.fromCharCode(64) and domain example.test.
+  - |-
+    Unfiltered clinic_app SELECT in A sees only A membership and A provider, and sees zero for both unscoped. B-key INSERT under A fails 42501 on both. Updating the B rows under A returns 0 on both; DELETE denied. A provider referencing a B-only user fails 23503. clinic_app SELECT on users fails 42501; clinic_auth SELECT on memberships fails 42501. clinic_auth can insert and read a synthetic user; email normalized lowercase constraint rejects uppercase in storage with 23514.
+  - |-
+    Discovery with no clinic and A user's app.user_id sees only their active A membership; an inactive membership in B is hidden; when scoped B that discovery policy grants nothing. No ctx returns zero. Assert policies are active under a non-owner. Duplicate membership in one clinic fails 23505.
+acceptance:
+  - "pnpm test packages/db/test/staff.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

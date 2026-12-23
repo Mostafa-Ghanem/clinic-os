@@ -1,0 +1,47 @@
+id: T0-06
+title: "Set up restricted PostgreSQL and embedded PGlite drivers"
+model: luna
+effort: max
+kind: integration
+depends_on:
+  - "T0-01a"
+branch: task/T0-06
+objective: >-
+  Expose one typed database transaction interface and migrations for both PostgreSQL engines.
+files_allowed:
+  - "packages/db/package.json"
+  - "packages/db/src/db.ts"
+  - "packages/db/src/migrate.ts"
+  - "packages/db/drizzle.config.ts"
+  - "pnpm-lock.yaml"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/architecture.md"
+  - "docs/data-model.md"
+  - "docs/decisions/ADR-002.md"
+  - "docs/decisions/ADR-004.md"
+context: |-
+  @clinic-os/db is private ESM. Export "./db": "./src/db.ts", "./migrate": "./src/migrate.ts", "./schema/*": "./src/schema/*.ts", "./test": "./test/database.ts". Runtime dependencies drizzle-orm, pg and PGlite. Deps @types/pg and drizzle-kit are dev only. Read https://orm.drizzle.team/docs/connect-drizzle-proxy and https://node-postgres.com/features/transactions.
+spec:
+  - |-
+    In db.ts export createDatabase({mode:'pglite', dataDir?:string, client?:PGlite} | {mode:'postgres',url:string}): Database, with an async close(), and transaction<T>(run:(tx:Transaction)=>Promise<T>):Promise<T>. Transaction contains orm (Drizzle pg-proxy), query<Row>(sql,params?) returning {rows,rowCount}, setRole('clinic_app'|'clinic_auth'|'clinic_public'), and setLocal('app.clinic_id'|'app.user_id'|'app.clinic_slug',value). The fixed role union maps to literal SET LOCAL ROLE queries. Bind values with SELECT set_config($1,$2,true).
+  - |-
+    Use the connection itself for PostgreSQL BEGIN/COMMIT/ROLLBACK and release it in finally; a failed rollback destroys that pool connection. Use the PGlite transaction callback and never call its parent client while in a transaction. Map Drizzle pg-proxy callback rows in column order for method all and object rows for execute. Return Drizzle the same native scalar types on both paths; parse date 1082, timestamp 1114 and timestamptz 1184 as strings for pg-proxy driver mapping. Configure btree_gist in PGlite, but leave CREATE EXTENSION for T1-08.
+  - |-
+    migrate.ts exports runMigrations for both modes using drizzle-orm/pglite/migrator and drizzle-orm/node-postgres/migrator on the admin client, reading ./drizzle relative to the package. PostgreSQL admin URL must be explicit (CLINIC_MIGRATION_URL in the migration CLI). Local CLI defaults to .turbo/clinic-pg relative to repo root, accepts --memory for a disposal run, and always closes. package script db:migrate uses Node's TS stripping. Export an openPglite function and allow Database construction to reuse a supplied PGlite client so the memory harness can migrate and query one instance.
+  - |-
+    Configure drizzle-kit with dialect postgresql, schema './src/schema/*.ts', out './drizzle'. Use SQL-first Drizzle journals and migrators. No push command, local Docker or database download. T0-06a owns the first migration and driver behavior tests. Here check the exposed runtime module, compile, and lint.
+acceptance:
+  - "pnpm install --frozen-lockfile"
+  - "pnpm --filter @clinic-os/db exec node --input-type=module -e \"import {createDatabase} from '@clinic-os/db/db';if(typeof createDatabase!=='function')throw Error('missing database factory');console.log('database factory exposed')\""
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps:
+  - "drizzle-orm@0.45.4"
+  - "drizzle-kit@0.31.11"
+  - "@electric-sql/pglite@0.6.4"
+  - "pg@8.23.1"
+  - "@types/pg@8.23.1"
+reviewer: haiku

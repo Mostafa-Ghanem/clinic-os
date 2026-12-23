@@ -1,0 +1,43 @@
+id: T0-06a
+title: "Bootstrap DB roles and prove non-owner RLS locally"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T0-06"
+branch: task/T0-06a
+objective: >-
+  Provide repeatable migration and restricted-login tests without Docker.
+files_allowed:
+  - "packages/db/drizzle/0000_roles.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/database.ts"
+  - "packages/db/test/bootstrap.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "packages/db/src/db.ts"
+  - "packages/db/src/migrate.ts"
+  - "docs/data-model.md"
+  - "docs/decisions/ADR-002.md"
+context: |-
+  T0-06 defines the transaction API. Journal format is Drizzle Kit 0.31 PostgreSQL {"version":"7","dialect":"postgresql","entries":[{"idx":0,"version":"7","when":1767225600000,"tag":"0000_roles","breakpoints":true}]}. Append later entries with incremental idx and when = 1767225600000 + idx * 1000. Separate top-level SQL statements with --> statement-breakpoint. Never edit merged SQL.
+spec:
+  - |-
+    Create clinic_app, clinic_auth, clinic_public groups with NOLOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS. Check existing role flags instead of silently accepting collisions. Revoke CREATE ON SCHEMA public FROM PUBLIC; grant only USAGE to the three groups. Do not create managed production logins or ship passwords.
+  - |-
+    Define createTestDatabase() returning {database, admin, close, mode}. admin is a separate capability {query<Row>(sql,params?)} outside tested runtime. PGlite uses one fresh memory instance per suite; admin and role transactions access it sequentially. PostgreSQL mode requires explicit CLINIC_TEST_ADMIN_URL, creates an isolated random test DB with safe generated identifier, applies migrations, provisions a login clinic_test_runtime with test-only password and NOINHERIT NOSUPERUSER NOBYPASSRLS, grants the groups with INHERIT FALSE and SET TRUE, connects using that login, and closes all pools before dropping just the test DB. Run Vitest serially; restart safely after failures. Admin fixtures must never be served as runtime results.
+  - |-
+    Test fresh migrations then replay and assert exactly one journal row with created_at 1767225600000 for 0000_roles, and that total journal rows equal the current journal entry count before and after replay. Use otherwise valid fixtures with tenant UUIDs 018f0f0f-0000-7000-8000-000000000001 (A) and ...0002 (B), values 1 and 2. Ephemeral admin probe table enables/forces RLS. Under clinic_app assert current_user, distinct owner, rolsuper=false, rolbypassrls=false and row_security_active=true. Unscoped count 0; A values [1]; B UPDATE affects 0; A INSERT value 3 succeeds; B INSERT throws 42501. Assert missing scope after commit/rollback; disable RLS only on disposable probe and assert A sees all three fixture rows. Test driver rollback by inserting and throwing, then asserting absent.
+  - |-
+    CI-only assert session_user=clinic_test_runtime and server_version_num in [160000,170000). Fail when PostgreSQL mode is requested and unavailable. PGlite local tests confirm that role enforcement works inside one WASM session. Capture PostgreSQL connection proof in the required public Actions run.
+acceptance:
+  - "pnpm --filter @clinic-os/db db:migrate --memory"
+  - "pnpm test packages/db/test/bootstrap.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+  - |-
+    Local pinned PGlite cannot run the non-owner positive and negative control. Send Hermes the actual engine version and SQLSTATE before any tenant schema depends on the harness.
+allowed_new_deps: []
+reviewer: haiku

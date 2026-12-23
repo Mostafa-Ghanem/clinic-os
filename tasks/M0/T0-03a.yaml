@@ -1,0 +1,38 @@
+id: T0-03a
+title: "Implement cross-platform verification and import boundaries"
+model: luna
+effort: max
+kind: mechanical
+depends_on:
+  - "T0-03"
+branch: task/T0-03a
+objective: >-
+  Provide one verification entry point for Windows and Linux.
+files_allowed:
+  - "scripts/verify.ts"
+  - ".dependency-cruiser.cjs"
+  - "scripts/verify.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "package.json"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+context: |-
+  pnpm verify and pnpm verify --all run from the root and fail fast. G1 scope and direct dependency checks run separately with the packet and base. Hermes runs packet acceptance separately.
+spec:
+  - |-
+    Run typecheck, lint, package boundary checks, build and all Vitest tests in that order, serially. Full serial tests are the M0 default for both modes. Keep process launch portable: use pnpm via its invoking npm_execpath when it is a JS file, otherwise use pnpm executable on Unix or cmd.exe /d /s /c via a fixed command for pnpm on Windows. No user-provided shell text, Bash, or inline ENV assignments. Report command and its exit status and return first nonzero. Reject unknown args with usage.
+  - |-
+    Configure dependency-cruiser to read tsconfig.json, resolve workspace package exports or TS paths using the installed links, and enforce the architecture import matrix for both scoped alias imports and relative escapes. Include workspace source paths that exist, skip this step with a clear message when there are no workspace source dirs, and reject routes.ts→repo.ts even within the same module (named invite-repo.ts included). Ignore node_modules traversal, top-level test fixtures and generated folders rather than treating external packages as workspace edges.
+  - |-
+    Run an additional coverage pass for shared source when present, per-file 80% functions, lines, statements and branches. Select only production shared TS source using coverage.include and exclude test files. Use native V8 provider. Verify no shared coverage is attempted before shared exists.
+  - |-
+    Tests inject command runner and expect exact order, unknown arg exit 2, mocked lint exit 3 propagates and stops, and a full all-pass exit 0. Add temporary forbidden web→db and routes→repo samples and an allowed web→shared sample, exercising dependency-cruiser against both alias and relative forms. Check Windows locally and capture successful Linux verification in the required hosted CI run.
+acceptance:
+  - "pnpm test scripts/verify.test.ts"
+  - "pnpm verify --all"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

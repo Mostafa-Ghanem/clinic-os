@@ -1,0 +1,44 @@
+id: T0-10c
+title: "Implement atomic owner onboarding and staff session routes"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-10b"
+  - "T0-07b"
+branch: task/T0-10c
+objective: >-
+  Wire controlled owner registration and narrow session HTTP routes.
+files_allowed:
+  - "apps/api/src/modules/auth/owner.ts"
+  - "apps/api/src/modules/auth/routes.ts"
+  - "apps/api/src/modules/auth/owner.test.ts"
+  - "apps/api/src/app.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/conventions.md"
+  - "docs/decisions/ADR-005.md"
+  - "apps/api/src/modules/auth/instance.ts"
+  - "apps/api/src/lib/tenancy.ts"
+  - "apps/api/src/lib/http.ts"
+context: |-
+  Registration endpoint POST /v1/auth/register-owner accepts {name,email,password,clinicName,clinicSlug} plus X-Clinic-Bootstrap. POST /v1/auth/sign-in accepts {email,password}; GET /v1/auth/session reads cookie; POST /v1/auth/sign-out clears it. No wildcard. Use base HTTP errors and requestId from T0-09.
+spec:
+  - |-
+    Require exact Origin from config on all auth mutations before reading input. Enforce a per-app in-memory M0 limiter on owner registration/sign-in, keyed by action and normalized email, 5 attempts per 15 minutes, with max 1024 keys, discard expired, reject admission at capacity and respond 429. Use injectable clock. Registration disabled with missing bootstrap token; otherwise compare using node:crypto timingSafeEqual over equal-length byte representation. Invalid or absent token -> 403. Parse strict bodies (trim 1–120 names, lowercase/trim email, require valid email, 12–128 password, slug per data model).
+  - |-
+    registerOwner uses one DB transaction: validate/register global identity in clinic_auth, switch to clinic_app, setLocal clinic scope to a new v7 ID, insert named clinic, branch Default, owner membership and provider displayName=name, return 201 {data:{clinicId,userId}} and no session cookie. Duplicate clinic slug or email -> 409 and roll back the whole transaction. Seed no users on startup.
+  - |-
+    Sign-in uses clinic_auth transaction and responds 200 {data:{userId}}, appending Set-Cookie only after commit. Session returns 200 {data:{userId,clinicIds,memberships}} with memberships [{clinicId,role}] and clinicIds projected from those same rows, or 401. Sign-out responds 204 appending cookie deletions after commit. Direct Better Auth endpoints such as /v1/auth/sign-up/email remain absent. No auth headers are logged.
+  - |-
+    Update createApp to accept optional auth setup {database,config,clock} so existing health tests can build it without auth. Export a typed dependencies object for future modules. T0-10f owns runtime startup and environment configuration.
+  - |-
+    Run route cases with Origin default, synthetic owner/password and demo-a slug: good -> 201, inspect four rows and no Set-Cookie; same slug with a fresh email -> 409 and 0 stray users; missing token/wrong Origin -> 403; GET /v1/auth/session without cookie -> 401; sign-in -> 200 cookies then session lists clinicIds [A] and memberships [{clinicId:A,role:owner}]; sign-out -> 204 then cookie rejected; sixth bad login in a 15-minute window -> 429; state has no raw secrets.
+acceptance:
+  - "pnpm test apps/api/src/modules/auth/owner.test.ts apps/api/src/app.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

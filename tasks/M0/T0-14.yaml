@@ -1,0 +1,37 @@
+id: T0-14
+title: "Migrate the reference services and provider link tables"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T0-10a"
+branch: task/T0-14
+objective: >-
+  Install the services schema and prove tenant isolation before any CRUD uses it.
+files_allowed:
+  - "packages/db/src/schema/services.ts"
+  - "packages/db/drizzle/0006_services.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/services.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/test/database.ts"
+context: |-
+  Use exact services and service_providers from docs/data-model.md. Journal idx 6. Export services and serviceProviders. Name the active Arabic unique index services_name_uq so the API can map only that conflict.
+spec:
+  - |-
+    Add SQL and Drizzle columns/defaults and constraints, same-task tenant_isolation policy, ENABLE/FORCE RLS and SELECT/INSERT/UPDATE grants on both tables. Composite provider/service references must include clinic_id. For both tables create scoped A and B rows, assert A-only reads, no scope reads nothing, cross-tenant UPDATE 0, cross-tenant INSERT 42501 and DELETE denied. Assert active role non-owner/no bypass and active RLS.
+  - |-
+    Insert A link to B provider and to B service -> 23503. Duration 30 and price 125050 succeed; duration 7 -> 23514; negative price -> 23514; same Arabic name in B succeeds; same active name in A -> 23505; soft-delete A service and re-create its name -> success. Duplicate service/provider pair -> 23505 even when deleted; repo reactivates the existing link.
+  - |-
+    Owner negative control: in an ephemeral test scope only, repeat expected count 1 after disabling RLS on services and verify actual 2. Express as a passing test that asserts the leak occurs with RLS disabled, leaving migrations immutable and fixtures disposable.
+acceptance:
+  - "pnpm test packages/db/test/services.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

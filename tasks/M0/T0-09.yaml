@@ -1,0 +1,43 @@
+id: T0-09
+title: "Establish API dependencies and HTTP validation conventions"
+model: luna
+effort: max
+kind: mechanical
+depends_on:
+  - "T0-05"
+  - "T0-06"
+branch: task/T0-09
+objective: >-
+  Provide safe JSON errors, request correlation and a Zod boundary for Hono.
+files_allowed:
+  - "apps/api/package.json"
+  - "apps/api/src/lib/http.ts"
+  - "apps/api/src/lib/http.test.ts"
+  - "pnpm-lock.yaml"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/conventions.md"
+  - "packages/shared/src/base.ts"
+  - "docs/decisions/ADR-004.md"
+context: |-
+  @clinic-os/api private ESM. Runtime deps hono, @hono/node-server, uuid, zod, drizzle-orm, @clinic-os/shared and @clinic-os/db (workspace:*). dev script node --experimental-strip-types src/index.ts. No HTTP server starts during import.
+spec:
+  - |-
+    Export AppError with typed code, optional safe details, status/key mapped exactly as docs/conventions.md; parseInput(schema, input, prefix) returns z.output or throws VALIDATION_ERROR with normalized {path,code} for Zod issue paths; jsonBody(req,schema) checks application/json media type, maps invalid/missing body to 400, then calls parseInput. Preserve field order from Zod; use dot notation body.name and body.items.0. Never return raw Zod messages.
+  - |-
+    Export requestContext(logger, generateId = node:crypto randomUUID, clock = performance.now) and onError Hono functions typed for requestId. Return X-Request-Id and no-store, ignore inbound X-Request-Id. Emit only requestId, method, status and elapsedMs (nonnegative), even on error. If app supplies notFound fallback it must use the same AppError envelope.
+  - |-
+    Tests use injected ID c8081953-2181-4436-8fc6-3c3c50ad50ab and times 10 then 14 -> elapsedMs 4. Missing name yields 400 with details [{path:'body.name',code:'invalid_type'}]; malformed JSON yields 400 with no leaked content; an unknown Error('private-token') yields 500/errors.internal without its message. Request header 'spoof' is ignored and logger keys are exactly requestId,method,status,elapsedMs.
+acceptance:
+  - "pnpm test apps/api/src/lib/http.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps:
+  - "hono@5.0.5"
+  - "@hono/node-server@2.1.13"
+  - "uuid@14.0.3"
+  - "zod@4.6.7"
+  - "drizzle-orm@0.45.4"
+reviewer: haiku

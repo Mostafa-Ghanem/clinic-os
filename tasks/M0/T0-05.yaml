@@ -1,0 +1,43 @@
+id: T0-05
+title: "Implement the shared Zod foundations and 40 cases"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-01a"
+branch: task/T0-05
+objective: >-
+  Provide stable, typed value schemas and fail precisely at the API boundary.
+files_allowed:
+  - "packages/shared/package.json"
+  - "packages/shared/src/base.ts"
+  - "packages/shared/src/base.test.ts"
+  - "pnpm-lock.yaml"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/conventions.md"
+  - "docs/decisions/ADR-004.md"
+context: |-
+  Create @clinic-os/shared as private ESM with exports "./*": "./src/*.ts" and zod runtime dep. Export idSchema, requestIdSchema, moneySchema, mobileSchema, dateSchema, instantSchema, pageQuerySchema, errorEnvelopeSchema and the inferred types. For error detail, path and code are nonempty strings. Read docs/conventions.md for the code/messageKey pairs. Use a singleton error code→message key constant with consistency validation. Null or extra fields are rejected unless explicitly specified.
+  Exactly 40 independent table cases below. OK means the parsed value is equal to the input unless an output is shown. FAIL means safeParse.success is false.
+  1–6 IDs: 018f0f0f-0000-7000-8000-000000000001 OK; 018F0F0F-0000-7000-8000-000000000001 FAIL (lowercase wire form); 018f0f0f-0000-4000-8000-000000000001 FAIL for id; 018f0f0f-0000-7000-7000-000000000001 FAIL (variant); 00000000-0000-0000-0000-000000000000 FAIL; c8081953-2181-4436-8fc6-3c3c50ad50ab OK for requestId (UUIDv4).
+  7–12 money: 0 OK; 125050 OK; 2147483647 OK; -1 FAIL; 12.5 FAIL; 2147483648 FAIL.
+  13–18 mobile: +201000000000 OK; +201100000000 OK; +201500000000 OK; 01000000000 FAIL; +201300000000 FAIL; +2010000000000 FAIL.
+  19–24 date: 2024-02-29 OK; 2026-12-23 OK; 2026-02-29 FAIL; 2026-04-31 FAIL; 2026-1-01 FAIL; 0000-01-01 FAIL.
+  25–30 instant: 2026-12-23T10:00:00.123Z OK; 2024-02-29T00:00:00.000Z OK; 2026-12-23T10:00:00Z FAIL; 2026-12-23T12:00:00.123+02:00 FAIL; 2026-02-29T00:00:00.000Z FAIL; 2026-12-23T24:00:00.000Z FAIL.
+  31–35 page query: {} -> {page:1,pageSize:20}; {page:"2",pageSize:"100"} -> {page:2,pageSize:100}; {page:"0"} FAIL; {pageSize:"101"} FAIL; {page:"01"} FAIL.
+  36–40 errors: let E = {error:{code:"VALIDATION_ERROR",messageKey:"errors.validation",requestId:"c8081953-2181-4436-8fc6-3c3c50ad50ab"}}. E OK; E plus error.details:[{path:"body.name",code:"invalid_type"}] OK; replace messageKey with errors.internal FAIL; omit requestId FAIL; add error.stack:"trace" FAIL.
+spec:
+  - |-
+    Use Zod 4. idSchema validates UUIDv7 variant and canonical lowercase; requestIdSchema accepts canonical lowercase UUIDv4 only. Money uses integer [0,2147483647] without coercion. Mobile accepts only canonical Egyptian E.164. dateSchema accepts years 0001–9999 and real dates. instantSchema requires real date/time with exactly three fractional digits and literal Z. No Date.now or network.
+  - |-
+    Use a strict pageQuerySchema accepting only optional digit strings without leading zeros or sign, default page 1, pageSize 20; range page 1–1000000, pageSize 1–100. Convert after validating. Error object and details are strict; pair the code and message key from the constant. Keep fixtures synthetic. All 40 cases must execute and pass.
+acceptance:
+  - "pnpm test packages/shared/src/base.test.ts --coverage.enabled --coverage.include=packages/shared/src/base.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps:
+  - "zod@4.6.7"
+reviewer: luna

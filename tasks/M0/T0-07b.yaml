@@ -1,0 +1,35 @@
+id: T0-07b
+title: "Migrate tenant-isolated append-only audit events"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-07a"
+branch: task/T0-07b
+objective: >-
+  Create the audit trail with scoped reads, scoped inserts and an immutable runtime surface.
+files_allowed:
+  - "packages/db/src/schema/audit.ts"
+  - "packages/db/drizzle/0003_audit.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/audit.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/test/database.ts"
+context: |-
+  Use A-base audit_log from docs/data-model.md, export auditLog. Journal idx 3. actor_id is the global user UUID linked via tenant membership (nullable for a trusted system event).
+spec:
+  - |-
+    Create table, the composite actor FK, RLS and only SELECT and INSERT grants for clinic_app. Set up synthetic clinics and owners and insert A create and B update rows in their scoped role. Assert A unfiltered reads exactly one create row and no scope reads none.
+  - |-
+    Under A, insert B-key event -> 42501; insert A-key event with B-only actor -> 23503; UPDATE and DELETE under A -> 42501. Same tenant A insert with null actor succeeds for setup of system-event coverage, and defaults diff_json to {}. Assert non-owner role and active RLS in the test.
+acceptance:
+  - "pnpm test packages/db/test/audit.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

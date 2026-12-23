@@ -1,0 +1,30 @@
+id: T0-04
+title: Require hosted PostgreSQL 16 verification
+model: luna
+effort: max
+kind: config
+depends_on:
+  - T0-03a
+  - T0-06a
+branch: task/T0-04
+objective: Write the required GitHub Actions check that runs the real PostgreSQL 16 test suite.
+files_allowed:
+  - .github/workflows/ci.yml
+files_readonly:
+  - AGENTS.md
+  - package.json
+  - pnpm-lock.yaml
+  - docs/decisions/ADR-003.md
+  - packages/db/test/database.ts
+context: The owner has approved a public GitHub repository and standard free GitHub-hosted runners. The coordinator publishes a clean public tree and captures a successful hosted run. The workflow author works locally. See https://docs.github.com/en/actions/reference/runners/github-hosted-runners and https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers.
+spec:
+  - "Use pull_request for every PR and workflow_dispatch for the initial evidence run on the published default branch. Workflow permissions are contents: read only. Run job verify on standard ubuntu-24.04 with timeout-minutes: 15. Use actions/checkout@v7 with persist-credentials:false, actions/setup-node@v7 with Node 24.19.0 and package-manager-cache:false, and pnpm/action-setup@v6 with version from package.json. Run pnpm install --frozen-lockfile then pnpm verify --all. No paid/self-hosted runners, deployment, artifacts, secrets contexts, OIDC grants, write permissions, pull_request_target, external calls beyond normal dependency and service setup, or shell strings from PR data."
+  - Use service postgres with image postgres:16, port 5432:5432, POSTGRES_DB clinic_ci, POSTGRES_USER postgres, POSTGRES_PASSWORD clinic_ci_only and pg_isready health check. The fixed fixture credential is for the disposable loopback database only. Provide CLINIC_DB_MODE=postgres and CLINIC_TEST_ADMIN_URL=postgres://postgres:clinic_ci_only@127.0.0.1:5432/clinic_ci only to the verify step. The harness creates the restricted runtime login and checks server major 16. Fail if PostgreSQL is missing or the PostgreSQL-only checks are skipped.
+  - Check workflow configuration by parsing it locally and run local pnpm verify --all with PGlite before submission. After publication the coordinator records the successful GitHub Actions URL and tested SHA with output showing the real PostgreSQL 16 checks ran. Repeat on the final M0 revision if the initial run predated later packets. A green hosted result is required to close T0-04 and M0. Do not push from this packet.
+acceptance:
+  - pnpm exec node --input-type=module -e "import fs from 'node:fs';import {parse} from 'yaml';const w=parse(fs.readFileSync('.github/workflows/ci.yml','utf8'));const x=w.jobs.verify;const s=x.steps;const v=s.at(-1);if(!Object.hasOwn(w.on,'pull_request')||!Object.hasOwn(w.on,'workflow_dispatch')||Object.keys(w.permissions).length!==1||w.permissions.contents!=='read'||x['runs-on']!=='ubuntu-24.04'||x.services.postgres.image!=='postgres:16'||x.services.postgres.ports[0]!=='5432:5432'||s.slice(0,3).map(y=>y.uses).join(',')!=='actions/checkout@v7,actions/setup-node@v7,pnpm/action-setup@v6'||s.at(-2).run!=='pnpm install --frozen-lockfile'||v.run!=='pnpm verify --all'||v.env.CLINIC_DB_MODE!=='postgres')throw Error('CI contract');console.log('CI YAML contract OK; hosted evidence required')"
+  - pnpm verify --all
+stop_if:
+  - An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

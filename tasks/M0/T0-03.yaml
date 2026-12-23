@@ -1,0 +1,33 @@
+id: T0-03
+title: Implement scope and direct-dependency guards
+model: luna
+effort: max
+kind: mechanical
+depends_on:
+  - T0-01a
+branch: task/T0-03
+objective: Reject files outside a packet and changes to direct dependencies it did not authorize.
+files_allowed:
+  - scripts/check-scope.ts
+  - scripts/check-deps.ts
+  - scripts/guards.test.ts
+files_readonly:
+  - AGENTS.md
+  - package.json
+  - pnpm-lock.yaml
+  - docs/architecture.md
+context: Entry commands are pnpm check-scope <packet-path> <base-ref> and pnpm check-deps <packet-path> <base-ref>. Run from the worktree root. The base is the coordinator's recorded integration commit at dispatch, or the verified new base after rebasing.
+spec:
+  - Parse YAML with yaml and validate usable exact repository-relative POSIX paths, rejecting absolute paths, dot/dot-dot segments, glob syntax, duplicates and Windows case aliases. Use node:child_process execFileSync for git. Scope is the union of git diff --name-only -z --no-renames <base-sha> -- and git ls-files --others --exclude-standard -z. Resolve the base to a commit first via git rev-parse --verify --end-of-options followed by <base>^{commit}. Reject every path outside files_allowed or in files_readonly. Print SCOPE PASS or one rejected path per line to stderr and exit 1.
+  - Tests run in repositories created under .turbo using temporary names. Provide explicit cases for clean check-only path -> pass, allowed committed path -> pass, staged disallowed path -> exit 1, unstaged disallowed path -> exit 1, newly untracked disallowed path -> exit 1, rename a.ts to b.ts with only b.ts allowed -> exit 1 (a.ts), read-only collision -> exit 1, and an empty write list with one untracked file -> exit 1.
+  - Resolve base to a commit through git rev-parse --verify --end-of-options <base>^{commit}. Discover changed manifest paths from git diff --name-only -z --no-renames <base-sha> and git ls-files --others --exclude-standard -z. Check each changed package.json across dependencies, devDependencies, optionalDependencies and peerDependencies against git show <base-sha>:<path> (empty baseline for an added manifest). In new or changed dependencies require exact name@specifier in allowed_new_deps or the permitted workspace:* edge. Split names at the final @. Section moves also require approval. Removals require the old exact dep in the same allowlist. No semver range, URL, alias, patch, file or Git spec unless the existing baseline was not edited.
+  - Reject unapproved changes to packageManager, overrides, and dependency-affecting workspace options. Root setup exceptions T0-01 and root lockfile creation T0-01a are verified by their packet specs and reviewed by Hermes. For existing lockfiles ensure changed direct importer dependency blocks match changed manifest sections and declared specifiers, reject unrelated direct importer edits; allow transitive changes from approved additions. Scripts can compare the parsed key/specifier pairs and rely on frozen install for exact resolution. Print DEPS PASS or descriptive rejection and exit 1.
+  - Use the same temporary Git fixture builder and table-driven tests in guards.test.ts. Cases approved @scope/lib@1.2.3 -> pass; ^1.2.3 -> exit 1; undeclared exact pin -> exit 1; web→shared workspace:* -> pass; web→db workspace:* -> exit 1; unapproved removal -> exit 1; unrelated importer edit -> exit 1; approved direct pin plus resolver transitive change -> pass.
+acceptance:
+  - pnpm test scripts/guards.test.ts
+  - pnpm typecheck
+  - pnpm lint
+stop_if:
+  - An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

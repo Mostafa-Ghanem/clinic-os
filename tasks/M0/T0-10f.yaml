@@ -1,0 +1,38 @@
+id: T0-10f
+title: "Start the authenticated local API and close DB resources cleanly"
+model: hydrogen
+effort: high
+kind: integration
+depends_on:
+  - "T0-10c"
+branch: task/T0-10f
+objective: >-
+  Wire the real runtime to the authorized app factory with explicit environment config.
+files_allowed:
+  - "apps/api/src/index.ts"
+  - "apps/api/src/runtime-config.ts"
+  - "apps/api/src/runtime-config.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/architecture.md"
+  - "apps/api/src/app.ts"
+  - "packages/db/src/db.ts"
+  - "packages/db/src/migrate.ts"
+  - "docs/decisions/ADR-005.md"
+context: |-
+  The default bind is 127.0.0.1:3000. Default browser origin is http://127.0.0.1:5173. DB mode is pglite locally and postgres on production. The owner owns live enrollment policy; local bootstrap secret is optional.
+spec:
+  - |-
+    readRuntimeConfig(env) validates PORT 1..65535, CLINIC_AUTH_SECRET at least 32 chars and optional CLINIC_BOOTSTRAP_TOKEN at least 32. CLINIC_ORIGIN is an absolute HTTP(S) origin with no credentials/path/query/hash. Require HTTPS origin when NODE_ENV=production and require postgres mode with explicit restricted CLINIC_DATABASE_URL. Never include secret input values in error messages. Accept an omitted bootstrap token to disable owner registration.
+  - |-
+    Initialize one file-backed PGlite instance under worktree .turbo/clinic-pg; migrate through the same PGlite instance before serving. In postgres mode do not open a migration/admin URL. Pass auth deps into createApp. Close network listener then DB on SIGINT/SIGTERM and on startup failure. Keep parsing testable without importing the server entry. No plaintext credentials included in repo.
+  - |-
+    Cases default port 3000 pglite/origin allowed with synthetic secret, secret missing/short error, bootstrap omitted disables registration, origin path or userinfo denied, bad port 0 or 65536 denied, production mode with PGlite or HTTP denied, production HTTPS with explicit postgres URL passes, PG without URL denied. Also run app and auth integration suites including registration against the database helper.
+acceptance:
+  - "pnpm test apps/api/src/runtime-config.test.ts apps/api/src/app.test.ts apps/api/src/modules/auth/owner.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

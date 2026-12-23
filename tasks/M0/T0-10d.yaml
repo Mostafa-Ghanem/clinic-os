@@ -1,0 +1,41 @@
+id: T0-10d
+title: "Implement atomic secretary invite issue and acceptance"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-10a"
+  - "T0-10c"
+branch: task/T0-10d
+objective: >-
+  Issue digest-only invitations and consume each with its membership change in one transaction.
+files_allowed:
+  - "apps/api/src/modules/auth/invite.ts"
+  - "apps/api/src/modules/auth/invite-repo.ts"
+  - "apps/api/src/modules/auth/invite.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/data-model.md"
+  - "docs/decisions/ADR-005.md"
+  - "apps/api/src/modules/auth/instance.ts"
+  - "apps/api/src/lib/tenancy.ts"
+  - "packages/db/src/schema/invitations.ts"
+context: |-
+  Exports issueSecretaryInvite(scope,input,clock) and acceptSecretaryInvite(database,config,input,headers,clock). Scope is verified by T0-08. Input issue {email}; accept {clinicId,token,name?,password?}. No HTTP routes yet.
+spec:
+  - |-
+    Issue only if scope.role === 'owner'. Normalize email from strict validated input. Generate 32 random bytes via node:crypto encoded base64url, store SHA-256 Buffer digest, issuedAt and expiresAt = now + 24h, invitedBy from scope user, role secretary. Return only {clinicId,token,expiresAt} through caller after commit. No sending, logs or persistent plaintext token.
+  - |-
+    Accept only a canonical 43-character base64url token and valid UUIDv7 tenant candidate. Start runtime transaction in clinic_app with candidate scope, lock tenant + matching digest invite via SELECT FOR UPDATE, require clinic/issuer active and undeleted, unused, unrevoked and now < expiry. Return same 410 for absent, wrong clinic, invalid secret, used or expired when syntactically valid. Do not authorize other tenant access from candidate input.
+  - |-
+    Switch to clinic_auth on the same transaction. For existing identities require valid session for that exact email and user; failure is 403. Otherwise create via createIdentity with invitation email, supplied name and password and no session cookie. Switch back to clinic_app as required. Insert active secretary membership via conflict-safe insert; if already an active secretary with this user, treat as successful membership without duplication; if inactive/deleted or any other role exists, respond 409 without privilege changes or consuming. Set usedAt only after membership write or verified existing role. Return {clinicId,userId,role:'secretary'} after commit.
+  - |-
+    Cases fixed now 2026-12-23T09:00:00.000Z: expires 2026-12-24T09:00:00.000Z; raw token 43 chars and only digest stored; secretary issuance 403; wrong clinic/replay/exact expiry each 410; new user success creates sole A secretary; logged-in B identity with wrong email -> 403; existing same email plus valid session joins A without changing B; failure before membership commit leaves invite reusable and no new credential. CI-only concurrent accept on two DB connections yields one 200-equivalent success, one 410, one membership.
+acceptance:
+  - "pnpm test apps/api/src/modules/auth/invite.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

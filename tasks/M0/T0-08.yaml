@@ -1,0 +1,41 @@
+id: T0-08
+title: "Scope every clinic transaction to a verified membership"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T0-07a"
+  - "T0-09"
+branch: task/T0-08
+objective: >-
+  Give protected handlers one transaction-bound tenant entry point and verify role/context cleanup.
+files_allowed:
+  - "apps/api/src/lib/tenancy.ts"
+  - "apps/api/src/lib/tenancy.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/architecture.md"
+  - "docs/data-model.md"
+  - "packages/db/src/db.ts"
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/test/database.ts"
+  - "apps/api/src/lib/http.ts"
+context: |-
+  Export withTenant(database, clinicId, userId, run) and discoverMemberships(database,userId). User ID is supplied only by the server session; clinic ID is client-supplied candidate validated by idSchema. Callback sees {clinicId,userId,role,orm} and no role-switch method. Database uses the T0-06 interface.
+spec:
+  - |-
+    Open one transaction, setRole('clinic_app'), setLocal('app.clinic_id',clinicId), read active/undeleted user membership plus undeleted clinic with explicit predicates inside that transaction, and throw 403 if absent. Hold FOR SHARE on membership and clinic until the transaction ends so authorization keeps its meaning across concurrent updates. Call run inside the same transaction. Discovery uses separate txn, sets only user context, returns active memberships as {clinicId,role}[] sorted by clinicId and no names. For discovery itself, memberships supply candidates; guard still checks the clinic on every scoped request. RLS and membership validation solve different checks; keep both.
+  - |-
+    Use injected dependencies and do not carry ORM or membership context past completion. No session-wide SET or external effects while holding a transaction. Invalid clinic ID yields 400; invalid/missing session identity is handled by the caller as 401.
+  - |-
+    Local fixtures: A secretary and B doctor. A's call scoped to A obtains role secretary and reads only A; A with clinic B -> 403; inactive membership -> 403; deleted clinic -> 403; malformed clinic ID -> 400; discovery returns only [{clinicId:A,role:secretary}]; thrown callback rolls back its write, next unscoped clinic_app read sees zero after rollback and after commit.
+  - |-
+    CI-only test starts A and B role transactions concurrently on separate physical pg_backend_pid() values using a barrier in the callbacks with no timers. Each reads only its clinic. After finishing, a reused raw runtime connection under clinic_app with no GUC sees zero; verify role/setting cleanup after both commit and rollback. Test must run in postgres mode and be clearly skipped locally.
+acceptance:
+  - "pnpm test apps/api/src/lib/tenancy.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

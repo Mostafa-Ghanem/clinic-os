@@ -1,0 +1,47 @@
+id: T0-01
+title: "Define the pnpm workspace and root toolchain"
+model: luna
+effort: max
+kind: config
+depends_on: []
+branch: task/T0-01
+objective: >-
+  Create the workspace configuration with fixed scripts and tool versions.
+files_allowed:
+  - "package.json"
+  - "pnpm-workspace.yaml"
+  - "turbo.json"
+  - "tsconfig.json"
+  - "biome.json"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/architecture.md"
+  - "docs/decisions/ADR-004.md"
+context: |-
+  Use scope @clinic-os. Name the private root clinic-os and set type module, packageManager pnpm@11.17.0 and engines.node >=24.0.0 <25. Workspace patterns are apps/* and packages/*. Workspaces get manifests when they gain files.
+spec:
+  - |-
+    Root scripts use typecheck = tsc --noEmit; lint = biome check .; test = vitest run --no-file-parallelism --maxWorkers=1 --testTimeout=20000 --hookTimeout=30000; build = turbo run build --concurrency=1; verify = node --experimental-strip-types scripts/verify.ts; check-scope and check-deps use the same Node switch and their namesake files. T0-03 adds these script files.
+  - |-
+    Pin the root devDependencies from allowed_new_deps. Use a single pnpm workspace lockfile; do not create it in this packet. Set pnpm strictPeerDependencies true in pnpm-workspace.yaml. Treat install script approvals as explicit; no browser or optional platform downloads beyond pnpm's normal locked native tool dependencies.
+  - |-
+    tsconfig uses target ES2023, lib ES2023/DOM/DOM.Iterable, types node, module ESNext, moduleResolution Bundler, jsx react-jsx, strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes, verbatimModuleSyntax, resolveJsonModule, allowImportingTsExtensions, erasableSyntaxOnly, skipLibCheck and noEmit. Include scripts/**/*.ts, apps/**/*.ts[x], packages/**/*.ts[x] via separate globs. Exclude dist, node_modules, coverage.
+  - |-
+    Turbo defines build with dependsOn ['^build'] and outputs ['dist/**']; only workspace web implements a build in M0. Biome uses recommended lint, formatter (2 spaces, LF, double quotes, semicolons as needed), excludes docs, tasks, lockfile, migrations and generated dirs.
+  - |-
+    Static case imports the JSON data and asserts private root, Node engine, pinned pnpm, strict TS, expected test command, and Turbo dist output. No package install at this step.
+acceptance:
+  - "node -e \"const p=require('./package.json');const t=require('./tsconfig.json');const b=require('./turbo.json');const m=require('./biome.json');if(p.private!==true||p.packageManager!=='pnpm@11.17.0'||p.engines.node!=='>=24.0.0 <25'||!p.scripts.test.includes('--maxWorkers=1')||t.compilerOptions.strict!==true||t.compilerOptions.noUncheckedIndexedAccess!==true||b.tasks.build.outputs[0]!=='dist/**'||m.linter.enabled!==true)process.exit(1);console.log('workspace configuration OK')\""
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps:
+  - "turbo@2.11.17"
+  - "typescript@6.0.3"
+  - "@types/node@24.19.5"
+  - "@biomejs/biome@2.6.12"
+  - "dependency-cruiser@18.9.1"
+  - "yaml@2.9.1"
+  - "vitest@5.1.2"
+  - "@vitest/coverage-v8@5.1.2"
+reviewer: haiku

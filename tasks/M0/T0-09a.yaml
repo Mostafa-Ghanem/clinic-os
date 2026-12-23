@@ -1,0 +1,36 @@
+id: T0-09a
+title: "Compose the Hono app and loopback server"
+model: luna
+effort: max
+kind: mechanical
+depends_on:
+  - "T0-09"
+branch: task/T0-09a
+objective: >-
+  Expose health and a reusable app factory without listening during tests.
+files_allowed:
+  - "apps/api/src/app.ts"
+  - "apps/api/src/index.ts"
+  - "apps/api/src/app.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/api/src/lib/http.ts"
+  - "apps/api/package.json"
+  - "docs/conventions.md"
+context: |-
+  Use the Hono HTTP helpers from T0-09. App construction is independent from the network. index.ts is the only application listener. T0-10c integrates authentication and database lifecycles later.
+spec:
+  - |-
+    Export createApp({logger}) in app.ts. Install requestContext and error handlers before routes; GET /health returns 200 JSON {data:{status:'ok'}} and does not touch the DB. Unmatched routes return 404 with NOT_FOUND envelope.
+  - |-
+    Use @hono/node-server serve at hostname 127.0.0.1, port 3000 by default. Optional PORT must be digits and 1–65535. SIGINT/SIGTERM closes listener. Configure logger to emit only the structured request record.
+  - |-
+    Test GET /health 200 exact body and request ID matches requestIdSchema; GET /missing 404 with NOT_FOUND/errors.notFound and ID equal to response header. No test helper endpoints in the application.
+acceptance:
+  - "pnpm test apps/api/src/app.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

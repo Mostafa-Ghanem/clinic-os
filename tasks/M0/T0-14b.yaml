@@ -1,0 +1,39 @@
+id: T0-14b
+title: "Implement the tenant-scoped service repository"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T0-14"
+  - "T0-14a"
+  - "T0-08"
+branch: task/T0-14b
+objective: >-
+  Provide only transaction-bound writes and reads for the services reference.
+files_allowed:
+  - "apps/api/src/modules/services/repo.ts"
+  - "apps/api/src/modules/services/repo.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/services.ts"
+  - "packages/db/src/schema/services.ts"
+  - "packages/db/src/schema/audit.ts"
+  - "apps/api/src/lib/tenancy.ts"
+context: |-
+  Repo functions receive the T0-08 scope, never a pool. Use Drizzle query builder for simple mutations and member lookups; complex list aggregation may use parameterized SQL in repo.ts. All operations carry explicit scope.clinicId even with RLS.
+spec:
+  - |-
+    Export findService(scope,id), lockService(scope,id) (FOR UPDATE), listServices(scope,{page,pageSize}), writeService(scope,data) for insert, patchService(scope,id,payload), syncProviders(scope,serviceId,providerIds,now,newId), and addServiceAudit(scope,event). Only persisted columns belong to SQL read and write shapes. Use active service predicates and sorted active providerIds. List sort descending created_at, id; return count and page from one statement (count over snapshot including empty pages). For empty or absent joins return [] providerIds. Map timestamps to exact UTC millisecond strings.
+  - |-
+    Provider IDs must reference active providers and active memberships in scope. Resolve all IDs before changing assignments and take share locks on matching provider and membership rows; count mismatch -> AppError VALIDATION_ERROR details [{path:'body.providerIds',code:'unknown_provider'}]. Soft-delete removed links and reactivate matching pair rows from the unique index. Preserve existing nondeleted pair IDs. An empty submission clears all links.
+  - |-
+    Audit uses A-base auditLog and actorId from scope. Caller supplies action and JSON diff. Repo does not decide permission or open a transaction. Test seeded A service and B service: A find B undefined, A list total 1, page 2 returns [] with total 1; link B provider fails 400 and stores no link; A link → clear → re-add keeps same link id and yields sorted IDs. With two equal created_at values in A, higher UUID sorts first.
+acceptance:
+  - "pnpm test apps/api/src/modules/services/repo.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

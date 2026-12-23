@@ -1,0 +1,36 @@
+id: T0-14c
+title: "Implement transactional service CRUD and audit events"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T0-14b"
+branch: task/T0-14c
+objective: >-
+  Use the repository to build deterministic, auditable business behavior.
+files_allowed:
+  - "apps/api/src/modules/services/service.ts"
+  - "apps/api/src/modules/services/service.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/api/src/modules/services/repo.ts"
+  - "packages/shared/src/services.ts"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+context: |-
+  Export list, get, create, patch and remove functions under a factory that injects clock():Date and newId():string (index composes with uuid.v7). All receive a scoped transaction. Repository handles SQL details. The guard owns permission and transaction scope.
+spec:
+  - |-
+    Create assigns a new ID, writes validated fields and links, inserts exactly one audit create event with diff_json {before:null,after:<service DTO>}. Patch locks live row, applies only explicitly present fields, updates timestamp, optionally syncs links, and records one update with {before,after}. Compare observable values ignoring updatedAt and treat identical requests as successful no-op with no audit or timestamp change. Remove locks live row, soft-deletes service and links, and records delete {before,after:null}. No hard deletes.
+  - |-
+    Any missing, cross-clinic or soft-deleted service looked up in a valid scope -> 404. Map unique index services_name_uq SQLSTATE 23505 to 409 including wrapped cause; unexpected database failures bubble to 500. Do not catch failures inside the transaction in a way that commits partial mutations.
+  - |-
+    Fixed time tests: create consultation duration 30 price 125050 -> exactly those fields and audit count 1; patch price to 130000 -> before/after values and audit count 2; same patch again -> count 2 and timestamp unchanged; delete -> active GET 404, audit count 3 and stored deleted_at set. Duplicate Arabic name A -> 409; same name B -> success. Inject audit write failure via repository collaborator and after rollback assert zero service, links and audit rows for that create.
+acceptance:
+  - "pnpm test apps/api/src/modules/services/service.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

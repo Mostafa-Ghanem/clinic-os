@@ -1,0 +1,39 @@
+id: T0-12b
+title: "Render the three Arabic RTL route shells"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T0-12a"
+branch: task/T0-12b
+objective: >-
+  Build the Arabic default doctor, reception and public booking entry shells.
+files_allowed:
+  - "apps/web/src/main.tsx"
+  - "apps/web/src/router.tsx"
+  - "apps/web/src/shell.tsx"
+  - "apps/web/src/styles.css"
+  - "apps/web/src/shell.test.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/conventions.md"
+  - "packages/i18n/src/index.ts"
+  - "apps/web/vite.config.ts"
+context: |-
+  Use code-based createRootRoute/createRoute/createRouter; export makeRouter(locale,history?) for tests. Use one QueryClient outside render. Route shape: '/' redirects to '/app'; '/app', '/reception', '/book/$clinicSlug' load separate shell views. Query retry false for contract errors. Each route has an h1 and Arabic def. locale from document boot.
+spec:
+  - |-
+    Implement minimal semantic header/main with logical spacing and a skip-to-content link using app.home, sizing to a single readable column on mobile. Shell props {locale,section,children?}; include lang/dir, localized title and an LTR treatment for slug if displayed. Titles ar app.doctor=لوحة الطبيب, app.reception=الاستقبال, app.booking=حجز موعد. No feature content, patient state, icons, fonts or images. Keep language switch local to React and synchronize document lang, dir and title; both catalog languages are selectable.
+  - |-
+    CSS @import 'tailwindcss'; include @source '../../../packages/ui/src'; use white/slate surfaces, system font and visible focus. No service worker or application storage. QueryClient initialized once and provided at app mount.
+  - |-
+    Test SSR shell rendering for each route title/RTL and English reception heading/LTR. Use createMemoryHistory to match URL /book/demo-a and verify clinicSlug demo-a, and assert /app and /reception resolve their real route IDs. Production Vite build must succeed. Interactive browser check is deferred.
+acceptance:
+  - "pnpm test apps/web/src/shell.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

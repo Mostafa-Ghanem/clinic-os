@@ -1,0 +1,46 @@
+id: T0-10b
+title: "Integrate transaction-bound Better Auth sessions"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-10"
+  - "T0-08"
+  - "T0-09a"
+branch: task/T0-10b
+objective: >-
+  Expose narrow server functions for creating an identity, signing in and handling termination of a session.
+files_allowed:
+  - "apps/api/package.json"
+  - "pnpm-lock.yaml"
+  - "apps/api/src/modules/auth/instance.ts"
+  - "apps/api/src/modules/auth/instance.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/decisions/ADR-005.md"
+  - "docs/data-model.md"
+  - "packages/db/src/db.ts"
+  - "packages/db/src/schema/auth.ts"
+  - "packages/db/src/schema/staff.ts"
+context: |-
+  Use @better-auth/drizzle-adapter directly with provider:'pg', explicit four-table schema and transaction:false. Higher-level flows are responsible for the transaction and role. Prefer imports from better-auth and the official server API. Better Auth config basePath '/v1/auth', baseURL trustedOrigin, trustedOrigins [trustedOrigin], secret from explicit config, emailAndPassword enabled, autoSignIn:false, minPasswordLength 12, maxPasswordLength 128, advanced.database.generateId calling uuid.v7. Database session cookies, cookie cache disabled, 7-day expiry, 1-day update age, HttpOnly, SameSite=Lax, Secure for https.
+spec:
+  - |-
+    Export createIdentity(tx, config, {name,email,password}) -> {id,email}, signIn(tx, config, body, headers) -> {userId,cookies}, readSession(tx,config,headers) -> {userId,email}|null and terminate(tx,config,headers) -> {cookies}. Each takes an existing transaction in clinic_auth role. Do not return session tokens or credentials in JSON. Guard uniqueness by checking actual user creation via a per-call user.create.after database hook; distinguish synthetic duplicate response from inserted user. Never override Better Auth cryptographic functions.
+  - |-
+    Use auth.api.signUpEmail, signInEmail, getSession and signOut; use asResponse only where cookies need forwarding via getSetCookie. Invalidate the database session on sign-out. Map rejected credentials to 401, duplicate identity to 409, propagate unexpected adapter errors so the HTTP handler responds 500 safely. Do not catch raw SQL errors as success. Auth service calls do not by themselves constitute a rate limit; the HTTP boundary supplies it.
+  - |-
+    Construct the fixture email from local part owner-a, String.fromCharCode(64) and domain example.test. Use Synthetic-test-123 as a fixture password. Identity is UUIDv7, no signup session; correct credentials -> one opaque cookie containing HttpOnly and SameSite=Lax; wrong password and missing cookie -> 401 and null respectively; stored accounts credentials differ from plaintext; terminate makes the prior cookie read null. A forced rollback after createIdentity leaves zero rows for the email. Test duplicate maps 409 and preserves original account.
+acceptance:
+  - "pnpm install --frozen-lockfile"
+  - "pnpm test apps/api/src/modules/auth/instance.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps:
+  - "better-auth@1.7.31"
+  - "@better-auth/drizzle-adapter@1.7.31"
+  - "@better-auth/core@1.7.31"
+  - "@better-auth/utils@0.5.3"
+reviewer: haiku

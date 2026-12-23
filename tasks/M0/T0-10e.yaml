@@ -1,0 +1,35 @@
+id: T0-10e
+title: "Expose scoped invitation routes"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-10d"
+  - "T0-11"
+branch: task/T0-10e
+objective: >-
+  Wire invitation issue and acceptance to the explicit HTTP API.
+files_allowed:
+  - "apps/api/src/modules/auth/routes.ts"
+  - "apps/api/src/modules/auth/invite-routes.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/api/src/modules/auth/invite.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/lib/http.ts"
+  - "docs/conventions.md"
+context: |-
+  POST /v1/clinics/:clinicId/staff-invitations issues a secretary invitation through permission staff:invite. POST /v1/auth/accept-invite accepts {clinicId,token,name?,password?}. The API returns the issued token to the authorized owner once for manual delivery in the local demo.
+spec:
+  - |-
+    Apply the same exact-Origin mutation check before reading request bodies. Use a dedicated bounded app-local accept limiter using the same mechanism in T0-10c, keyed by action and clinicId, 5 starts per 15 minutes. Validate strict bodies; optional name/password must appear together and obey owner fields. A valid existing session uses invitation email rather than client email. Successful response uses data envelope with 201 issue, 200 accept. /v1/auth remains explicit allowlist. Forward no tokens into audit or logs.
+  - |-
+    HTTP tests use A owner and B owner plus A secretary cookies: anonymous issue -> 401, secretary issue -> 403, A owner posting B -> 403, A owner issue -> 201 with A and expiry, wrong origin -> 403, random valid token -> 410, valid accept -> 200 with A/secretary, replay -> 410. Assert A membership exists and B does not for newly invited user.
+acceptance:
+  - "pnpm test apps/api/src/modules/auth/invite-routes.test.ts apps/api/src/modules/auth/owner.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

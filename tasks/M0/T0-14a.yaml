@@ -1,0 +1,35 @@
+id: T0-14a
+title: "Define strict shared service input and output contracts"
+model: hydrogen
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-05"
+branch: task/T0-14a
+objective: >-
+  Define the shared contract for reference service CRUD.
+files_allowed:
+  - "packages/shared/src/services.ts"
+  - "packages/shared/src/services.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "packages/shared/src/base.ts"
+  - "docs/data-model.md"
+  - "docs/conventions.md"
+context: |-
+  Service = {id,nameAr,nameEn,kind,durationMin,pricePiastres,onlineVisible,providerIds,createdAt,updatedAt}. nameEn is nullable. kind is consultation|follow_up|procedure. Public visibility stored in onlineVisible; public endpoint itself is M2. No clinicId or deletedAt in response DTO.
+spec:
+  - |-
+    Export serviceKindSchema, serviceCreateSchema, servicePatchSchema, serviceSchema and serviceListSchema. Strict create object: trimmed nameAr 1–120, nameEn defaults null (blank nonnull fails), kind required, durationMin integer 5..240 divisible by 5, pricePiastres moneySchema, onlineVisible defaults false, providerIds defaults [] with max 50 distinct UUIDv7s; preserve input order in validation and canonicalize sorted order on output persistence.
+  - |-
+    Patch accepts the same fields optional without applying create defaults; at least one defined key required; explicit nameEn:null and providerIds:[] clear those values. Strict output expects all keys and reuses exact base schemas. List fields are data array, page 1..1000000, pageSize 1..100 and nonnegative safe-integer total. Export corresponding inferred types.
+  - |-
+    Cases create {nameAr:'  كشف  ',kind:'consultation',durationMin:30,pricePiastres:125050} -> nameAr 'كشف', nameEn:null, onlineVisible:false, providerIds:[]. Duration 7, 241, price -1, repeated providerIds, blank nameAr, unrecognized kind and injected clinicId all fail. Patch {} fails; {nameEn:null,providerIds:[]} parses without extra defaults. List {data:[],page:1,pageSize:20,total:0} passes.
+acceptance:
+  - "pnpm test packages/shared/src/services.test.ts --coverage.enabled --coverage.include=packages/shared/src/services.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

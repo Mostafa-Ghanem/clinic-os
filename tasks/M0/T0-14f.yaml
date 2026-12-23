@@ -1,0 +1,46 @@
+id: T0-14f
+title: "Wire the services list and mutations into the staff UI"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T0-14d"
+  - "T0-14e"
+  - "T0-12c"
+  - "T0-10e"
+  - "T0-10f"
+  - "T0-04"
+branch: task/T0-14f
+objective: >-
+  Make the reference services screen usable through the normal signed-in workflow.
+files_allowed:
+  - "apps/web/src/features/services/page.tsx"
+  - "apps/web/src/features/services/page.test.tsx"
+  - "apps/web/src/router.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/web/src/features/services/api.ts"
+  - "apps/web/src/features/services/form.tsx"
+  - "apps/web/src/clinic-session.tsx"
+  - "packages/ui/src/data.tsx"
+  - "packages/ui/src/overlays.tsx"
+  - "packages/i18n/src/ar.json"
+context: |-
+  Route '/app/clinics/$clinicId/services' linked by /app staff panel for its selected clinic. TanStack Query key ['services',clinicId,page]. Default page 1 and pageSize 20. Reuse UI components and catalog labels.
+spec:
+  - |-
+    Resolve session before mounting a query for the route clinic; on missing session show sign-in link to /app, on missing membership or no services:read show errors.forbidden and skip the query. Show mutation controls for memberships with services:write (owner) and read-only list for supported sessions with services:read. Server guard remains authoritative. Clear clinic-specific stale state on change. Present loading, empty, error, table (name, duration, price, online status) and previous/next as appropriate.
+  - |-
+    Create/Edit form runs matching client mutation, confirms delete through Dialog, displays success Toast and invalidates only that clinic's service keys. On deletion of last row in a later page decrement page after invalidation. Preserve error state and entered values on conflict. Use same locale across UI, role permission booleans derive from the approved permission matrix.
+  - |-
+    SSR tests Arabic table label الخدمات and fixture كشف with 30/125050 displayed as 1250.50 in EGP using the locale's format; empty text لا توجد خدمات; permission denied for a foreign clinic; secretary sees no edit controls, owner sees them. Mock API responses prove query-key invalidation targets only A, and page selection respects total; preserve fallback route and gallery tests.
+  - |-
+    Run full local verify and supply the owner a reproducible reference demo and non-owner negative control evidence. Browser interaction remains deferred. Require a green hosted PostgreSQL 16 run and owner phase signoff as specified in the runbook before M1.
+acceptance:
+  - "pnpm test apps/web/src/features/services/page.test.tsx apps/web/src/shell.test.tsx"
+  - "pnpm verify --all"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

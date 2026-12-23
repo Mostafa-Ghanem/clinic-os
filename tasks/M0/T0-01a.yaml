@@ -1,0 +1,38 @@
+id: T0-01a
+title: "Capture the root lockfile and smoke-test the toolchain"
+model: luna
+effort: max
+kind: mechanical
+depends_on:
+  - "T0-01"
+branch: task/T0-01a
+objective: >-
+  Make the root toolchain installable and prove that TypeScript, Biome and Vitest actually run.
+files_allowed:
+  - "pnpm-lock.yaml"
+  - "scripts/bootstrap.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "package.json"
+  - "pnpm-workspace.yaml"
+  - "tsconfig.json"
+  - "biome.json"
+  - "turbo.json"
+  - "docs/decisions/ADR-004.md"
+context: |-
+  Node 24.19.0 and pnpm 11.17.0 are the reference versions. Use the coordinator-provided toolchain. The repo already ignores node_modules, .turbo and coverage.
+spec:
+  - |-
+    Create an actual Vitest test that reads package.json, pnpm-workspace.yaml and tsconfig.json from the repo root using node:fs and yaml. Check packageManager equals pnpm@11.17.0, workspace packages are exactly ['apps/*','packages/*'], strict and noUncheckedIndexedAccess are true, and the test command includes --no-file-parallelism.
+  - |-
+    Run pnpm install --lockfile-only, then pnpm install --frozen-lockfile. Confirm there is one root lockfile, with root direct deps equal to package.json. No downloaded browsers, setup hooks or global installs. Commit only the two allowed files.
+acceptance:
+  - "pnpm install --frozen-lockfile"
+  - "pnpm typecheck"
+  - "pnpm lint"
+  - "pnpm test scripts/bootstrap.test.ts"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

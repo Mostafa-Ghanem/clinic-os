@@ -1,0 +1,37 @@
+id: T0-07
+title: "Migrate clinics, branches and rooms with isolation"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-06a"
+branch: task/T0-07
+objective: >-
+  Create clinic locations with policy and clause-level evidence in the same task.
+files_allowed:
+  - "packages/db/src/schema/locations.ts"
+  - "packages/db/drizzle/0001_locations.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/locations.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/data-model.md"
+  - "packages/db/test/database.ts"
+  - "packages/db/drizzle/0000_roles.sql"
+context: |-
+  Use exact clinics, branches and rooms rows from docs/data-model.md. Import from @clinic-os/db/schema/locations using exports clinics, branches, rooms. Journal idx 1. Use fixed test IDs 018f0f0f-0000-7000-8000-000000000001 and ...0002 for clinics A and B; use distinct suffixes for each table's IDs.
+spec:
+  - |-
+    Create tables in parent order, matching types/defaults and constraints. For the coordinate CHECK require both IS NOT NULL in the valid range arm so partial coordinates are rejected. Add tenant_isolation USING and WITH CHECK, ENABLE/FORCE, and grant SELECT, INSERT, UPDATE to clinic_app only on each tenant table.
+  - |-
+    Under an authorized scoped A transaction seed clinic A (slug demo-a), branch A (name Default) and room A (consultation); do equivalent for B. For each of the three tables SELECT unfiltered under A returns just A and unscoped returns no rows. UPDATE B returns rowCount=0. INSERT a fresh valid B-key fixture while scoped A fails 42501; for clinics attempt a fresh clinic C ID. Under A, insert an A-key room pointing to a B branch and expect 23503. Delete attempt fails 42501. Assert current role, ownership/RLS and grants as specified in data model.
+  - |-
+    Also assert duplicate slug demo-a under admin fails 23505 and partially null coordinates fail 23514. Assert successful scoped default clinic currency EGP and room kind consultation.
+acceptance:
+  - "pnpm test packages/db/test/locations.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

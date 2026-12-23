@@ -1,0 +1,35 @@
+id: T0-10
+title: "Migrate Better Auth session, account and verification tables"
+model: hydrogen
+effort: high
+kind: security
+depends_on:
+  - "T0-07b"
+branch: task/T0-10
+objective: >-
+  Make Better Auth core storage available to the auth DB role.
+files_allowed:
+  - "packages/db/src/schema/auth.ts"
+  - "packages/db/drizzle/0004_auth.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/auth-schema.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/staff.ts"
+  - "packages/db/test/database.ts"
+context: |-
+  The users table already exists. Schema shapes for sessions, accounts and verifications are in docs/data-model.md. Journal idx 4. The adapter consumes property keys camelCase with exports {user:users, session:sessions, account:accounts, verification:verifications}.
+spec:
+  - |-
+    Mirror the Better Auth fields exactly, including nullable OAuth fields for adapter compatibility. Use Postgres uuid IDs and timestamptz, with Date mapping for Better Auth. Grant only clinic_auth SELECT, INSERT, UPDATE and DELETE. Use no tenant policies for these global tables. Table owner is always the separate migration actor.
+  - |-
+    Under clinic_auth insert a user, credential account (providerId credential), session and verification. Get exact counts 1 each; inserting duplicate token and provider/account tuple fails 23505, nonexistent user id in accounts fails 23503, deleting the test user removes account and session (counts 0) and leaves verification (count 1). Under clinic_app assert SELECT on each global table fails 42501 and auth role cannot select clinics. Use placeholders for fixture credentials.
+acceptance:
+  - "pnpm test packages/db/test/auth-schema.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

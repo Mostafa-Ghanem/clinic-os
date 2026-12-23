@@ -1,0 +1,37 @@
+id: T0-14d
+title: "Expose the reference service CRUD HTTP endpoints"
+model: hydrogen
+effort: xhigh
+kind: security
+depends_on:
+  - "T0-14c"
+  - "T0-11"
+branch: task/T0-14d
+objective: >-
+  Connect scoped CRUD to Hono with explicit permissions and API evidence.
+files_allowed:
+  - "apps/api/src/modules/services/routes.ts"
+  - "apps/api/src/modules/services/services.test.ts"
+  - "apps/api/src/app.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/lib/http.ts"
+  - "apps/api/src/modules/services/service.ts"
+  - "packages/shared/src/services.ts"
+  - "docs/conventions.md"
+context: |-
+  /v1/clinics/:clinicId/services list/create; /:serviceId get/patch/delete. Use requirePermission from T0-11 and the strict T0-14a Zod supports. Routes import service, never repo.
+spec:
+  - |-
+    GET list + GET by id require services:read. POST/PATCH/DELETE require services:write and exact Origin before invoking guard. Parse pagination from single-valued query keys (reject duplicates), parse clinic/service UUIDv7 path and strict JSON using HTTP helper. POST returns 201 {data:service} with Location relative staff URL; GET/PATCH 200 {data:service}; list 200 {data,page,pageSize,total}; DELETE 204 empty. Register in createApp only with runtime dependencies configured.
+  - |-
+    HTTP test synthetic A owner, A secretary and B owner uses app.request with valid cookies and Origin: anonymous 401; secretary GET empty list 200, POST 403; A owner POST duration 7 -> 400 with body.durationMin, valid price 125050 -> 201 and Location; A GET list total=1; B owner requests A clinic -> 403, requests own clinic with A service ID -> 404; duplicate A name -> 409; PATCH nameEn null and price 130000 -> 200; DELETE -> 204 with empty body, later GET -> 404. Verify no-store and fresh X-Request-Id. Test wrong Origin 403. Count only three corresponding successful mutation audits.
+acceptance:
+  - "pnpm test apps/api/src/modules/services/services.test.ts apps/api/src/app.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

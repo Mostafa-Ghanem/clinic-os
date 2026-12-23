@@ -1,0 +1,35 @@
+id: T0-13c
+title: Expose the local UI component gallery
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - T0-13a
+  - T0-12c
+branch: task/T0-13c
+objective: Render all seven components in a local-only gallery.
+files_allowed:
+  - apps/web/package.json
+  - pnpm-lock.yaml
+  - apps/web/src/router.tsx
+  - apps/web/src/routes/ui-demo.tsx
+  - apps/web/src/routes/ui-demo.test.tsx
+files_readonly:
+  - AGENTS.md
+  - packages/ui/src/controls.tsx
+  - packages/ui/src/data.tsx
+  - packages/ui/src/overlays.tsx
+  - packages/i18n/src/ar.json
+context: Add @clinic-os/ui workspace:* to web and refresh the lockfile. Register /dev/ui only when import.meta.env.DEV is true. Ensure the root TypeScript check knows the Vite env via /// <reference types="vite/client" /> in the router file or a type import in that file.
+spec:
+  - Render button حفظ via services.save, input الاسم, select اختيار, editable Gregorian date starting 2024-02-29, DataTable with one demo row, controlled Dialog opened by trigger فتح and Toast triggered by a button. Supply labels from i18n and show Arabic RTL. Gallery never changes API data.
+  - Tests use SSR to assert h1 عرض المكونات, Arabic input labels, fieldset, table, dialog trigger and toast trigger; demonstrate build succeeds. Local browser and keyboard controls deferred. Guard route creation so it is absent from dev=false router; test the registration flag through injected makeRouter option or a pure route builder parameter.
+acceptance:
+  - pnpm install --frozen-lockfile
+  - pnpm test apps/web/src/routes/ui-demo.test.tsx
+  - pnpm --filter @clinic-os/web build
+  - pnpm typecheck
+stop_if:
+  - An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: haiku

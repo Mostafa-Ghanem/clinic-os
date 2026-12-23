@@ -1,0 +1,41 @@
+id: T0-13
+title: "Implement accessible input primitives"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T0-12b"
+branch: task/T0-13
+objective: >-
+  Provide the reference Button, Input and Select components without downloading a browser.
+files_allowed:
+  - "packages/ui/package.json"
+  - "packages/ui/src/controls.tsx"
+  - "packages/ui/src/controls.test.tsx"
+  - "pnpm-lock.yaml"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/conventions.md"
+  - "packages/i18n/src/ar.json"
+  - "docs/decisions/ADR-004.md"
+context: |-
+  Create private ESM @clinic-os/ui with exports "./*": "./src/*.tsx". Runtime react and radix-ui with approved exact pins, dev @types/react, react-dom and @types/react-dom for SSR tests. Follow shadcn contract style via owned source with composed classes, native semantics and logical spacing. Radix is used in T0-13a. Do not run the shadcn generator.
+spec:
+  - |-
+    Export Button with native button props and variant default|secondary|danger, defaults type='button' and default variant. Forward disabled and className and support refs using React 19 props. Input wraps a label and native input using id or useId, label and optional error; error uses aria-describedby and aria-invalid. Select wraps label and native select using controlled props and options shaped {value,label,disabled?}; caller supplies choose label. Keep built-in arbitrary class variants out.
+  - |-
+    SSR tests: Button label حفظ, type button, disabled true; submit button type submit; Input id patient and label الاسم linked by for=patient, aria-invalid true and error text; native Select id kind with option values consult/follow, selected follow, localized chosen label. Verify disabled propagates and a visible focus style exists.
+acceptance:
+  - "pnpm install --frozen-lockfile"
+  - "pnpm test packages/ui/src/controls.test.tsx"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps:
+  - "react@19.3.1"
+  - "@types/react@19.3.4"
+  - "react-dom@19.3.1"
+  - "@types/react-dom@19.3.0"
+  - "radix-ui@1.9.1"
+reviewer: haiku
