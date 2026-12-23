@@ -1,5 +1,5 @@
 id: T0-10
-title: "Migrate Better Auth session, account and verification tables"
+title: "Migrate Better Auth, sign-in limit and password reset tables"
 model: hydrogen
 effort: high
 kind: security
@@ -7,7 +7,7 @@ depends_on:
   - "T0-07b"
 branch: task/T0-10
 objective: >-
-  Make Better Auth core storage available to the auth DB role.
+  Create every global credential table in one migration, available only to the auth DB role.
 files_allowed:
   - "packages/db/src/schema/auth.ts"
   - "packages/db/drizzle/0004_auth.sql"
@@ -19,12 +19,14 @@ files_readonly:
   - "packages/db/src/schema/staff.ts"
   - "packages/db/test/database.ts"
 context: |-
-  The users table already exists. Schema shapes for sessions, accounts and verifications are in docs/data-model.md. Journal idx 4. The adapter consumes property keys camelCase with exports {user:users, session:sessions, account:accounts, verification:verifications}.
+  The users table already exists. Schema shapes for sessions, accounts and verifications are in docs/data-model.md. Journal idx 4. The adapter consumes property keys camelCase with exports {user:users, session:sessions, account:accounts, verification:verifications}. Also create sign_in_limits and staff_password_resets from the "Clinic administration and credentials" section and export signInLimits and staffPasswordResets from auth.ts. They are not part of the adapter mapping. No code uses them until M1. They live here so that M1 administration does not wait for the clinical migrations.
 spec:
   - |-
     Mirror the Better Auth fields exactly, including nullable OAuth fields for adapter compatibility. Use Postgres uuid IDs and timestamptz, with Date mapping for Better Auth. Grant only clinic_auth SELECT, INSERT, UPDATE and DELETE. Use no tenant policies for these global tables. Table owner is always the separate migration actor.
   - |-
     Under clinic_auth insert a user, credential account (providerId credential), session and verification. Get exact counts 1 each; inserting duplicate token and provider/account tuple fails 23505, nonexistent user id in accounts fails 23503, deleting the test user removes account and session (counts 0) and leaves verification (count 1). Under clinic_app assert SELECT on each global table fails 42501 and auth role cannot select clinics. Use placeholders for fixture credentials.
+  - |-
+    Grant clinic_auth SELECT, INSERT, UPDATE and DELETE on sign_in_limits, and SELECT, INSERT and UPDATE without DELETE on staff_password_resets. Grant nothing on either to clinic_app or clinic_public. Seed clinics A and B with an owner membership and a doctor membership each. Under clinic_auth a reset for the A doctor issued by the A owner succeeds. The same reset issued by the B owner -> 23503. A second live reset for that user -> 23505, and it succeeds once the first has revoked_at set. expires_at equal to created_at -> 23514, and consumed_at with revoked_at both set -> 23514. DELETE on a reset -> 42501. A repeated (scope,subject_digest) -> 23505, attempts -1 -> 23514, scope account -> 23514. Under clinic_app and clinic_public SELECT and INSERT on both tables -> 42501.
 acceptance:
   - "pnpm test packages/db/test/auth-schema.test.ts"
   - "pnpm typecheck"
