@@ -16,10 +16,12 @@ import {
   canReadConsents,
   canWriteConsents,
   consentDetailKey,
+  consentHasNextPage,
   consentListKey,
   emptyConsentChoices,
   getConsent,
   invalidateConsentList,
+  listConsents,
   needsGuardian,
 } from "./consents.tsx"
 import { patientDetailKey } from "./file.tsx"
@@ -239,6 +241,30 @@ describe("consent form and guardian boundary", () => {
     expect(
       client.getQueryState(consentListKey(CLINIC_B, PATIENT_ID))?.isInvalidated,
     ).toBe(false)
+  })
+})
+
+describe("consent list paging", () => {
+  it("requests the second page with the server page size", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        jsonResponse({ data: [], page: 2, pageSize: 20, total: 21 }, 200),
+      )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const list = await listConsents(CLINIC, PATIENT_ID, 2)
+
+    const url = String(fetchMock.mock.calls[0]?.[0])
+    expect(url).toContain("page=2")
+    expect(url).toContain("pageSize=20")
+    expect(list.page).toBe(2)
+  })
+
+  it("enables next only while more consents remain", () => {
+    expect(consentHasNextPage(1, 21)).toBe(true)
+    expect(consentHasNextPage(2, 21)).toBe(false)
+    expect(consentHasNextPage(1, 20)).toBe(false)
   })
 })
 

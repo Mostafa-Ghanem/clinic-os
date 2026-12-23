@@ -49,7 +49,10 @@ const LANE_NAV = [
   referenceNav,
 ] as const
 
-const LANE_ROUTES = [
+// Lanes that need no locale ignore the second argument.
+type LaneRouteBuilder = (root: AnyRoute, locale: Locale) => readonly AnyRoute[]
+
+const LANE_ROUTES: readonly LaneRouteBuilder[] = [
   buildPatientsRoutes,
   buildSchedulingRoutes,
   buildMedicalRoutes,
@@ -157,7 +160,7 @@ export function makeRouter(
     : []
 
   const laneRoutes: readonly AnyRoute[] = LANE_ROUTES.flatMap((build) =>
-    build(rootRoute),
+    build(rootRoute, locale),
   )
 
   const routeTree = rootRoute.addChildren([
