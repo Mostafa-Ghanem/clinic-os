@@ -242,6 +242,7 @@ describe("billing reversals (refunds and voids)", () => {
       billing.listLedger(s, PATIENT_A, { page: 1, pageSize: 20 }),
     )
     expect(l1.balancePiastres).toBe(5000)
+    expect(l1.charges[0]?.outstandingPiastres).toBe(5000)
 
     await expect(
       withTenant(testDb.database, CLINIC_A, USER_ACC, (s) =>
@@ -295,6 +296,7 @@ describe("billing reversals (refunds and voids)", () => {
       billing.listLedger(s, PATIENT_A, { page: 1, pageSize: 20 }),
     )
     expect(l2.balancePiastres).toBe(6500)
+    expect(l2.charges[0]?.outstandingPiastres).toBe(6500)
 
     // Over-refund 2501 -> 409
     await expect(
@@ -321,6 +323,7 @@ describe("billing reversals (refunds and voids)", () => {
       billing.listLedger(s, PATIENT_A, { page: 1, pageSize: 20 }),
     )
     expect(l3.balancePiastres).toBe(9000)
+    expect(l3.charges[0]?.outstandingPiastres).toBe(9000)
 
     const voided = await withTenant(testDb.database, CLINIC_A, USER_ACC, (s) =>
       rev.createVoid(s, PATIENT_A, charge.id, {
@@ -335,6 +338,9 @@ describe("billing reversals (refunds and voids)", () => {
       billing.listLedger(s, PATIENT_A, { page: 1, pageSize: 20 }),
     )
     expect(l4.balancePiastres).toBe(0)
+    expect(
+      l4.charges.find((c) => c.id === charge.id)?.outstandingPiastres,
+    ).toBe(0)
 
     // Second distinct void key -> 409; same key replay -> 200 equivalent without audit
     await expect(
@@ -378,6 +384,44 @@ describe("billing reversals (refunds and voids)", () => {
         }),
     )
     expect(replacement.netPiastres).toBe(10000)
+    expect(replacement.outstandingPiastres).toBe(10000)
+
+    // Pay 3000 linked to replacement, then add a newer unlinked payment so the linked payment moves to page 2 (pageSize 1)
+    let tick = 1
+    const pagedBilling = createBillingService({
+      clock: () =>
+        new Date(Date.parse("2026-01-07T08:10:00.000Z") + ++tick * 1000),
+      newId,
+      receiptNumber: () => `REC-${String(++recSeq).padStart(6, "0")}`,
+    })
+    await withTenant(testDb.database, CLINIC_A, USER_ACC, (s) =>
+      pagedBilling.createPayment(s, PATIENT_A, {
+        branchId: BRANCH_A1,
+        chargeId: replacement.id,
+        amountPiastres: 3000,
+        method: "card",
+        reference: "PAGED-1",
+        cashboxId: null,
+        requestKey: rk(11),
+      }),
+    )
+    await withTenant(testDb.database, CLINIC_A, USER_ACC, (s) =>
+      pagedBilling.createPayment(s, PATIENT_A, {
+        branchId: BRANCH_A1,
+        chargeId: null,
+        amountPiastres: 500,
+        method: "card",
+        reference: "PAGED-2",
+        cashboxId: null,
+        requestKey: rk(12),
+      }),
+    )
+    const page1 = await withTenant(testDb.database, CLINIC_A, USER_ACC, (s) =>
+      pagedBilling.listLedger(s, PATIENT_A, { page: 1, pageSize: 1 }),
+    )
+    expect(page1.payments[0]?.reference).toBe("PAGED-2")
+    expect(page1.charges[0]?.id).toBe(replacement.id)
+    expect(page1.charges[0]?.outstandingPiastres).toBe(7000)
   })
 
   it("enforces cash drawer branch, ownership, balance, RBAC, tenant isolation, and audit rollback", async () => {

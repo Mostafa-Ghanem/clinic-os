@@ -3,6 +3,7 @@ import {
   type BillingPatientList,
   type ChargeCreate,
   type ChargeDto,
+  chargeOutstandingPiastres,
   correctedBalance,
   type Ledger,
   type PaymentCreate,
@@ -129,6 +130,7 @@ function chargeDto(row: ChargeRow): ChargeDto {
     amountPiastres: row.amountPiastres,
     discountPiastres: row.discountPiastres,
     netPiastres: row.amountPiastres - row.discountPiastres,
+    outstandingPiastres: chargeOutstandingPiastres(row),
     voided: row.voided,
     createdAt: row.createdAt,
   }
@@ -266,6 +268,7 @@ export function createBillingService(deps: BillingServiceDeps): BillingService {
         appointmentId: input.appointmentId,
         amountPiastres: service.pricePiastres,
         discountPiastres: input.discountPiastres,
+        linkedPaidPiastres: 0,
         createdAt,
         voided: false,
       })
@@ -322,10 +325,10 @@ export function createBillingService(deps: BillingServiceDeps): BillingService {
             ])
           }
         }
-        const outstanding =
-          charge.amountPiastres -
-          charge.discountPiastres -
-          (await r.linkedPaidPiastres(scope, charge.id))
+        const outstanding = chargeOutstandingPiastres({
+          ...charge,
+          linkedPaidPiastres: await r.linkedPaidPiastres(scope, charge.id),
+        })
         if (input.amountPiastres > outstanding) throw new AppError("CONFLICT")
       }
 

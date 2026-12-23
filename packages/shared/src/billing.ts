@@ -154,9 +154,24 @@ export const chargeDtoSchema = z.strictObject({
   amountPiastres: moneySchema,
   discountPiastres: moneySchema,
   netPiastres: moneySchema,
+  outstandingPiastres: moneySchema,
   voided: z.boolean(),
   createdAt: instantSchema,
 })
+
+export function chargeOutstandingPiastres(input: {
+  readonly amountPiastres: number
+  readonly discountPiastres: number
+  readonly voided: boolean
+  readonly linkedPaidPiastres: number
+}): number {
+  if (input.voided) {
+    return 0
+  }
+  const remaining =
+    input.amountPiastres - input.discountPiastres - input.linkedPaidPiastres
+  return Math.max(remaining, 0)
+}
 
 export type ChargeDto = z.infer<typeof chargeDtoSchema>
 

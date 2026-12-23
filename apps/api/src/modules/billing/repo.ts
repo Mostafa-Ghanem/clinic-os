@@ -22,6 +22,7 @@ export interface ChargeRow {
   readonly appointmentId: Id | null
   readonly amountPiastres: number
   readonly discountPiastres: number
+  readonly linkedPaidPiastres: number
   readonly createdAt: Instant
   readonly voided: boolean
 }
@@ -258,6 +259,13 @@ const chargeColumns = {
   createdAt: charges.createdAt,
   // Correlated subqueries use explicit names: drizzle would render bare columns.
   voided: sql<boolean>`EXISTS (SELECT 1 FROM charge_voids AS cv WHERE cv.clinic_id = charges.clinic_id AND cv.charge_id = charges.id)`,
+  linkedPaidPiastres: sql<string>`(
+    COALESCE((SELECT SUM(p.amount_piastres) FROM payments AS p
+      WHERE p.clinic_id = charges.clinic_id AND p.charge_id = charges.id), 0)
+    - COALESCE((SELECT SUM(r.amount_piastres) FROM payment_refunds AS r
+      JOIN payments AS p ON p.clinic_id = r.clinic_id AND p.id = r.payment_id
+      WHERE r.clinic_id = charges.clinic_id AND p.charge_id = charges.id), 0)
+  )::text`,
 }
 
 type ChargeSelectRow = {
@@ -269,10 +277,15 @@ type ChargeSelectRow = {
   discountPiastres: number
   createdAt: string
   voided: boolean
+  linkedPaidPiastres: string
 }
 
 function toChargeRow(row: ChargeSelectRow): ChargeRow {
-  return { ...row, createdAt: toUtcInstant(row.createdAt) }
+  return {
+    ...row,
+    linkedPaidPiastres: toMoney(row.linkedPaidPiastres),
+    createdAt: toUtcInstant(row.createdAt),
+  }
 }
 
 export async function findCharge(
