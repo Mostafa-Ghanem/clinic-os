@@ -120,6 +120,13 @@
       "when": 1767225616000,
       "tag": "0016_public_clinic_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1767225617000,
+      "tag": "0017_booking_phone_challenges",
+      "breakpoints": true
     }
   ]
 }
