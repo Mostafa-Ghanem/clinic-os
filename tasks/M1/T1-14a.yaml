@@ -5,6 +5,7 @@ effort: max
 kind: ui
 depends_on:
   - "T1-12"
+  - "T1-02a"
 branch: task/T1-14a
 objective: "Mount the live reception waiting room."
 files_allowed:
@@ -14,29 +15,31 @@ files_allowed:
   - "apps/web/src/features/scheduling/waiting-room/en.json"
 files_readonly:
   - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
   - "tasks/M1/README.md"
   - "docs/architecture.md"
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "apps/web/src/features/scheduling/doctor-day.tsx"
   - "apps/web/src/clinic-session.tsx"
-  - "apps/api/src/modules/waiting-room/routes.ts"
+  - "packages/shared/src/patient-records.ts"
+  - "tasks/M1/T1-14.yaml"
 context: |-
-  /reception/clinics/$clinicId/waiting-room. Staff view only, gated by appointments:read. Export WaitingRoomPage for T1-14b to register with guarded navigation. Mock the T1-14 packet's snapshot contract.
+  /reception/clinics/$clinicId/waiting-room. Staff view only, gated by appointments:read. Export WaitingRoomPage for T1-14b to register with guarded navigation. Mock the T1-14 packet's snapshot contract. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
 spec:
   - |-
     Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
-    Use active branch selector (first by deterministic id when present), date defaults to injected Cairo today. Reuse options client and open at most one relative same-origin EventSource for the selected clinic/branch/date. Clear prior rows and close old stream on switch/signout/unmount; ignore events from old instances. Strict local schema for snapshot exactly {data:[{position,bookingCode,status}]}, status arrived|in_room; invalid data clears rows, presents localized error and closes. On network error clear rows and show reconnecting while EventSource retries. On revoked close, clear rows and show errors.forbidden; if browser closes permanently show localized retry button that restarts with current selection only. Render position, LTR code and status, empty state and polite announcements for connection/queue count without rereading every row.
+    Use active branch selector (first by deterministic id when present), date defaults to injected Cairo today. Reuse options client and open at most one relative same-origin EventSource for the selected clinic/branch/date. Clear prior rows and close old stream on switch/signout/unmount; ignore events from old instances. Parse each snapshot with waitingSnapshotSchema. The stream carries no names, so load the names for the same branch and date with getDayAppointments (every page) and join them by bookingCode. When a snapshot has an unknown code, load the list again once and show the code alone until the name arrives. Never delay the queue for names; invalid data clears rows, presents localized error and closes. On network error clear rows and show reconnecting while EventSource retries. On revoked close, clear rows and show errors.forbidden; if browser closes permanently show localized retry button that restarts with current selection only. Render position, patient name, LTR code and status, empty state and polite announcements for connection/queue count without rereading every row.
   - |-
     Add scheduling keys ar / en: waitingRoom=قائمة الانتظار / Waiting room; position=الترتيب / Position; connecting=جارٍ الاتصال / Connecting; reconnecting=جارٍ إعادة الاتصال / Reconnecting; retry=إعادة المحاولة / Retry. Reuse scheduling status/code and ui.noRows.
   - |-
-    Mock EventSource constructor/listeners and SSR: guard foreign/unauthenticated/unauthorized -> zero streams; relative URL contains A, selected branch and date; snapshot renders position 1 and ABCD0123EF45 LTR with وصل; [] shows لا توجد نتائج. Network failure clears rows; switch closes previous instance and ignores its delayed snapshot; malformed snapshot and revoked clear data and close; unmount/sign-out closes socket. Connection labels localized, keyboard branch/date changes deferred to Playwright. Run full verify and report browser and hosted CI separately.
+    Mock EventSource constructor/listeners and SSR: guard foreign/unauthenticated/unauthorized -> zero streams; relative URL contains A, selected branch and date; snapshot renders position 1, مريض تجريبي أ and ABCD0123EF45 LTR with وصل; a failed name request still renders the code and status; [] shows لا توجد نتائج. Network failure clears rows; switch closes previous instance and ignores its delayed snapshot; malformed snapshot and revoked clear data and close; unmount/sign-out closes socket. Connection labels localized, keyboard branch/date changes deferred to Playwright. Report browser checks as deferred.
 acceptance:
   - "pnpm test apps/web/src/features/scheduling/waiting-room.test.tsx apps/web/src/shell.test.tsx"
-  - "pnpm verify --all"
+  - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

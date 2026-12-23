@@ -9,6 +9,7 @@ depends_on:
   - "T1-04c"
   - "T0-12c"
   - "T0-13a"
+  - "T0-12d"
 branch: task/T1-12
 objective: "Mount the Arabic doctor day calendar."
 files_allowed:
@@ -18,31 +19,30 @@ files_allowed:
   - "apps/web/src/features/scheduling/calendar/en.json"
 files_readonly:
   - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
   - "tasks/M1/README.md"
   - "docs/architecture.md"
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "apps/web/src/clinic-session.tsx"
-  - "apps/web/src/features/services/api.ts"
-  - "apps/web/src/features/services/page.tsx"
   - "packages/shared/src/appointments.ts"
   - "packages/shared/src/free-slots.ts"
 context: |-
-  Export DoctorDay for /app/clinics/$clinicId/calendar and supply menu label to T1-14b. Reuse approved session, role and query/cache practices. Export getAppointmentOptions and getDayAppointments for reception, doctor home and queue pages. Test against T1-10 contracts with mocked fetch.
+  Export DoctorDay for /app/clinics/$clinicId/calendar and supply menu label to T1-14b. Reuse approved session, role and query/cache practices. Export getAppointmentOptions, getDayAppointments and patchAppointment for reception, doctor home and queue pages. Test against T1-10 contracts with mocked fetch. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
 spec:
   - |-
     Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
-    Before issuing requests resolve membership with appointments:read. Require provider selection from active options, default to first sorted provider on initial load, with all branches default. Date defaults to injected Cairo today, uses native Gregorian date; provider/date/branch changes reset page. Fetch shared parsed envelopes under ['appointments',clinicId,'day',date,branchIdOrNull,providerId,page]. Display chronological day list, local Cairo start–end in LTR islands, patient name linked to the same clinic/shell file, and localized status. Show loading, invalid-date state, retryable error, empty and paging. Read-only; avoid notes/contact fields and hide patient link if no patients:read.
+    Before issuing requests resolve membership with appointments:read. Require provider selection from active options, default to the provider with isSelf true, or to the first sorted provider when there is none, with all branches default. Opening another doctor's day by default would be a mistake waiting to happen. Date defaults to injected Cairo today, uses native Gregorian date; provider/date/branch changes reset page. Fetch shared parsed envelopes under ['appointments',clinicId,'day',date,branchIdOrNull,providerId,page]. Display chronological day list, local Cairo start–end in LTR islands, patient name linked to the same clinic/shell file, and localized status. Show loading, invalid-date state, retryable error, empty and paging. For appointments of the isSelf provider a doctor gets one action button: enter the room when arrived, and finish when in_room. It calls the exported patchAppointment client, is disabled while pending, shows a localized error and invalidates this clinic's day keys. Nothing else is editable here. Avoid notes/contact fields and hide patient link if no patients:read.
   - |-
-    Add scheduling keys ar / en: calendar=تقويم الطبيب / Doctor calendar; provider=الطبيب / Provider; branch=الفرع / Branch; allBranches=كل الفروع / All branches; date=التاريخ / Date; time=الوقت / Time; status=الحالة / Status; booked=محجوز / Booked; confirmed=مؤكّد / Confirmed; arrived=وصل / Arrived; in_room=داخل الكشف / In room; done=تمّ / Done; no_show=لم يحضر / No-show; cancelled=ملغى / Cancelled. Reuse generic loading/empty/previous/next and ui.choose. Expose the safe status labels for later pages.
+    Add scheduling keys ar / en: calendar=تقويم الطبيب / Doctor calendar; provider=الطبيب / Provider; branch=الفرع / Branch; allBranches=كل الفروع / All branches; date=التاريخ / Date; time=الوقت / Time; status=الحالة / Status; booked=محجوز / Booked; confirmed=مؤكّد / Confirmed; arrived=وصل / Arrived; in_room=داخل الكشف / In room; done=تمّ / Done; no_show=لم يحضر / No-show; cancelled=ملغى / Cancelled; enterRoom=إدخال المريض / Bring patient in; finish=إنهاء الكشف / Finish visit. Reuse generic loading/empty/previous/next and ui.choose. Expose the safe status labels for later pages.
   - |-
-    SSR ar shows تقويم الطبيب, fixture 2026-01-07T07:00:00.000Z–07:30:00.000Z formatted 09:00–09:30 in English with dir=ltr and a booked status. Frozen 2026-01-07T22:00:00.000Z selects Jan 8. Doctor sees no write controls; accountant/foreign membership makes zero fetches. Mock changing provider from page 2 issues page 1, options without providers issues no list, data from previous clinic is cleared on switch. Page 1 of total 21 exposes Next. Defer Playwright keyboard/date and calendar navigation.
+    SSR ar shows تقويم الطبيب, fixture 2026-01-07T07:00:00.000Z–07:30:00.000Z formatted 09:00–09:30 in English with dir=ltr and a booked status. Frozen 2026-01-07T22:00:00.000Z selects Jan 8. Options with the second provider marked isSelf select that provider. The doctor sees إدخال المريض on an own arrived appointment and no button on another provider's day or on a booked one; accountant/foreign membership makes zero fetches. Mock changing provider from page 2 issues page 1, options without providers issues no list, data from previous clinic is cleared on switch. Page 1 of total 21 exposes Next. Defer Playwright keyboard/date and calendar navigation.
 acceptance:
   - "pnpm test apps/web/src/features/scheduling/doctor-day.test.tsx apps/web/src/shell.test.tsx"
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

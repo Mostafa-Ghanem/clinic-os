@@ -7,6 +7,7 @@ depends_on:
   - "T1-08a"
   - "T1-09"
   - "T1-01b"
+  - "T1-02a"
 branch: task/T1-14
 objective: "Serve a scoped waiting-room event stream."
 files_allowed:
@@ -26,13 +27,14 @@ files_readonly:
   - "apps/api/src/lib/http.ts"
   - "apps/api/src/modules/auth/instance.ts"
   - "packages/shared/src/free-slots.ts"
+  - "packages/shared/src/patient-records.ts"
   - "packages/db/src/schema/appointment-records.ts"
   - "docs/decisions/ADR-002.md"
 context: |-
   GET /v1/clinics/:clinicId/waiting-room/stream?branchId=<uuid>&date=YYYY-MM-DD. SSE to signed-in staff with appointments:read. Export registerWaitingRoomRoutes(app,deps) with tests using T1-01b injection. Poll committed PostgreSQL state from each process using bounded, short scoped transactions. No broker or process-local event dependency.
 spec:
   - |-
-    Validate single-valued exact branch and date query with same planning range and configured same origin when Origin supplied. Route calls the service, which uses the M0 session/tenancy helpers to establish active membership and check appointments:read before any repo use. The service checks the branch on every scoped snapshot (missing/out-of-scope 404) and returns data after commit/release. Polls repeat authorization from the cookie; do not retain scope/transaction during wait, send or any write. Repo projects ordered {position,bookingCode,status} only from active queue and appointment rows of branch and Cairo starts-at day, status arrived|in_room, leftAt null; order position then queue id. Include no identity, demographics, clinical data, exposed row IDs or logs of payload.
+    Validate single-valued exact branch and date query with same planning range and configured same origin when Origin supplied. Route calls the service, which uses the M0 session/tenancy helpers to establish active membership and check appointments:read before any repo use. The service checks the branch on every scoped snapshot (missing/out-of-scope 404) and returns data after commit/release. Polls repeat authorization from the cookie; do not retain scope/transaction during wait, send or any write. Repo projects the shared waitingSnapshotSchema, ordered {position,bookingCode,status}, only from active queue and appointment rows of branch and Cairo starts-at day, status arrived|in_room, leftAt null; order position then queue id. Include no identity, demographics, clinical data, exposed row IDs or logs of payload.
   - |-
     Return 200 text/event-stream, no-store, X-Accel-Buffering:no, UTF-8. Send `retry: 3000` and event snapshot with JSON {data:[...]} immediately and whenever content changes. Poll every 2s using abortable injected delay; send comment heartbeat after 15s without write, force normal disconnect by 5min to rotate connection. Await each write, one poll at a time, close on disconnect and cancel timer. Never queue snapshots for slow clients. Reconnect sends fresh full snapshot; ignore Last-Event-ID and publish no IDs. If authorization or branch disappears, send `event: revoked` with `{}` and close; unexpected failure closes, no exception detail. Hold no DB connection while waiting or streaming.
   - |-
@@ -41,6 +43,6 @@ acceptance:
   - "pnpm test apps/api/src/modules/waiting-room/waiting-room.test.ts apps/api/src/app.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

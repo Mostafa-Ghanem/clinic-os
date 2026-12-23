@@ -1,0 +1,49 @@
+id: T1-13a
+title: "Add rescheduling and appointment notes to reception"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-13"
+branch: task/T1-13a
+objective: "Add rescheduling and appointment notes to reception."
+files_allowed:
+  - "apps/web/src/features/scheduling/reschedule.tsx"
+  - "apps/web/src/features/scheduling/reschedule.test.tsx"
+  - "apps/web/src/features/scheduling/reschedule/ar.json"
+  - "apps/web/src/features/scheduling/reschedule/en.json"
+  - "apps/web/src/features/scheduling/reception.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/features/scheduling/reception.test.tsx"
+  - "packages/shared/src/appointments.ts"
+  - "apps/web/src/features/scheduling/doctor-day.tsx"
+  - "tasks/M1/T1-11b.yaml"
+  - "apps/web/src/lib/client.ts"
+  - "apps/web/src/clinic-session.tsx"
+  - "packages/ui/src/controls.tsx"
+  - "packages/ui/src/data.tsx"
+  - "packages/ui/src/overlays.tsx"
+context: |-
+  The API already reschedules and edits notes. Without a screen, reception would have to cancel and book again whenever a doctor takes a day off. Add an entry for each action to the row actions in reception.tsx and keep everything else there unchanged. Load the paired JSON keys with featureTranslator from T1-04c and use the base translator for inherited keys. Call the API only through apiRequest and use the money and time helpers of lib/client.ts. Test against mocked fetch.
+spec:
+  - |-
+    Offer both actions only to memberships with appointments:write. Rescheduling appears only when canReschedule(status) is true. It opens a dialog that keeps patient, doctor, branch, service and room, lets the user pick a Cairo date, loads slots for that combination and sends {action:'reschedule',startsAt} with one offered slot. Changing the date clears the selected slot. On 409 keep the dialog open, clear the slot and load slots again. The server leaves the current appointment out of the busy times when it checks, so its own old slot may be missing from the list; that is expected.
+  - |-
+    Notes open in a dialog with the current text, a 500-character limit and {action:'notes',notes}, where empty text sends null. Keep the text on failure. After either success invalidate the appointment list and slot keys of this clinic only.
+  - |-
+    Keys reschedule ar / en: title=تغيير الموعد / Reschedule; newDate=التاريخ الجديد / New date; confirm=تأكيد الموعد الجديد / Confirm new time; notes=ملاحظات الموعد / Appointment notes; slotTaken=هذا الوقت لم يعد متاحًا / This time is no longer available.
+  - |-
+    Mock tests: a booked row shows تغيير الموعد, an arrived row does not, and a doctor sees neither action. Picking Jan 8 and the 09:00 Cairo slot sends 2026-01-08T07:00:00.000Z once. A 409 shows هذا الوقت لم يعد متاحًا and refetches slots with the dialog open. Clearing notes sends null. The existing reception tests still pass unchanged.
+acceptance:
+  - "pnpm test apps/web/src/features/scheduling/reschedule.test.tsx apps/web/src/features/scheduling/reception.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

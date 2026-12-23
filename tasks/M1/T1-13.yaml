@@ -1,5 +1,5 @@
 id: T1-13
-title: "Mount reception appointments and phone booking"
+title: "Mount reception appointments with phone and walk-in booking"
 model: luna
 effort: max
 kind: ui
@@ -7,7 +7,7 @@ depends_on:
   - "T1-12"
   - "T1-02"
 branch: task/T1-13
-objective: "Mount reception appointments and phone booking."
+objective: "Mount reception appointments with phone and walk-in booking."
 files_allowed:
   - "apps/web/src/features/scheduling/reception.tsx"
   - "apps/web/src/features/scheduling/reception.test.tsx"
@@ -15,6 +15,7 @@ files_allowed:
   - "apps/web/src/features/scheduling/reception/en.json"
 files_readonly:
   - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
   - "tasks/M1/README.md"
   - "docs/architecture.md"
   - "docs/conventions.md"
@@ -25,21 +26,21 @@ files_readonly:
   - "packages/shared/src/free-slots.ts"
   - "apps/web/src/clinic-session.tsx"
 context: |-
-  /reception/clinics/$clinicId/appointments. Reuse doctor calendar read clients and status display. Fetch patient search with the T1-02 patientListSchema and scoped GET /patients contract directly so this packet can run before the patient UI. Export ReceptionAppointments for T1-14b to register.
+  /reception/clinics/$clinicId/appointments. Reuse doctor calendar read clients and status display. Fetch patient search with the T1-02 patientListSchema and scoped GET /patients contract directly so this packet can run before the patient UI. Export ReceptionAppointments for T1-14b to register. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
 spec:
   - |-
     Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
-    Authorize appointments:read before fetching. Day defaults to Cairo today, list includes optional branch/provider filters and paging, display patient, local time/status and booking code in LTR. Users with appointments:write and patients:read can start phone booking; owners/secretaries supported. Filter existing patients using submitted q, keep them visible by display name and phone, select exactly one. Choose branch/provider/service, fetch typed slots with abort, choose one offered UTC startsAt. Room defaults null. POST strict {patientId,branchId,providerId,serviceId,startsAt,source:'phone'} and see booking code on success. Do not initiate calls or enroll a patient here. Options/date changes clear previous slot; 409 keeps other fields, clears slot and refetches availability. On success invalidate same clinic appointment lists and slots only.
+    Authorize appointments:read before fetching. Day defaults to Cairo today, list includes optional branch/provider filters and paging, display patient, local time/status and booking code in LTR. Users with appointments:write and patients:read can start a booking and choose phone or walk-in as its source, with phone preselected; owners/secretaries supported. Filter existing patients using submitted q, keep them visible by display name and phone, select exactly one. Choose branch/provider/service, fetch typed slots with abort, choose one offered UTC startsAt. Room defaults null. POST strict {patientId,branchId,providerId,serviceId,startsAt,source} with source phone or walk_in and see booking code on success. Do not initiate calls. When the search finds nobody, show a link to the patients page of the same shell to add one. Options/date changes clear previous slot; 409 keeps other fields, clears slot and refetches availability. On success invalidate same clinic appointment lists and slots only.
   - |-
-    Use existing transitionDecision to render available statuses to appointments:write. Hide no_show before appointment ends using injected clock (server still authoritative); PATCH transition, disable pending control, localize failures and invalidate same clinic on success. Read-only role has no mutation controls. Notes/reschedule remain available through the API and are outside this screen. Use query keys prefixed with clinic in the same form as T1-12.
+    Use existing transitionDecision to render available statuses to appointments:write. Hide no_show before appointment ends using injected clock (server still authoritative); PATCH transition, disable pending control, localize failures and invalidate same clinic on success. Read-only role has no mutation controls. T1-13a adds rescheduling and notes. Use query keys prefixed with clinic in the same form as T1-12.
   - |-
-    Add scheduling keys ar / en: reception=مواعيد الاستقبال / Reception appointments; bookPhone=حجز هاتفي / Book by phone; service=الخدمة / Service; slot=الوقت المتاح / Available time; bookingCode=رمز الحجز / Booking code; book=حجز / Book; patient=المريض / Patient. Reuse patients.search and scheduling state labels. SSR Arabic shows مواعيد الاستقبال and synthetic ABCD0123EF45 visibly LTR, secretary sees حجز هاتفي and doctor no booking/transition controls. Mock search q returns one patient, selecting 09:00 Cairo submits 07:00Z full milliseconds and phone source; no stale slot POST after changing service; simulated 409 preserves patient selection and refetches slots; after booked->arrived only in_room/cancelled actions remain; no_show hidden at endsAt-1ms and visible at endsAt for booked. Forbidden membership makes zero requests. Defer Playwright phone booking and status controls.
+    Add scheduling keys ar / en: reception=مواعيد الاستقبال / Reception appointments; newBooking=حجز جديد / New booking; bookPhone=حجز هاتفي / Phone booking; walkIn=حضور مباشر / Walk-in; service=الخدمة / Service; slot=الوقت المتاح / Available time; bookingCode=رمز الحجز / Booking code; book=حجز / Book; patient=المريض / Patient. Reuse patients.search and scheduling state labels. SSR Arabic shows مواعيد الاستقبال and synthetic ABCD0123EF45 visibly LTR, secretary sees حجز هاتفي and doctor no booking/transition controls. Mock search q returns one patient, selecting 09:00 Cairo submits 07:00Z full milliseconds and phone source, and choosing حضور مباشر submits walk_in; no stale slot POST after changing service; simulated 409 preserves patient selection and refetches slots; after booked->arrived only in_room/cancelled actions remain; no_show hidden at endsAt-1ms and visible at endsAt for booked. Forbidden membership makes zero requests. Defer Playwright phone booking and status controls.
 acceptance:
   - "pnpm test apps/web/src/features/scheduling/reception.test.tsx apps/web/src/features/scheduling/doctor-day.test.tsx apps/web/src/shell.test.tsx"
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

@@ -8,6 +8,7 @@ depends_on:
   - "T1-11b"
   - "T1-12"
   - "T1-13"
+  - "T1-13a"
   - "T1-14"
   - "T1-14a"
   - "T1-29"
@@ -32,12 +33,12 @@ context: |-
   Compose appointments and SSE. Add doctor home/calendar and reception appointments/waiting-room routes and navigation through the existing stubs.
 spec:
   - |-
-    Use real runtime dependencies by default and fixture-only clock/step injection for deterministic tests. In the fixture inject the real schedule management and scheduling registrars together, create Wednesday hours through the owner admin API, then exercise synthetic owner/secretary/doctor. Separately smoke-test default createApp scheduling mount. List 07:00/07:15/07:30Z slots, secretary books 07:00 -> 201, transition arrived -> 200, observe SSE snapshot with position 1 and booked fixture code, complete in_room/done -> empty; captured request scope released before reading stream; another clinic cannot listen to A branch. SSR doctor links home/calendar and reception links appointments/waiting room only once for authorized clinics. Patient links can point to known final lane URLs without importing patient registration. Abort pending stream between tests.
+    Use real runtime dependencies by default and fixture-only clock/step injection for deterministic tests. In the fixture inject the real schedule management and scheduling registrars together, create Wednesday hours through the owner admin API, then exercise synthetic owner/secretary/doctor. Separately smoke-test default createApp scheduling mount. List 07:00/07:15/07:30Z slots, secretary books 07:00 -> 201, transition arrived -> 200, observe SSE snapshot with position 1 and booked fixture code, the doctor of that provider completes in_room/done -> empty; captured request scope released before reading stream; another clinic cannot listen to A branch. SSR doctor links home/calendar and reception links appointments/waiting room only once for authorized clinics. Patient links can point to known final lane URLs without importing patient registration. Abort pending stream between tests.
 acceptance:
   - "pnpm test apps/api/src/modules/appointments/lane.test.ts apps/web/src/lanes/scheduling.test.tsx"
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku
