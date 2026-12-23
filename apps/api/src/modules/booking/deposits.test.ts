@@ -91,7 +91,7 @@ beforeAll(async () => {
 afterAll(async () => db?.close())
 
 async function issueOtp(slug: string, phone: string, code = "123456") {
-  await withPublished(db.database, slug, (scope) =>
+  return withPublished(db.database, slug, (scope) =>
     issueChallenge(scope, phone, now, {
       secret,
       newId: nextId,
@@ -111,14 +111,14 @@ it("zero deposit bypasses reservation and confirms immediately", async () => {
     bookingCode: nextCode,
     ports: { reserveDeposit: port.reserveDeposit },
   })
-  await issueOtp("dep-clinic-b", "+201012345601")
+  const issued = await issueOtp("dep-clinic-b", "+201012345601")
   const receipt = await book(
     db.database,
     "dep-clinic-b",
     {
       fullName: "مريض صفر",
       phoneE164: "+201012345601",
-      generation: 1,
+      challengeHandle: issued?.challengeHandle ?? "",
       code: "123456",
       branchId: id(14),
       providerId: id(15),
@@ -146,7 +146,7 @@ it("disabled capability fails closed and rolls back appointment", async () => {
     bookingCode: nextCode,
     ports: { reserveDeposit: port.reserveDeposit },
   })
-  await issueOtp("dep-clinic-a", "+201012345602")
+  const issued = await issueOtp("dep-clinic-a", "+201012345602")
   await expect(
     book(
       db.database,
@@ -154,7 +154,7 @@ it("disabled capability fails closed and rolls back appointment", async () => {
       {
         fullName: "مريض مغلق",
         phoneE164: "+201012345602",
-        generation: 1,
+        challengeHandle: issued?.challengeHandle ?? "",
         code: "123456",
         branchId: id(4),
         providerId: id(5),
@@ -187,14 +187,14 @@ it("reserves 12500 piastres exact, keeps booked status, handles duplicate and wr
     bookingCode: nextCode,
     ports: { reserveDeposit: port.reserveDeposit },
   })
-  await issueOtp("dep-clinic-a", "+201012345603")
+  const issued = await issueOtp("dep-clinic-a", "+201012345603")
   const receipt = await book(
     db.database,
     "dep-clinic-a",
     {
       fullName: "مريض عربون",
       phoneE164: "+201012345603",
-      generation: 1,
+      challengeHandle: issued?.challengeHandle ?? "",
       code: "123456",
       branchId: id(4),
       providerId: id(5),

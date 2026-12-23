@@ -19,8 +19,32 @@ export interface ChallengeIssuer {
 export interface IssuedChallenge {
   readonly challengeId: string
   readonly generation: number
+  readonly challengeHandle: string
   readonly expiresAt: string
   readonly code: string
+}
+
+export function createChallengeHandle(
+  secret: Buffer,
+  clinicId: string,
+  challengeId: string,
+  generation: number,
+): string {
+  return createHmac("sha256", secret)
+    .update(`clinic-os/challenge-handle/v1:${clinicId}:${challengeId}:${generation}`)
+    .digest("base64url")
+}
+
+export function createFakeChallengeHandle(
+  secret: Buffer,
+  clinicId: string,
+  phoneE164: string,
+  now: string,
+): string {
+  const bucket = Math.floor(Date.parse(now) / 60_000)
+  return createHmac("sha256", secret)
+    .update(`clinic-os/challenge-fake/v1:${clinicId}:${phoneE164}:${bucket}`)
+    .digest("base64url")
 }
 
 function digest(
@@ -94,24 +118,40 @@ export async function issueChallenge(
       expiresAt,
     })
   }
-  return { challengeId: row.id, generation, expiresAt, code }
+  const challengeHandle = createChallengeHandle(
+    issuer.secret,
+    scope.clinicId,
+    row.id,
+    generation,
+  )
+  return { challengeId: row.id, generation, challengeHandle, expiresAt, code }
 }
 
 export async function verifyAndConsume(
   scope: PublishedClinicContext,
-  input: { phoneE164: string; generation: number; code: string },
+  input: { phoneE164: string; challengeHandle: string; code: string },
   now: string,
   secret: Buffer,
 ): Promise<ChallengeVerification> {
   const row = await lockChallenge(scope, input.phoneE164)
   if (
     row === undefined ||
-    row.generation !== input.generation ||
     row.consumedAt !== null ||
     row.verifiedAt !== null ||
     Date.parse(row.expiresAt) <= Date.parse(now) ||
     row.attempts >= 5 ||
     (row.lockedUntil !== null && Date.parse(row.lockedUntil) > Date.parse(now))
+  )
+    return invalid
+  if (!/^[A-Za-z0-9_-]{43}$/.test(input.challengeHandle)) return invalid
+  const expectedHandle = Buffer.from(
+    createChallengeHandle(secret, scope.clinicId, row.id, row.generation),
+    "utf8",
+  )
+  const suppliedHandle = Buffer.from(input.challengeHandle, "utf8")
+  if (
+    expectedHandle.length !== suppliedHandle.length ||
+    !timingSafeEqual(expectedHandle, suppliedHandle)
   )
     return invalid
   if (!/^[0-9]{6}$/.test(input.code)) return invalid

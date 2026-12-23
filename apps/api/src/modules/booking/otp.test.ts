@@ -47,7 +47,8 @@ it("sends after commit and stores only delivery metadata", async () => {
     },
     () => id(3),
   )
-  expect(result.generation).toBe(1)
+  expect(result.challengeHandle).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  expect(result).not.toHaveProperty("generation")
   expect(sent).toEqual(["123456"])
   expect(committed).toBe(true)
   const rows = await withPublished(db.database, "otp-delivery", (scope) =>
@@ -99,10 +100,9 @@ it("records a failed transport without disclosing the code", async () => {
     },
     () => id(7),
   )
-  expect(result).toEqual({
-    generation: 2,
-    expiresAt: "2026-02-01T00:07:00.000Z",
-  })
+  expect(result.challengeHandle).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  expect(result.expiresAt).toBe("2026-02-01T00:07:00.000Z")
+  expect(result).not.toHaveProperty("generation")
   const rows = await withPublished(db.database, "otp-delivery", (scope) =>
     scope.orm.select().from(outboundMessages),
   )

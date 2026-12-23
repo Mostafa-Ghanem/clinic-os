@@ -14,7 +14,7 @@ import { type BookingPorts, createBookingService } from "./booking-service.ts"
 import { getPublicCatalog, getPublicSlots } from "./catalog-service.ts"
 import { enforcePublicLimit, resolveBookingClientAddress } from "./limits.ts"
 import { createManageService, type ManagePorts } from "./manage.ts"
-import { deliverOtp, type SmsPort } from "./otp.ts"
+import { type BotCheckPort, deliverOtp, type SmsPort } from "./otp.ts"
 import { withPublished } from "./scope.ts"
 
 export interface BookingSetup {
@@ -23,6 +23,8 @@ export interface BookingSetup {
   readonly otpSecret: Buffer
   readonly trustedRelays?: ReadonlySet<string>
   readonly sms?: SmsPort
+  readonly botCheck?: BotCheckPort
+  readonly requireBotCheck?: boolean
   readonly bookingPorts?: BookingPorts
   readonly managePorts?: ManagePorts
   readonly clock?: () => Date
@@ -140,15 +142,28 @@ export function mountBookingRoutes(
   app.post(`${base}/challenges`, async (context) => {
     context.header("Cache-Control", "no-store")
     const slug = parseSlug(context.req.param("slug"))
+    const client = clientFor(context)
     const input = await jsonBody(
       context.req,
       bookingChallengeRequestSchema,
       "body",
+      16 * 1024,
     )
+    if (setup.requireBotCheck && !setup.botCheck) {
+      throw new AppError("INTERNAL_ERROR")
+    }
+    if (setup.botCheck) {
+      const botOk = await setup.botCheck.verify({
+        ...(input.botToken === undefined ? {} : { token: input.botToken }),
+        client,
+        slug,
+      })
+      if (!botOk) throw new AppError("FORBIDDEN")
+    }
     await enforcePublicLimit(setup.database, {
       operation: "challenge",
       secret: setup.secret,
-      client: clientFor(context),
+      client,
       nowMs: clock().getTime(),
       slug,
       phoneE164: input.phoneE164,
@@ -169,17 +184,27 @@ export function mountBookingRoutes(
   app.post(`${base}/bookings`, async (context) => {
     context.header("Cache-Control", "no-store")
     const slug = parseSlug(context.req.param("slug"))
+    const client = clientFor(context)
     await enforcePublicLimit(setup.database, {
       operation: "booking-management",
       secret: setup.secret,
-      client: clientFor(context),
+      client,
       nowMs: clock().getTime(),
     })
     const input = await jsonBody(
       context.req,
       publicBookingRequestSchema,
       "body",
+      16 * 1024,
     )
+    await enforcePublicLimit(setup.database, {
+      operation: "otp-verify",
+      secret: setup.secret,
+      client,
+      nowMs: clock().getTime(),
+      slug,
+      phoneE164: input.phoneE164,
+    })
     const receipt = await book(setup.database, slug, input, setup.otpSecret)
     return context.json({ data: receipt }, 201)
   })
@@ -193,7 +218,12 @@ export function mountBookingRoutes(
       client: clientFor(context),
       nowMs: clock().getTime(),
     })
-    const input = await jsonBody(context.req, publicManageRequestSchema, "body")
+    const input = await jsonBody(
+      context.req,
+      publicManageRequestSchema,
+      "body",
+      16 * 1024,
+    )
     const receipt = await manage(setup.database, slug, input)
     return context.json({ data: receipt })
   })

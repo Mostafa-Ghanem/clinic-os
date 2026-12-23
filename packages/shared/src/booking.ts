@@ -10,6 +10,7 @@ const publicNameSchema = z.string().trim().min(1).max(160)
 const publicBioSchema = z.string().max(500).nullable()
 const bookingCodeSchema = z.string().regex(/^[A-Z0-9]{12}$/)
 const otpCodeSchema = z.string().regex(/^[0-9]{6}$/)
+const challengeHandleSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 const manageTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{42}[AQgw]$/)
 
 export const publicClinicSlugSchema = z
@@ -71,17 +72,18 @@ export const publicSlotsResponseSchema = z.strictObject({
 
 export const bookingChallengeRequestSchema = z.strictObject({
   phoneE164: mobileSchema,
+  botToken: z.string().min(1).max(2048).optional(),
 })
 
 export const bookingChallengeResponseSchema = z.strictObject({
-  generation: z.int().positive(),
+  challengeHandle: challengeHandleSchema,
   expiresAt: instantSchema,
 })
 
 export const publicBookingRequestSchema = z.strictObject({
   fullName: publicNameSchema,
   phoneE164: mobileSchema,
-  generation: z.int().positive(),
+  challengeHandle: challengeHandleSchema,
   code: otpCodeSchema,
   branchId: appointmentSlotsQuerySchema.shape.branchId,
   providerId: appointmentSlotsQuerySchema.shape.providerId,

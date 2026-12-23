@@ -80,7 +80,7 @@ export function bookingRequestFor(
 ) {
   return booking.publicBookingRequestSchema.parse({
     ...draft,
-    generation: challenge.generation,
+    challengeHandle: challenge.challengeHandle,
     branchId: s.branchId,
     providerId: s.providerId,
     serviceId: s.serviceId,
@@ -167,7 +167,7 @@ export function BookingConfirmation({
     }
     const input = booking.publicBookingRequestSchema.safeParse({
       ...draft,
-      generation: challenge.generation,
+      challengeHandle: challenge.challengeHandle,
       branchId: summary.branchId,
       providerId: summary.providerId,
       serviceId: summary.serviceId,

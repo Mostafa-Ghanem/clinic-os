@@ -96,7 +96,7 @@ beforeAll(async () => {
 afterAll(async () => db?.close())
 
 it("creates a distinct patient and appointment, then rejects replay", async () => {
-  await withPublished(db.database, "online-test", (scope) =>
+  const issued = await withPublished(db.database, "online-test", (scope) =>
     issueChallenge(scope, phone, now, {
       secret,
       newId: () => id(10),
@@ -106,7 +106,7 @@ it("creates a distinct patient and appointment, then rejects replay", async () =
   const input = {
     fullName: "مريض تجريبي ج",
     phoneE164: phone,
-    generation: 1,
+    challengeHandle: issued?.challengeHandle ?? "",
     code: "123456",
     branchId: id(4),
     providerId: id(5),
@@ -135,7 +135,7 @@ it("creates a distinct patient and appointment, then rejects replay", async () =
 
 it("rolls back OTP consumption when a slot is occupied", async () => {
   const secondPhone = "+201112345678"
-  await withPublished(db.database, "online-test", (scope) =>
+  const issued = await withPublished(db.database, "online-test", (scope) =>
     issueChallenge(scope, secondPhone, now, {
       secret,
       newId: () => id(11),
@@ -145,7 +145,7 @@ it("rolls back OTP consumption when a slot is occupied", async () => {
   const input = {
     fullName: "مريض تجريبي د",
     phoneE164: secondPhone,
-    generation: 1,
+    challengeHandle: issued?.challengeHandle ?? "",
     code: "654321",
     branchId: id(4),
     providerId: id(5),

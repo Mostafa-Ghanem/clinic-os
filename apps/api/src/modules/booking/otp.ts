@@ -1,12 +1,24 @@
 import { randomUUID } from "node:crypto"
 import type { Database } from "@clinic-os/db/db"
 import type { BookingChallengeResponse } from "@clinic-os/shared/booking"
-import { type ChallengeIssuer, issueChallenge } from "./challenge-service.ts"
+import {
+  type ChallengeIssuer,
+  createFakeChallengeHandle,
+  issueChallenge,
+} from "./challenge-service.ts"
 import { recordOtpOutcome, recordPendingOtp } from "./otp-repo.ts"
 import { withPublished } from "./scope.ts"
 
 export interface SmsPort {
   send(input: { phoneE164: string; code: string }): Promise<void>
+}
+
+export interface BotCheckPort {
+  verify(input: {
+    token?: string
+    client: string
+    slug: string
+  }): Promise<boolean>
 }
 
 export async function deliverOtp(
@@ -18,9 +30,19 @@ export async function deliverOtp(
   sms: SmsPort,
   newId: () => string = randomUUID,
 ): Promise<BookingChallengeResponse> {
-  const pending = await withPublished(database, slug, async (scope) => {
+  const result = await withPublished(database, slug, async (scope) => {
     const issued = await issueChallenge(scope, phoneE164, now, issuer)
-    if (!issued) return undefined
+    if (!issued) {
+      return {
+        kind: "suppressed" as const,
+        challengeHandle: createFakeChallengeHandle(
+          issuer.secret,
+          scope.clinicId,
+          phoneE164,
+          now,
+        ),
+      }
+    }
     const id = newId()
     await recordPendingOtp(scope, {
       id,
@@ -29,24 +51,25 @@ export async function deliverOtp(
       phoneE164,
       now,
     })
-    return { id, issued }
+    return { kind: "issued" as const, id, issued }
   })
-  if (!pending)
+  if (result.kind === "suppressed") {
     return {
-      generation: 1,
+      challengeHandle: result.challengeHandle,
       expiresAt: new Date(Date.parse(now) + 300_000).toISOString(),
     }
+  }
   let outcome: "sent" | "failed" = "sent"
   try {
-    await sms.send({ phoneE164, code: pending.issued.code })
+    await sms.send({ phoneE164, code: result.issued.code })
   } catch {
     outcome = "failed"
   }
   await withPublished(database, slug, (scope) =>
-    recordOtpOutcome(scope, pending.id, outcome, now),
+    recordOtpOutcome(scope, result.id, outcome, now),
   )
   return {
-    generation: pending.issued.generation,
-    expiresAt: pending.issued.expiresAt,
+    challengeHandle: result.issued.challengeHandle,
+    expiresAt: result.issued.expiresAt,
   }
 }

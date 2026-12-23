@@ -11,6 +11,7 @@ import {
   submitOnlineBooking,
 } from "./confirm.tsx"
 
+const HANDLE = "H".repeat(43)
 const id = "0195f2a0-6c1d-7a00-8000-0000000000b1"
 const summary: BookingSummary = {
   clinicName: "Synthetic Clinic",
@@ -58,7 +59,7 @@ describe("public booking confirmation", () => {
         code: "123456",
         reminderOptIn: false,
       },
-      { generation: 1, expiresAt: "2026-01-07T07:05:00.000Z" },
+      { challengeHandle: HANDLE, expiresAt: "2026-01-07T07:05:00.000Z" },
     )
     expect(request.reminderOptIn).toBe(false)
     expect(request.startsAt).toBe(summary.startsAt)
@@ -84,7 +85,7 @@ describe("public booking confirmation", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            data: { generation: 1, expiresAt: "2026-01-07T07:05:00.000Z" },
+            data: { challengeHandle: HANDLE, expiresAt: "2026-01-07T07:05:00.000Z" },
           }),
           { status: 202 },
         ),
@@ -114,7 +115,7 @@ describe("public booking confirmation", () => {
         code: "123456",
         reminderOptIn: false,
       },
-      { generation: 1, expiresAt: "2026-01-07T07:05:00.000Z" },
+      { challengeHandle: HANDLE, expiresAt: "2026-01-07T07:05:00.000Z" },
     )
     await submitOnlineBooking("synthetic-clinic", request)
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([

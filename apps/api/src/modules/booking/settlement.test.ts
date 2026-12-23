@@ -109,7 +109,7 @@ async function bookWithDeposit(
     bookingCode: nextCode,
     ports: { reserveDeposit: port.reserveDeposit },
   })
-  await withPublished(db.database, slug, (scope) =>
+  const issued = await withPublished(db.database, slug, (scope) =>
     issueChallenge(scope, phone, now, {
       secret,
       newId: nextId,
@@ -122,7 +122,7 @@ async function bookWithDeposit(
     {
       fullName: "مريض تسوية",
       phoneE164: phone,
-      generation: 1,
+      challengeHandle: issued?.challengeHandle ?? "",
       code: "123456",
       branchId: id(base + 4),
       providerId: id(base + 5),

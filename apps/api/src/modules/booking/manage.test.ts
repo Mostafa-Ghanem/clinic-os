@@ -41,7 +41,7 @@ async function createOnlineBooking(
       ? { reserveDeposit: async () => depositReserve() }
       : {},
   })
-  await withPublished(db.database, slug, (scope) =>
+  const issued = await withPublished(db.database, slug, (scope) =>
     issueChallenge(scope, phoneE164, now, {
       secret,
       newId: nextId,
@@ -54,7 +54,7 @@ async function createOnlineBooking(
     {
       fullName: "مريض إدارة تجريبي",
       phoneE164,
-      generation: 1,
+      challengeHandle: issued?.challengeHandle ?? "",
       code: "123456",
       branchId: id(4),
       providerId: id(5),

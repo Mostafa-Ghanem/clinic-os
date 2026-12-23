@@ -139,15 +139,17 @@ describe("public booking routes", () => {
     expect(challengeRes.status).toBe(200)
     expect(lastCode).toBe("246810")
     const challenge = (await challengeRes.json()) as {
-      data: { generation: number; expiresAt: string }
+      data: { challengeHandle: string; expiresAt: string }
     }
+    expect(challenge.data.challengeHandle).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(challenge.data).not.toHaveProperty("generation")
 
     const bookRes = await app.request(
       "/v1/public/clinics/route-test/bookings",
       json({
         fullName: "مريض مسار تجريبي",
         phoneE164: phone,
-        generation: challenge.data.generation,
+        challengeHandle: challenge.data.challengeHandle,
         code: lastCode,
         branchId: id(4),
         providerId: id(5),

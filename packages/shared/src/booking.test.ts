@@ -45,10 +45,11 @@ const clinic = {
     },
   ],
 }
+const HANDLE = "H".repeat(43)
 const booking = {
   fullName: "مريضة تجريبية",
   phoneE164: PHONE,
-  generation: 1,
+  challengeHandle: HANDLE,
   code: "123456",
   branchId: BRANCH_ID,
   providerId: PROVIDER_ID,
@@ -91,17 +92,17 @@ describe("public booking contracts", () => {
     ).toBe(false)
   })
 
-  it("requires canonical Egyptian phones, positive generations, and ASCII OTPs", () => {
+  it("requires canonical Egyptian phones, opaque challenge handles, and ASCII OTPs", () => {
     expect([
       bookingChallengeRequestSchema.safeParse({ phoneE164: PHONE }).success,
       bookingChallengeRequestSchema.safeParse({ phoneE164: "+20101234567" })
         .success,
       bookingChallengeResponseSchema.safeParse({
-        generation: 1,
+        challengeHandle: HANDLE,
         expiresAt: STARTS_AT,
       }).success,
       bookingChallengeResponseSchema.safeParse({
-        generation: 0,
+        challengeHandle: "too-short",
         expiresAt: STARTS_AT,
       }).success,
       publicBookingRequestSchema.safeParse(booking).success,
