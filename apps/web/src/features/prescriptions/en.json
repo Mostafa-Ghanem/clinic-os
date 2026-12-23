@@ -20,5 +20,8 @@
   "reload": "Load latest",
   "reapply": "Reapply my edits",
   "blockBanner": "Blocked by safety check",
-  "warnBanner": "Safety warnings"
+  "warnBanner": "Safety warnings",
+  "print": "Print prescription",
+  "open": "Prescription",
+  "back": "Back to the prescription"
 }

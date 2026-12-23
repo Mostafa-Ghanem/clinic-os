@@ -1,4 +1,10 @@
-import { DEFAULT_LOCALE, type Locale, translate } from "@clinic-os/i18n"
+import {
+  DEFAULT_LOCALE,
+  direction,
+  featureTranslator,
+  type Locale,
+  translate,
+} from "@clinic-os/i18n"
 import type { Role } from "@clinic-os/shared/permissions"
 import {
   type AnyRoute,
@@ -15,7 +21,12 @@ import {
   patientSectionHref,
 } from "../features/patients/file.tsx"
 import { AllergyBanner } from "../features/patients/health.tsx"
-import { PrescriptionEditor } from "../features/prescriptions/editor.tsx"
+import rxAr from "../features/prescriptions/ar.json" with { type: "json" }
+import {
+  canAccessPrescription,
+  PrescriptionEditor,
+} from "../features/prescriptions/editor.tsx"
+import rxEn from "../features/prescriptions/en.json" with { type: "json" }
 import { PrescriptionPrintView } from "../features/prescriptions/print.tsx"
 import { VisitEditor, VisitsPage } from "../features/visits/page.tsx"
 import { Shell } from "../shell.tsx"
@@ -32,6 +43,20 @@ export type LaneMembership = {
 }
 
 const SHELLS: readonly PatientShell[] = ["app", "reception"]
+const rxT = featureTranslator(rxAr, rxEn)
+
+function visitHref(
+  shell: PatientShell,
+  patientId: string,
+  visitId: string,
+  suffix = "",
+): string {
+  return patientSectionHref(
+    shell,
+    patientId,
+    `/visits/${encodeURIComponent(visitId)}${suffix}`,
+  )
+}
 
 // The builder receives only the root route, so the locale follows the same rule as main.tsx.
 function documentLocale(): Locale {
@@ -144,13 +169,23 @@ function VisitEditorPage({ shell }: { readonly shell: PatientShell }) {
       section="visits"
       banner
       render={({ locale, clinicId, patientId, visitId, membership }) => (
-        <VisitEditor
-          locale={locale}
-          clinicId={clinicId}
-          patientId={patientId}
-          visitId={visitId}
-          membership={membership}
-        />
+        <>
+          {canAccessPrescription(membership, clinicId) && (
+            <a
+              className="inline-flex min-h-11 items-center font-medium underline"
+              href={visitHref(shell, patientId, visitId, "/prescription")}
+            >
+              {rxT(locale, "open")}
+            </a>
+          )}
+          <VisitEditor
+            locale={locale}
+            clinicId={clinicId}
+            patientId={patientId}
+            visitId={visitId}
+            membership={membership}
+          />
+        </>
       )}
     />
   )
@@ -169,6 +204,12 @@ function PrescriptionEditorPage({ shell }: { readonly shell: PatientShell }) {
           patientId={patientId}
           visitId={visitId}
           membership={membership}
+          printHref={visitHref(
+            shell,
+            patientId,
+            visitId,
+            "/prescription/print",
+          )}
         />
       )}
     />
@@ -190,26 +231,36 @@ function PrescriptionPrintPage({
   const urlClinicId = clinicInPath ? (params.clinicId ?? "") : null
   const search = useSearch({ strict: false }) as Record<string, unknown>
   const paper = typeof search.paper === "string" ? search.paper : undefined
+  // No shell, clinic picker or sign-out, so the sheet carries no app chrome.
   return (
-    <Shell locale={locale} section={shellSection(shell)}>
+    <div lang={locale} dir={direction(locale)}>
       <ClinicSession
         locale={locale}
+        printView
         renderSelectedClinic={(membership) =>
           urlClinicId !== null && urlClinicId !== membership.clinicId ? (
             <p role="status">{translate(locale, "errors.forbidden")}</p>
           ) : (
-            <PrescriptionPrintView
-              locale={locale}
-              clinicId={membership.clinicId}
-              patientId={patientId}
-              visitId={visitId}
-              membership={membership}
-              paper={paper}
-            />
+            <>
+              <a
+                className="inline-flex min-h-11 items-center px-6 underline print:hidden"
+                href={visitHref(shell, patientId, visitId, "/prescription")}
+              >
+                {rxT(locale, "back")}
+              </a>
+              <PrescriptionPrintView
+                locale={locale}
+                clinicId={membership.clinicId}
+                patientId={patientId}
+                visitId={visitId}
+                membership={membership}
+                paper={paper}
+              />
+            </>
           )
         }
       />
-    </Shell>
+    </div>
   )
 }
 

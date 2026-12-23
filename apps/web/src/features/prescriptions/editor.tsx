@@ -382,6 +382,8 @@ export type PrescriptionEditorProps = {
   readonly patientId: string
   readonly visitId: string
   readonly membership: StaffMembership | null
+  // Shown once a prescription is saved.
+  readonly printHref?: string | undefined
 }
 
 function itemDrugDisplay(
@@ -402,6 +404,7 @@ export function PrescriptionEditor({
   patientId,
   visitId,
   membership,
+  printHref,
 }: PrescriptionEditorProps) {
   const queryClient = useQueryClient()
   const allowed = canAccessPrescription(membership, clinicId)
@@ -455,6 +458,7 @@ export function PrescriptionEditor({
       visitId={visitId}
       initialPrescription={rxQuery.data ?? null}
       queryClient={queryClient}
+      printHref={printHref}
     />
   )
 }
@@ -466,7 +470,9 @@ function PrescriptionForm({
   visitId,
   initialPrescription,
   queryClient,
+  printHref,
 }: {
+  readonly printHref: string | undefined
   readonly locale: Locale
   readonly clinicId: string
   readonly patientId: string
@@ -546,6 +552,14 @@ function PrescriptionForm({
             <span role="status" className="text-sm text-emerald-700">
               {translate(locale, "services.saved")}
             </span>
+          )}
+          {snap.savedStamp !== null && printHref !== undefined && (
+            <a
+              className="inline-flex min-h-11 items-center underline"
+              href={printHref}
+            >
+              {rxT(locale, "print")}
+            </a>
           )}
           <Button
             disabled={
