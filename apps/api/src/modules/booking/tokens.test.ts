@@ -11,6 +11,12 @@ it("creates a 32-byte opaque credential and a distinct digest", () => {
 
 it("does not equate invented or modified credentials", () => {
   const token = randomBytes(32).toString("base64url")
-  expect(digestManageToken(token).equals(digestManageToken(randomBytes(32).toString("base64url")))).toBe(false)
-  expect(digestManageToken(token).equals(digestManageToken(`${token}x`))).toBe(false)
+  expect(
+    digestManageToken(token).equals(
+      digestManageToken(randomBytes(32).toString("base64url")),
+    ),
+  ).toBe(false)
+  expect(digestManageToken(token).equals(digestManageToken(`${token}x`))).toBe(
+    false,
+  )
 })

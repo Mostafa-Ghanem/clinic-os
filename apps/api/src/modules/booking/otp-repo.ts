@@ -4,7 +4,13 @@ import type { PublishedClinicContext } from "./scope.ts"
 
 export async function recordPendingOtp(
   scope: PublishedClinicContext,
-  input: { id: string; challengeId: string; generation: number; phoneE164: string; now: string },
+  input: {
+    id: string
+    challengeId: string
+    generation: number
+    phoneE164: string
+    now: string
+  },
 ): Promise<void> {
   await scope.orm.insert(outboundMessages).values({
     id: input.id,
@@ -26,14 +32,21 @@ export async function recordOtpOutcome(
   outcome: "sent" | "failed",
   now: string,
 ): Promise<void> {
-  await scope.orm.update(outboundMessages).set({
-    status: outcome,
-    updatedAt: now,
-    ...(outcome === "sent" ? { sentAt: now } : { failedAt: now, failureCode: "sms_failed" }),
-  }).where(and(
-    eq(outboundMessages.clinicId, scope.clinicId),
-    eq(outboundMessages.id, id),
-    eq(outboundMessages.status, "pending"),
-    isNull(outboundMessages.deletedAt),
-  ))
+  await scope.orm
+    .update(outboundMessages)
+    .set({
+      status: outcome,
+      updatedAt: now,
+      ...(outcome === "sent"
+        ? { sentAt: now }
+        : { failedAt: now, failureCode: "sms_failed" }),
+    })
+    .where(
+      and(
+        eq(outboundMessages.clinicId, scope.clinicId),
+        eq(outboundMessages.id, id),
+        eq(outboundMessages.status, "pending"),
+        isNull(outboundMessages.deletedAt),
+      ),
+    )
 }

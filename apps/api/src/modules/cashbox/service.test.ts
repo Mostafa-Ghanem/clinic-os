@@ -213,7 +213,6 @@ describe("cashbox service", () => {
   }
 
   // Shared setup keeps time explicit: each step gets its own instant.
-  let rollbackDrawerId = ""
   let now = new Date("2026-02-10T09:00:00.000Z")
   const svc = makeService({ clock: () => now })
 
@@ -420,7 +419,6 @@ describe("cashbox service", () => {
     const open = await run(ctxA(SEC_A), (scope) =>
       svc.open(scope, { branchId: BR_A2, openingPiastres: 3000 }),
     )
-    rollbackDrawerId = open.id
     const failing = makeService({
       clock: () => now,
       repo: {
