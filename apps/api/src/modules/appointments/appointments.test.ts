@@ -15,8 +15,10 @@ const CLINIC_B = "018f0f0f-0000-7000-8000-00000000d002"
 const PROV_A_DOC = "018f0f0f-0000-7000-8000-00000000d301"
 const PROV_A_OTHER = "018f0f0f-0000-7000-8000-00000000d302"
 const BRANCH_A = "018f0f0f-0000-7000-8000-00000000d401"
+const BRANCH_A2 = "018f0f0f-0000-7000-8000-00000000d402"
 const SERVICE_A = "018f0f0f-0000-7000-8000-00000000d601"
 const SCHED_A = "018f0f0f-0000-7000-8000-00000000d701"
+const SCHED_A2 = "018f0f0f-0000-7000-8000-00000000d702"
 const PATIENT_A = "018f0f0f-0000-7000-8000-00000000d801"
 
 const TRUSTED_ORIGIN = "https://clinic.example.test"
@@ -188,11 +190,18 @@ describe("appointments HTTP routes", () => {
           displayName: "د. مالك",
         },
       ])
-      await tx.orm.insert(branches).values({
-        id: BRANCH_A,
-        clinicId: CLINIC_A,
-        name: "فرع أ",
-      })
+      await tx.orm.insert(branches).values([
+        {
+          id: BRANCH_A,
+          clinicId: CLINIC_A,
+          name: "فرع أ",
+        },
+        {
+          id: BRANCH_A2,
+          clinicId: CLINIC_A,
+          name: "فرع أ٢",
+        },
+      ])
       await tx.orm.insert(services).values({
         id: SERVICE_A,
         clinicId: CLINIC_A,
@@ -202,16 +211,28 @@ describe("appointments HTTP routes", () => {
         durationMin: 30,
         pricePiastres: 10000,
       })
-      await tx.orm.insert(schedules).values({
-        id: SCHED_A,
-        clinicId: CLINIC_A,
-        providerId: PROV_A_DOC,
-        branchId: BRANCH_A,
-        weekday: 3,
-        startTime: "09:00",
-        endTime: "10:00",
-        slotMin: 15,
-      })
+      await tx.orm.insert(schedules).values([
+        {
+          id: SCHED_A,
+          clinicId: CLINIC_A,
+          providerId: PROV_A_DOC,
+          branchId: BRANCH_A,
+          weekday: 3,
+          startTime: "09:00",
+          endTime: "10:00",
+          slotMin: 15,
+        },
+        {
+          id: SCHED_A2,
+          clinicId: CLINIC_A,
+          providerId: PROV_A_DOC,
+          branchId: BRANCH_A2,
+          weekday: 3,
+          startTime: "09:00",
+          endTime: "10:00",
+          slotMin: 15,
+        },
+      ])
       await tx.orm.insert(patients).values({
         id: PATIENT_A,
         clinicId: CLINIC_A,
@@ -502,5 +523,35 @@ describe("appointments HTTP routes", () => {
       },
     )
     expect(docInRoom.status).toBe(200)
+
+    // Doctor busy at BRANCH_A (07:00-07:30) cannot be booked at BRANCH_A2 at 07:00 or 07:15
+    const crossBranchSlots = await send(
+      `/v1/clinics/${CLINIC_A}/appointment-slots?date=2026-01-07&branchId=${BRANCH_A2}&providerId=${PROV_A_DOC}&serviceId=${SERVICE_A}`,
+      { cookie: secACookie },
+    )
+    expect(crossBranchSlots.status).toBe(200)
+    const crossBody = (await crossBranchSlots.json()) as {
+      data: Array<{ startsAt: string }>
+    }
+    expect(crossBody.data.map((s) => s.startsAt)).toEqual([
+      "2026-01-07T07:30:00.000Z",
+    ])
+
+    const crossBranchConflict = await send(
+      `/v1/clinics/${CLINIC_A}/appointments`,
+      {
+        method: "POST",
+        cookie: secACookie,
+        body: {
+          patientId: PATIENT_A,
+          providerId: PROV_A_DOC,
+          branchId: BRANCH_A2,
+          serviceId: SERVICE_A,
+          startsAt: "2026-01-07T07:15:00.000Z",
+          source: "phone",
+        },
+      },
+    )
+    expect(crossBranchConflict.status).toBe(409)
   })
 })

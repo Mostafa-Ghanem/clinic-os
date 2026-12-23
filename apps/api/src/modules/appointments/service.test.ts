@@ -451,4 +451,82 @@ describe("appointments service atomic lifecycle", () => {
     ).rejects.toThrow("unrelated")
     uniqSpy.mockRestore()
   })
+
+  it("rolls back created booking on audit failure and maps 23P01/23505 constraints to 409", async () => {
+    const svc = createAppointmentsService({
+      clock: () => new Date("2026-01-07T06:00:00.000Z"),
+      newId: makeIdGenerator("018f0f0f-0004-7000-8000-"),
+      bookingCode: () => "ROLLBACK0001",
+    })
+
+    const auditSpy = vi
+      .spyOn(mutationRepo, "appendAudit")
+      .mockRejectedValueOnce(new Error("create audit failed"))
+
+    await expect(
+      withTenant(testDb.database, CLINIC_A, USER_SEC, (scope) =>
+        svc.create(scope, {
+          patientId: PATIENT_A,
+          providerId: PROV_A,
+          branchId: BRANCH_A,
+          serviceId: SERVICE_A,
+          roomId: null,
+          startsAt: "2026-01-07T08:30:00.000Z",
+          source: "phone",
+          notes: null,
+        }),
+      ),
+    ).rejects.toThrow("create audit failed")
+    auditSpy.mockRestore()
+
+    const persisted = await testDb.admin.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM public.appointments WHERE clinic_id = $1 AND booking_code = 'ROLLBACK0001'",
+      [CLINIC_A],
+    )
+    expect(persisted.rows[0]?.count).toBe("0")
+
+    const exclSpy = vi.spyOn(mutationRepo, "appendEvent").mockRejectedValueOnce(
+      Object.assign(new Error("room excl"), {
+        code: "23P01",
+        constraint: "appointments_room_time_excl",
+      }),
+    )
+    await expect(
+      withTenant(testDb.database, CLINIC_A, USER_SEC, (scope) =>
+        svc.create(scope, {
+          patientId: PATIENT_A,
+          providerId: PROV_A,
+          branchId: BRANCH_A,
+          serviceId: SERVICE_A,
+          roomId: null,
+          startsAt: "2026-01-07T08:30:00.000Z",
+          source: "phone",
+          notes: null,
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 409 } satisfies Partial<AppError>)
+    exclSpy.mockRestore()
+
+    const codeSpy = vi.spyOn(mutationRepo, "appendEvent").mockRejectedValueOnce(
+      Object.assign(new Error("code uq"), {
+        code: "23505",
+        constraint: "appointments_clinic_id_booking_code_key",
+      }),
+    )
+    await expect(
+      withTenant(testDb.database, CLINIC_A, USER_SEC, (scope) =>
+        svc.create(scope, {
+          patientId: PATIENT_A,
+          providerId: PROV_A,
+          branchId: BRANCH_A,
+          serviceId: SERVICE_A,
+          roomId: null,
+          startsAt: "2026-01-07T08:30:00.000Z",
+          source: "phone",
+          notes: null,
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 409 } satisfies Partial<AppError>)
+    codeSpy.mockRestore()
+  })
 })
