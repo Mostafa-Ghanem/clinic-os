@@ -4,7 +4,7 @@ model: haiku
 effort: high
 kind: pure-function
 depends_on:
-  - "T0-14f"
+  - "T0-05"
 branch: task/T1-02
 objective: "Specify patient contracts and normalize Arabic names."
 files_allowed:
@@ -31,6 +31,6 @@ acceptance:
   - "pnpm test packages/shared/src/patients.test.ts --coverage.enabled --coverage.include=packages/shared/src/patients.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: luna

@@ -4,7 +4,10 @@ model: luna
 effort: max
 kind: feature
 depends_on:
-  - "T1-11"
+  - "T1-08a"
+  - "T1-09"
+  - "T1-10"
+  - "T0-14b"
 branch: task/T1-11a
 objective: "Implement appointment mutation and queue repositories."
 files_allowed:
@@ -20,13 +23,14 @@ files_readonly:
   - "packages/db/src/schema/scheduling.ts"
   - "packages/db/src/schema/locations.ts"
   - "packages/db/src/schema/audit.ts"
-  - "apps/api/src/modules/appointments/repo.ts"
+  - "apps/api/src/modules/services/repo.ts"
+  - "apps/api/src/lib/tenancy.ts"
   - "packages/shared/src/free-slots.ts"
 context: |-
-  Keep locking and SQL in repositories. No route/table policy changes.
+  Keep locking and SQL in repositories. No route/table policy changes. T1-11 builds the read repository at the same time in repo.ts. Do not import it. lockAppointment returns the raw appointment fields without patientName, and T1-11b reads the full DTO through getAppointment afterwards.
 spec:
   - |-
-    Export lockAppointment(scope,id): discover current active branchId under scope, take FOR NO KEY UPDATE on that active branch row, then FOR UPDATE on active appointment in same branch. Use consistent branch-before-appointment order on every PATCH; branch is immutable. A short branch lock serializes allocation in PostgreSQL and never upgrades the clinic lock held by the guard. Use only plain reads for booking options and availability refetch under mutation lock. Return pre-change DTO. Export updateAppointment with a narrow persisted field patch and required update timestamp, appendEvent and appendAudit using scope.userId, and queue methods enqueue, enter, finish, removeWaiting. No repository-owned transactions.
+    Export lockAppointment(scope,id): discover current active branchId under scope, take FOR NO KEY UPDATE on that active branch row, then FOR UPDATE on active appointment in same branch. Use consistent branch-before-appointment order on every PATCH; branch is immutable. A short branch lock serializes allocation in PostgreSQL and never upgrades the clinic lock held by the guard. Use only plain reads for booking options and availability refetch under mutation lock. Return the pre-change row fields with UTC millisecond strings, plus the provider's user_id for the ownership check in T1-11b. Export updateAppointment with a narrow persisted field patch and required update timestamp, appendEvent and appendAudit using scope.userId, and queue methods enqueue, enter, finish, removeWaiting. No repository-owned transactions.
   - |-
     Enqueue under the branch lock with MAX(position)+1 including completed and soft-deleted entries for appointments starting on the same Cairo day at that branch. Empty scope -> 1; branch and day are inferred via the appointment join. Immediate transition to in_room sets called_at and entered_at to the same instant; done sets left_at. On cancellation from arrived soft-delete queue row. Missing queue during any expected update is an invariant error and must throw. Queue rows are never deleted physically.
   - |-
@@ -35,6 +39,6 @@ acceptance:
   - "pnpm test apps/api/src/modules/appointments/mutation-repo.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

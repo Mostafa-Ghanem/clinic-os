@@ -1,0 +1,35 @@
+id: T1-18
+title: "Define visit contracts, vital limits and visibility"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-05"
+  - "T0-11"
+branch: task/T1-18
+objective: "Define visit contracts, vital limits and visibility."
+files_allowed:
+  - "packages/shared/src/visits.ts"
+  - "packages/shared/src/visits.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/base.ts"
+  - "packages/shared/src/permissions.ts"
+context: |-
+  Contracts come before visit API and UI. All numeric limits are storage checks for synthetic work, not clinical decisions. Allow active owner and doctor full reads, nurse vitals projection only, everyone else denied by medical:read.
+spec:
+  - |-
+    Strict visit create {providerId,appointmentId?:id|null} under patient route, default appointmentId null. Patch {expectedVersion, complaint?,history?,exam?,plan?,nextVisitDate?,vitals?,diagnoses?}; expectedVersion positive signed 32-bit integer, at least one defined edit; nullable text trimmed 1–2000, nextVisitDate base date/null. Optional vitals supplied as a complete strict nullable field object {bpSys,bpDia,pulse,tempC,spo2,weightKg,heightCm}; missing vitals key preserves, full object all null clears. Use exact data-model bounds, decimals canonical fixed strings scale 1,2,1 respectively. Diagnoses array max 20, strict {icd10Code:null|validCode,text:trimmed 1–300,isPrimary:boolean}; max one primary and no duplicate normalized code/text pair. Empty array clears. No client customJson. Define ward/view projection full or vitals via discriminator view='full'|'vitals'; common {id,providerId,providerName,appointmentId,version,createdAt,updatedAt,vitals}; full adds all textarea fields, nextVisitDate, diagnoses. Export page list DTO and ICD q/list contracts for T1-16.
+  - |-
+    A visit without createdAt fails, because the visit date is createdAt. Test every lower/upper bound exactly and one out-of-bound below/above each from data model. Example 120/80, pulse 75, '36.5', 98, '70.00', '170.0' pass, 80/120, '36.50', numeric 36.5, '1e2', SpO2 101 fail. All-null passes; unknown vital key fails. expectedVersion 0/2147483648 fail; {expectedVersion:1} fails; {expectedVersion:1,diagnoses:[]} passes. Duplicate pair and two primary fail. Vitals-only output with complaint/history/exam/plan/diagnoses or customJson fails; verify owner and doctor full, nurse vitals, secretary/accountant/branch_manager denied. ICD q trimmed and empty rejected.
+acceptance:
+  - "pnpm test packages/shared/src/visits.test.ts --coverage.enabled --coverage.include=packages/shared/src/visits.ts --coverage.thresholds.lines=80 --coverage.thresholds.functions=80 --coverage.thresholds.branches=80 --coverage.thresholds.statements=80"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna

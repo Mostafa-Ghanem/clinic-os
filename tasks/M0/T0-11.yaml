@@ -1,7 +1,7 @@
 id: T0-11
 title: "Define role permissions and the transactional route guard"
-model: hydrogen
-effort: high
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T0-10c"
@@ -20,19 +20,19 @@ files_readonly:
   - "apps/api/src/modules/auth/instance.ts"
   - "docs/conventions.md"
 context: |-
-  Permissions are staff:invite, services:read, services:write, appointments:read, appointments:write, patients:read, patients:write, medical:read, medical:write, billing:read, billing:write, audit:read. Exact allowlists:
-  owner = all twelve;
-  doctor = services:read, appointments:read, patients:read, medical:read, medical:write;
-  secretary = services:read, appointments:read, appointments:write, patients:read, patients:write, billing:read, billing:write;
-  nurse = appointments:read, patients:read, medical:read;
-  accountant = billing:read, billing:write;
-  branch_manager = services:read, appointments:read, appointments:write, patients:read, billing:read.
-  M0 has no role editing, overrides or branch-scoped visibility. These values prepare M1 roles. Clinical content always needs a medical permission.
+  Permissions are clinic:read, staff:invite, staff:manage, settings:write, schedule:write, services:read, services:write, appointments:read, appointments:write, patients:read, patients:write, medical:read, medical:write, billing:read, billing:write, audit:read. Exact allowlists:
+  owner = all sixteen;
+  doctor = clinic:read, services:read, appointments:read, patients:read, medical:read, medical:write;
+  secretary = clinic:read, services:read, appointments:read, appointments:write, patients:read, patients:write, billing:read, billing:write;
+  nurse = clinic:read, appointments:read, patients:read, medical:read;
+  accountant = clinic:read, services:read, billing:read, billing:write;
+  branch_manager = clinic:read, services:read, appointments:read, appointments:write, patients:read, billing:read.
+  M0 has no role editing, overrides or branch-scoped visibility. These values prepare M1 roles. clinic:read covers only the clinic name, branch contact details and staff display names that every screen and printout needs. The accountant reads services because posting a charge needs the price list. staff:invite, staff:manage, settings:write and schedule:write belong to the owner only. Clinical content always needs a medical permission.
 spec:
   - |-
-    Export roleSchema, permissionSchema, rolePermissions and hasPermission. Use exact deny-by-default matrix. Guard requirePermission(permission,deps,handler) returns a typed Hono handler: get session from cookie in auth tx, call withTenant for URL clinic, check permission then call handler(c,scope) directly. No next() inside the transaction because downstream handling can resolve an error response instead of throwing, causing writes to commit. Responses must be built before returning; no transaction captured by streams.
+    Export roleSchema, permissionSchema, rolePermissions and hasPermission. Use exact deny-by-default matrix. Guard requirePermission(permission,deps,handler) returns a typed Hono handler: get session from cookie in auth tx, call withTenant for URL clinic, check permission then call handler(c,scope) directly. No next() inside the transaction because downstream handling can resolve an error response instead of throwing, causing writes to commit. After the transaction has rolled back, turn SQLSTATE 40P01, 40001 and 55P03, including a wrapped cause, into 409 CONFLICT so that the user can retry a lost lock race. Every other database error stays 500 unless a service maps it. Responses must be built before returning; no transaction captured by streams.
   - |-
-    Test every role × permission (72 checks), using independent table expectations. Synthetic guarded /medical route returns 401 without session, 403 for secretary, 403 for doctor with foreign clinic, 200 for A doctor. Guard before DB-backed clinical query; verify handler untouched for all three rejects. Unknown values are rejected by parsing. A guarded deliberate throw rolls back writes.
+    Test every role × permission (6 roles × 16 permissions = 96 checks), using independent table expectations written out in the test, not derived from the exported matrix. The expected number of grants per role is owner 16, doctor 6, secretary 8, nurse 4, accountant 4, branch_manager 6. Synthetic guarded /medical route returns 401 without session, 403 for secretary, 403 for doctor with foreign clinic, 200 for A doctor. Guard before DB-backed clinical query; verify handler untouched for all three rejects. Unknown values are rejected by parsing. A guarded deliberate throw rolls back writes. A thrown error with code 40P01, plain or as a cause, -> 409 and code 23505 -> 500.
 acceptance:
   - "pnpm test packages/shared/src/permissions.test.ts apps/api/src/lib/guard.test.ts"
   - "pnpm typecheck"

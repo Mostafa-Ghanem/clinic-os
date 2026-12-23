@@ -1,0 +1,44 @@
+id: T1-A3
+title: "Expose clinic profile and owner-managed settings"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-A1"
+  - "T1-01b"
+  - "T0-07"
+branch: task/T1-A3
+objective: "Expose the clinic profile every screen needs and owner-managed clinic, branch, room and provider settings."
+files_allowed:
+  - "apps/api/src/modules/settings/repo.ts"
+  - "apps/api/src/modules/settings/service.ts"
+  - "apps/api/src/modules/settings/routes.ts"
+  - "apps/api/src/modules/settings/settings.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/locations.ts"
+  - "packages/db/src/schema/staff.ts"
+  - "apps/api/src/app.ts"
+  - "packages/shared/src/administration.ts"
+context: |-
+  C=/v1/clinics/:clinicId. Export registerSettingsRoutes. Settings read and write require settings:write; mutation exact Origin. The profile needs only clinic:read.
+spec:
+  - |-
+    GET C/profile requires clinic:read, which every active member has. Return the T1-A1 clinic profile: clinic {id,name}, active branches {id,name,address,phone} and active providers {id,displayName,specialtyCode,licenseNo}, each ordered by id. Printed prescriptions, receipts and the accountant's branch selector depend on it. It contains no user ID, email, coordinates, slug or room.
+  - |-
+    PATCH C/providers/:providerId takes the T1-A1 provider patch and changes only displayName, specialtyCode and licenseNo of an active provider. Audit entity provider with field names. A new display name also appears on later prints of old prescriptions; that is accepted for M1.
+  - |-
+    GET C/settings yields clinic {id,name} and active branches [{id,name,address,phone}] and rooms [{id,branchId,name,kind}] ordered by id. PATCH C/settings changes clinic name only. POST C/branches and C/rooms creates, PATCH same /:id edits within active tenant; room cannot move branches. No delete/deactivation, currency, public booking, slug or identity edits. Use strict input, named constraints conflict 409, cross-tenant 404, 201 with relative Location, no-op 200 with same timestamp. Writes and factual audit keys commit together. Do not update hidden demographics, existing appointments, or audit raw address/phone.
+  - |-
+    Owner changes synthetic name and adds branch/consultation room -> 200/201/201 and visible settings. Duplicate A branch/room 409, matching label B succeeds, B branch on A room 404, attempted branch move 400. Profile: all six roles 200 with the new branch, a non-member 403, and the response has no key beyond the contract. Provider license LIC-TEST-1 -> 200 and visible in the profile; a B provider ID -> 404. Secretary 403 on settings and provider patch, bad Origin 403, protected currency/public keys 400. Existing A room references unchanged; failed audit leaves no new branch; repeating unchanged patch adds zero audit.
+acceptance:
+  - "pnpm test apps/api/src/modules/settings/settings.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

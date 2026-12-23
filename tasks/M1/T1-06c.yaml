@@ -1,0 +1,48 @@
+id: T1-06c
+title: "Show allergies and conditions in the patient file and as a warning banner"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-05"
+  - "T1-02a"
+branch: task/T1-06c
+objective: "Show allergies and conditions in the patient file and as a warning banner."
+files_allowed:
+  - "apps/web/src/features/patients/health.tsx"
+  - "apps/web/src/features/patients/health.test.tsx"
+  - "apps/web/src/features/patients/health/ar.json"
+  - "apps/web/src/features/patients/health/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/patient-records.ts"
+  - "apps/web/src/features/patients/file.tsx"
+  - "tasks/M1/T1-06b.yaml"
+  - "apps/web/src/lib/client.ts"
+  - "apps/web/src/clinic-session.tsx"
+  - "packages/ui/src/controls.tsx"
+  - "packages/ui/src/data.tsx"
+  - "packages/ui/src/overlays.tsx"
+context: |-
+  Export PatientHealth for the /health child of both patient layouts and AllergyBanner({clinicId,patientId,locale}) for the visit and prescription pages. T1-07c mounts the page and T1-24b places the banner. Load the paired JSON keys with featureTranslator from T1-04c and use the base translator for inherited keys. Call the API only through apiRequest and use the money and time helpers of lib/client.ts. Test against mocked fetch.
+spec:
+  - |-
+    Resolve medical:read before any query. Query key ['health',clinicId,patientId]. Show the allergy status, the allergy list with substance, reaction and severity, and the conditions with status and onset date. With medical:write offer adding an allergy, adding a condition, resolving a condition, deleting an entry made in error after confirmation, and a button for no known allergies only while the list is empty. Keep the typed values on failure. After success invalidate this patient's health key and prescription keys.
+  - |-
+    AllergyBanner always shows one of four states and never disappears: allergies recorded (names them, severe first, with a text label and not colour alone), no known allergies, allergies not asked yet, or could not load with a retry button. A loading or failed request must never look like no known allergies.
+  - |-
+    Keys health ar / en: title=الحساسية والأمراض المزمنة / Allergies and conditions; allergies=الحساسية / Allergies; conditions=الأمراض المزمنة / Chronic conditions; substance=المادة المسببة / Substance; reaction=رد الفعل / Reaction; severity=الشدة / Severity; mild=خفيفة / Mild; moderate=متوسطة / Moderate; severe=شديدة / Severe; unknownSeverity=غير محددة / Not specified; none=لا توجد حساسية معروفة / No known allergies; notAsked=لم يُسأل المريض عن الحساسية / Allergies not asked yet; loadFailed=تعذر تحميل بيانات الحساسية / Could not load allergies; onset=تاريخ البداية / Onset date; active=نشط / Active; resolved=انتهى / Resolved; addAllergy=إضافة حساسية / Add allergy; addCondition=إضافة مرض مزمن / Add condition; removeError=حذف إدخال خاطئ / Delete wrong entry.
+  - |-
+    SSR and mock tests: each of the four banner states, and a 500 shows تعذر تحميل بيانات الحساسية and not لا توجد حساسية معروفة. Doctor sees add buttons, nurse sees none, secretary makes zero requests. Adding invalidates only the matching clinic and patient. A 409 on none_known keeps the list visible. English renders Allergies and conditions.
+acceptance:
+  - "pnpm test apps/web/src/features/patients/health.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

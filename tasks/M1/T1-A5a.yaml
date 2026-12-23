@@ -1,0 +1,40 @@
+id: T1-A5a
+title: "Replace volatile sign-in limits with persistent address-isolated quotas"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-A4"
+  - "T0-10f"
+  - "T0-10e"
+branch: task/T1-A5a
+objective: "Replace volatile sign-in limits with persistent address-isolated quotas."
+files_allowed:
+  - "apps/api/src/modules/auth/sign-in-limit-repo.ts"
+  - "apps/api/src/modules/auth/sign-in-limit.ts"
+  - "apps/api/src/modules/auth/sign-in-limit.test.ts"
+  - "apps/api/src/modules/auth/routes.ts"
+  - "apps/api/src/index.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/runtime-config.ts"
+  - "docs/open-questions.md"
+  - "packages/db/src/schema/staff.ts"
+context: |-
+  Reuse M0 safe error/log wrappers. Modify auth sign-in path and physical-peer injection at server entry; default development loopback uses socket peer only. HTTP integration tests using app.request pass a synthetic peer through the same typed Hono server environment, never a client-provided header.
+spec:
+  - |-
+    Per normalized identity/address pair allow 5 attempts per 10 minutes, per client allow 30 per 10 minutes. Count atomically in short clinic_auth transaction before password check, uniform for existing/unknown accounts. There is no counter on the account alone. Bound storage through expiry and delete at most 100 expired rows per maintenance pass. Do not reset quotas on successful auth or process restart. Standard 429 generic response when either enforced quota exceeded. Store HMAC-SHA-256 digests with server-side domain-separated key from configured secret, never log raw input/digests. Canonicalize address with native parser, unify IPv4-mapped IPv6. Trust only transport peer by default and ignore forwarding headers; readTrustedRelays(env) in sign-in-limit.ts parses the optional CLINIC_TRUSTED_RELAYS, a comma-separated list of exact IP addresses, and index.ts calls it at startup. When it is set, the peer must be on the list and the request must carry exactly one X-Real-IP header with one valid address, which becomes the client address. A missing, repeated or invalid header or an unlisted peer -> 403 on sign-in, never a fallback to the peer. The API binds to loopback, so in production every request arrives through a relay. Without this setting all clinics would share one client quota and one attacker could lock everyone out. Startup must therefore fail when NODE_ENV=production and the setting is absent. Use the same client address for the T0-10e invite limiter. The in-memory limiter stays only on owner registration, which already needs the bootstrap token. No public threshold policy changes without owner review.
+  - |-
+    Tests 5 pair attempts pass limiter, 6th 429, next window allowed; 30 client attempts across identities pass, 31st 429. Remote pair exhausting account A cannot deny same account from a second trusted client. Recreated app instance over same DB observes quota. Unknown/existing same pre-auth behavior, forwarded spoof ignored untrusted, trusted relay yields verified address, repeated/invalid forwarded value rejected; production without CLINIC_TRUSTED_RELAYS and a list entry that is not an IP address fail at startup without printing the value; logs exclude all identifiers. PG concurrent same pair 6 attempts -> 5 allowed and one denied with persistent row, cleanup doesn't reset unexpired bucket. PGlite sequential only.
+acceptance:
+  - "pnpm test apps/api/src/modules/auth/sign-in-limit.test.ts apps/api/src/modules/auth/owner.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

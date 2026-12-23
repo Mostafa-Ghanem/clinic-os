@@ -1,0 +1,56 @@
+id: T1-23
+title: "Persist prescriptions with scoped synthetic safety evaluation"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-20"
+  - "T1-22"
+  - "T1-A8"
+  - "T1-01b"
+  - "T0-14d"
+branch: task/T1-23
+objective: "Persist prescriptions with scoped synthetic safety evaluation."
+files_allowed:
+  - "apps/api/src/modules/prescriptions/repo.ts"
+  - "apps/api/src/modules/prescriptions/service.ts"
+  - "apps/api/src/modules/prescriptions/service.test.ts"
+  - "apps/api/src/modules/prescriptions/routes.ts"
+  - "apps/api/src/modules/prescriptions/prescriptions.test.ts"
+files_readonly:
+  - "apps/api/src/modules/medical-access/service.ts"
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/prescriptions.ts"
+  - "packages/db/src/schema/prescriptions.ts"
+  - "packages/db/src/schema/visits.ts"
+  - "packages/db/src/schema/patient-records.ts"
+  - "packages/db/src/schema/patients.ts"
+  - "apps/api/src/modules/services/repo.ts"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lib/guard.ts"
+context: |-
+  For every write lock the patient row FOR SHARE first and then the visit row FOR UPDATE, each in its own statement. The patient lock keeps T1-06b from adding an allergy between the check and the save. The visit lock serializes create/replace/print. Read owner/doctor only; write owner or doctor of that visit. Get returns the stored items and current checks under authorized scope and records T1-A8 prescription (including printable read). Do not create a view event from PUT/print-record.
+  P=/v1/clinics/:clinicId/patients/:patientId/visits/:visitId/prescription. Export registerPrescriptionRoutes(app,deps) for medical lane.
+spec:
+  - |-
+    Check live patient and visit tuple, provider for doctor writes, active drugs, matching active allergies and interaction fixtures. Read links and global ingredients in repo; invoke pure check in service. Pass patients.allergy_status to the check. Block synthetic severe/allergy write with 400 safe details [{path:'body.items.0',code:'allergy'}] etc; warn rows returned in successful response. Existing historical item with missing/retired catalog label still reads as unverified and remains printable under staff controls.
+  - |-
+    PUT creates only with expectedUpdatedAt null and no existing row; otherwise must match stored stamp or 409. Compare canonical meaningful data, unchanged returns current DTO. Actual update writes updatedAt=max(clock,current+1ms), replaces item list using soft delete then reinsert in one txn and audits {fields:[sorted field names],itemCount}. Print-record POST runs the checks again and refuses a block result with the same 400 details, because an allergy may have been recorded after the save. It uses expectedUpdatedAt, audit field printedAt, increments revision stamp and records request timestamp, not physical output. Attach same patient to Rx as visit. Clinical notes, drug names, dose and allergy contents absent from audit.
+  - |-
+    PGlite create one item -> 1 header/item/audit; replace at current -> active position list [1,2], old item retained deleted, audit 2. Stale -> 409; shared fixed clock still advances stamp by 1ms. Block synthetic allergy leaves no header/audit. Moderate B/C persists with warning. Audit write failure rolls back items and header. Foreign visit/item 404; unrelated doctor write 403. Record print updates printedAt & audit once for that revision; stale print 409; an allergy for SYN-A added after saving a SYN-A item -> GET shows the block and print -> 400 with printedAt unchanged. A patient with allergy status unknown saves with an allergies_unrecorded warning. CI-only: one connection adds the allergy while another saves the item; either the save is refused or the allergy commits after it, never a stored item whose check ignored a committed allergy.
+  - |-
+    GET P returns 200 DTO, or 404 missing. PUT P returns 201 plus Location for first creation, 200 replacement. POST P/print returns 200 updated DTO. Reads medical:read plus doctor/owner; writes medical:write plus service ownership and exact Origin. Parse strict IDs/body; no public/external endpoint. Link targets are normal authenticated staff URLs and no prescription content in URL.
+  - |-
+    Hono anonymous 401; nurse/secretary GET 403; A doctor writes own clinic visit 201, GET DTO 200, saves stale stamp -> 409; wrong patient 404, foreign clinic 403, wrong-Origin print 403; correct a5 recording -> 200, stored timestamp present and no-store, no payload in logger; invalid paper -> 400. Verify array order survives the wire.
+acceptance:
+  - "pnpm test apps/api/src/modules/prescriptions/service.test.ts"
+  - "pnpm typecheck"
+  - "pnpm test apps/api/src/modules/prescriptions/prescriptions.test.ts apps/api/src/app.test.ts"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

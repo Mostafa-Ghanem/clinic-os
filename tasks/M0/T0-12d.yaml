@@ -1,0 +1,39 @@
+id: T0-12d
+title: "Provide the shared browser API client, money and Cairo time helpers"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-12a"
+  - "T0-05"
+branch: task/T0-12d
+objective: >-
+  Give every screen one tested way to call the API, read and show money, and show Cairo time.
+files_allowed:
+  - "apps/web/src/lib/client.ts"
+  - "apps/web/src/lib/client.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "docs/conventions.md"
+  - "packages/shared/src/base.ts"
+  - "packages/i18n/src/index.ts"
+  - "apps/web/package.json"
+context: |-
+  Framework-free module. Every later screen imports it, so no screen writes its own fetch, money parser or time formatter. No React, storage, logging, retry or global state.
+spec:
+  - |-
+    Export apiRequest(path, schema, options?) with options {method?,body?,signal?}. path must start with exactly one slash followed by v1/; anything else throws before any request. Send credentials same-origin and, when body is present, JSON with Content-Type application/json. Never set Origin. schema is any object with parse(input:unknown):T, so a shared Zod schema or a hand-written strict parser both fit. The web package has no direct zod dependency, so do not import zod here or in any feature. Validate a successful body with schema.parse and return it; pass schema null for a 204 response and return undefined without parsing. Export class ApiError {status,code,messageKey,details}. Parse failures with errorEnvelopeSchema. A network failure, a body that is not JSON, an unknown error shape or a success body that fails the schema becomes ApiError with code INTERNAL_ERROR and messageKey errors.internal, with status 0 when there was no response. Rethrow AbortError unchanged. The error carries no response text or URL.
+  - |-
+    Export toAsciiDigits(text), which maps U+0660–U+0669 and U+06F0–U+06F9 to 0–9 and changes nothing else. Export parseEgp(text): number|null. Trim, apply toAsciiDigits, map the Arabic decimal mark U+066B to a dot, then require digits with an optional dot followed by 1 or 2 digits. Build piastres from the split text with integers only and return null above 2147483647. Reject signs, grouping, exponents and empty text. Export formatEgp(piastres,locale) for signed safe integers. Build the exact decimal string from integers and pass that string to Intl.NumberFormat with currency EGP. Never divide by 100.
+  - |-
+    Export formatCairoTime(instant,locale), formatCairoDate(instant,locale) and formatCairoDateTime(instant,locale) using explicit Africa/Cairo, the Gregorian calendar and a 24-hour clock, and formatCalendarDate(date,locale) for YYYY-MM-DD values without any time zone shift.
+  - |-
+    Tests: 1250.50 -> 125050; ١٢٥٠٫٥ -> 125050; 0 -> 0; 21474836.47 -> 2147483647; .5, 1., 1e2, 10.001, -1, 21474836.48, 1,000 and empty -> null. formatEgp(-10,'en') contains 0.10 and a minus sign; formatEgp(9007199254740991,'en') contains 90,071,992,547,409.91. 2026-01-07T22:30:00.000Z in English -> time 00:30 on Jan 8, and 2026-07-07T07:00:00.000Z -> 10:00. formatCalendarDate(2010-01-01) shows 1 January with the test process TZ set to America/Los_Angeles. Mock fetch: 200 valid data; 409 envelope -> errors.conflict; HTML 502 -> errors.internal with status 502; rejected fetch -> status 0; 204 with schema null -> undefined; abort is rethrown; paths https://example.test/v1/x, //example.test/v1/x and /health throw with zero fetch calls.
+acceptance:
+  - "pnpm test apps/web/src/lib/client.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - |-
+    An acceptance check fails for a reason outside the packet scope, an unlisted file or dependency is needed, or free disk falls below 2 GB.
+allowed_new_deps: []
+reviewer: luna

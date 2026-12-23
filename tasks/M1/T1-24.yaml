@@ -1,0 +1,45 @@
+id: T1-24
+title: "Build the prescription editor against typed fixtures"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-22"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-13a"
+branch: task/T1-24
+objective: "Build the prescription editor against typed fixtures."
+files_allowed:
+  - "apps/web/src/features/prescriptions/editor.tsx"
+  - "apps/web/src/features/prescriptions/api.ts"
+  - "apps/web/src/features/prescriptions/editor.test.tsx"
+  - "apps/web/src/features/prescriptions/ar.json"
+  - "apps/web/src/features/prescriptions/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/prescriptions.ts"
+  - "tasks/M1/T1-21.yaml"
+  - "tasks/M1/T1-23.yaml"
+context: |-
+  Export PrescriptionEditor for patient visit /prescription child. Guard owner or doctor before network. Writes 403 for doctor outside own provider scope. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
+spec:
+  - |-
+    Search synthetic drugs on demand, allow free text, ordered item add/remove, validate dose/frequency/duration/route as literal text, submit explicit save with current stamp/null. Show row-level block and warn translations and synthetic banner. On 409 retain draft and allow reload or explicit reapply, never auto overwrite. Use same-origin relative scoped path with base error handling. On success set saved revision and invalidate only visit's prescription key. Clear draft across membership/clinic changes.
+  - |-
+    Exact rx ar/en keys title=الروشتة / Prescription; synthetic=بيانات تجريبية / Synthetic data; drug=الدواء / Drug; freeText=اسم نصي / Free-text name; dose=الجرعة / Dose; frequency=التكرار / Frequency; duration=المدة / Duration; route=طريقة الاستخدام / Route; advice=الإرشادات / Advice; add=إضافة بند / Add item; remove=إزالة بند / Remove item; allergy=تعارض مع حساسية مسجلة / Recorded allergy; interaction=تداخل مسجل / Recorded interaction; unverified=تعذر التحقق / Could not verify; allergiesUnrecorded=لم تُسجَّل حالة الحساسية / Allergy status not recorded. T1-24b places the allergy banner above this editor. Use shared controls for saves/errors. All codes and numeric text in LTR.
+  - |-
+    SSR two items ordered A/B plus synthetic banner, en renders Prescription; nurse zero requests; fixture 400 block highlights first item and no cleared draft; warn persists with visible label, including لم تُسجَّل حالة الحساسية; 409 preserves both fields and selected IDs. Mock saved stamp used next request. Removing last item disables save.
+acceptance:
+  - "pnpm test apps/web/src/features/prescriptions/editor.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

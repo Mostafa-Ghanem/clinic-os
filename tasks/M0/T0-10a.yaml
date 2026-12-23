@@ -24,7 +24,7 @@ spec:
   - |-
     Create constraints, invitation lookup indexes and FK to the issuer membership and add FORCE/ENABLE RLS, tenant_isolation and only S/I/U grants. Seed A/B active owners with one invitation each with fixture email built from local part receptionist, String.fromCharCode(64) and domain example.test, digests Buffer.alloc(32,1) and Buffer.alloc(32,2), created 2026-12-23T09:00:00.000Z and expiring next day.
   - |-
-    A unfiltered sees only A; unscoped sees zero; B-key INSERT under A fails 42501; UPDATE B under A affects 0; DELETE denied; wrong-tenant issuer fails 23503. Invalid digest size, role doctor and used+revoked simultaneously each fail 23514. Same A digest fails 23505. Verify role not owner and RLS active.
+    A unfiltered sees only A; unscoped sees zero; B-key INSERT under A fails 42501; UPDATE B under A affects 0; DELETE denied; wrong-tenant issuer fails 23503. Invalid digest size, role owner and used+revoked simultaneously each fail 23514. Role doctor and the four other non-owner roles succeed. Same A digest fails 23505. Verify role not owner and RLS active.
 acceptance:
   - "pnpm test packages/db/test/invitations.test.ts"
   - "pnpm typecheck"

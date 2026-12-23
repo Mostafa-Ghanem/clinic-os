@@ -1,0 +1,44 @@
+id: T1-28c
+title: "Register and integrate billing and cashbox with real ledger flows"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-04b"
+  - "T1-26a"
+  - "T1-05"
+  - "T1-27a"
+  - "T1-28"
+  - "T1-28b"
+branch: task/T1-28c
+objective: "Register and integrate billing and cashbox with real ledger flows."
+files_allowed:
+  - "apps/api/src/lanes/billing.ts"
+  - "apps/web/src/lanes/billing.tsx"
+  - "apps/api/src/modules/billing/lane.test.ts"
+  - "apps/web/src/lanes/billing.test.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/app.ts"
+  - "apps/web/src/router.tsx"
+  - "tasks/M1/T1-27.yaml"
+  - "tasks/M1/T1-27a.yaml"
+  - "apps/web/src/features/patients/file.tsx"
+  - "tasks/M1/T1-28b.yaml"
+context: |-
+  Coordinator reviews money and integration. Mount real ledger/cashbox handlers, the billing tab at /patients/$patientId/billing inside PatientFileLayout with section billing in both shells, the receipt, reception quick pay, billing-only ledger and cashbox/report via lane stubs.
+spec:
+  - |-
+    PGlite owner opens 10000, books charge net 9000, receives cash 4000, refunds 1500 and 2500, voids 9000, spends 1000 then closes counted 8900. Assert patient balance 0, expected 9000, difference −100, original payment receipt shows 4000 original/4000 refunded, daily report flows 4000/4000/1000 net −1000 with one drawer row and four zero nonCash rows. Secretary blocked on void; B reads A receipt using own clinic -> 404. Real route wiring with cookie/Origin. SSR navigation exposes billing only for permitted memberships, clinic route param maintained. Verify no dependencies added.
+acceptance:
+  - "pnpm test apps/api/src/modules/billing/lane.test.ts apps/web/src/lanes/billing.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

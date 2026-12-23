@@ -1,17 +1,18 @@
 id: T1-01
-title: "Migrate patients and their family links"
-model: hydrogen
-effort: xhigh
+title: "Migrate patients and add the reusable tenant isolation check"
+model: luna
+effort: max
 kind: security
 depends_on:
-  - "T0-14f"
+  - "T1-A4"
 branch: task/T1-01
-objective: "Migrate patients and their family links."
+objective: "Migrate patients and add the reusable tenant isolation check."
 files_allowed:
   - "packages/db/src/schema/patients.ts"
-  - "packages/db/drizzle/0007_patients.sql"
+  - "packages/db/drizzle/0008_patients.sql"
   - "packages/db/drizzle/meta/_journal.json"
   - "packages/db/test/patients.test.ts"
+  - "packages/db/test/isolation.ts"
 files_readonly:
   - "AGENTS.md"
   - "tasks/M1/README.md"
@@ -22,17 +23,21 @@ files_readonly:
   - "packages/db/test/database.ts"
   - "tasks/M0/T0-14.yaml"
 context: |-
-  Use the exact T base, indexes, FK rules and tenant policy in the data model. Journal index 7. Export patients and patientLinks. Share M0's migration and test harness.
+  Use the exact patients row, indexes and tenant policy in the data model. Journal index 8. Export patients. Share M0's migration and test harness. Every later migration packet uses isolation.ts, so its coverage must be complete here.
 spec:
   - |-
-    Create patients before patient_links. Name the active national-ID index patients_national_id_uq. The prefix index uses text_pattern_ops; no extension. Grant only SELECT, INSERT, UPDATE to clinic_app, and enable and force policy in the same migration.
+    Name the active national-ID index patients_national_id_uq. The prefix index uses text_pattern_ops; no extension. Grant only SELECT, INSERT, UPDATE to clinic_app, and enable and force the policy in the same migration.
   - |-
-    Run the full M1 README isolation matrix for both tables. A patient with sex unknown, birth date 2010-01-01, name مريض تجريبي أ, nonempty normalized name, phone +201000000000 and national ID 00000000000001 passes; two A patients may share the phone; second active A national ID -> 23505, same ID in B and reuse after A soft delete succeed. Blank normalized name, empty/spaced full name, non-ASCII or 13-digit national ID, and invalid sex -> 23514. A guardian link to B and a B child as source -> 23503; self-link -> 23514; repeat active pair/relation -> 23505 and reinsert after soft delete succeeds. Run the disposable negative control on patients.
+    isolation.ts exports verifyTenantIsolation(testDatabase, {table, clinicA, clinicB, rowIdA, rowIdB, foreignInsert, appendOnly?, updateColumn?}). It runs the whole M1 README isolation matrix for one table through the restricted role: current_user, not the owner, no superuser or bypass flag, RLS enabled and forced, unfiltered scope A returns exactly the A fixture IDs, no scope returns zero rows, foreignInsert under A -> 42501, UPDATE of the B row affects 0 rows (or -> 42501 when appendOnly), changing clinic_id of an A row to B -> 42501, DELETE -> 42501. Quote identifiers from a fixed pattern check and bind all values. Each expected failure uses its own transaction. It also exports verifyIsolationWithoutRls(testDatabase, table, ids), the disposable negative control, which disables RLS through admin, proves both tenants become visible and enables RLS again in finally.
+  - |-
+    isolation.ts also exports verifyAllTenantTables(testDatabase). It reads the catalog and requires for every public table that has a clinic_id column, plus clinics, that RLS is enabled and forced, the tenant_isolation policy targets clinic_app with both USING and WITH CHECK, no DELETE or TRUNCATE is granted to clinic_app, clinic_auth or clinic_public, and PUBLIC has no grant. staff_password_resets is the only exception: it must have no grant to clinic_app or clinic_public. Call it in patients.test.ts, so a later migration that forgets isolation fails here. Prove it fails for a disposable admin-created table with clinic_id and no policy, then drop that table.
+  - |-
+    Run the matrix and the negative control on patients. A patient with sex unknown, birth date 2010-01-01, name مريض تجريبي أ, nonempty normalized name, phone +201000000000 and national ID 00000000000001 passes with allergy_status unknown by default; two A patients may share the phone; second active A national ID -> 23505, same ID in B and reuse after A soft delete succeed. Blank normalized name, empty/spaced full name, non-ASCII or 13-digit national ID, invalid sex and allergy_status none -> 23514.
 acceptance:
   - "pnpm --filter @clinic-os/db db:migrate --memory"
   - "pnpm test packages/db/test/patients.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

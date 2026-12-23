@@ -1,0 +1,40 @@
+id: T1-A8
+title: "Record successful medical file reads and expose access history"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T0-07b"
+  - "T0-11"
+  - "T1-02a"
+  - "T1-01b"
+branch: task/T1-A8
+objective: "Record successful medical file reads and expose access history."
+files_allowed:
+  - "apps/api/src/modules/medical-access/repo.ts"
+  - "apps/api/src/modules/medical-access/service.ts"
+  - "apps/api/src/modules/medical-access/routes.ts"
+  - "apps/api/src/modules/medical-access/medical-access.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/audit.ts"
+  - "packages/shared/src/patient-records.ts"
+  - "apps/api/src/lib/guard.ts"
+context: |-
+  Use existing append-only audit table. Feature API services call the small recordMedicalAccess(scope,patientId,source,clock,newId) helper on successful read after authorization and before commit.
+spec:
+  - |-
+    Source is MEDICAL_ACCESS_SOURCES from the shared patient-records contracts. Record one per successful authorized request returning clinical content tied to a live patient; entity medical_file_view, action create, actor scope.userId, target patient id, diff {source}. No failed/denied/missing record logs or demographic list logs. For attachment download record scoped access when authorized metadata is fetched before private storage read, even if bytes unavailable, and label it as access attempt in history. Do not log database administrative/specimen reads. Audit failure aborts the protected retrieval before response. Call on clinical GET endpoints in T1-06, T1-06b, T1-07a, T1-17 and T1-23. GET /v1/clinics/:clinicId/patients/:patientId/medical-access paginated audit:read (owner) returns the shared medicalAccessSchema list ordered created_at DESC, id DESC; explicit tenant/patient filters and no operational logger changes. Export registerMedicalAccessRoutes for admin lane.
+  - |-
+    Doctor successful protected clinical GET produces exactly one associated actor/source row; nurse permitted vitals GET logs one, secretary/foreign/invalid attempts zero. Owner A history contains only A, B same-clinic route with A patient 404. Missing attachment bytes after authorized metadata produces access-attempt row; no identifier values beyond audit envelope. Inject audit insert failure and medical response becomes generic 500, no exposed content. Redacted DTO drops rogue legacy diff fields.
+acceptance:
+  - "pnpm test apps/api/src/modules/medical-access/medical-access.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

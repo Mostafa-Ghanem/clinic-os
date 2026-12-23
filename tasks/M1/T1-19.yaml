@@ -1,0 +1,46 @@
+id: T1-19
+title: "Build the clinical visit form and version-aware autosave"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-18"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-13a"
+branch: task/T1-19
+objective: "Build the clinical visit form and version-aware autosave."
+files_allowed:
+  - "apps/web/src/features/visits/page.tsx"
+  - "apps/web/src/features/visits/api.ts"
+  - "apps/web/src/features/visits/page.test.tsx"
+  - "apps/web/src/features/visits/ar.json"
+  - "apps/web/src/features/visits/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/visits.ts"
+  - "packages/shared/src/base.ts"
+  - "tasks/M1/T1-16.yaml"
+  - "tasks/M1/T1-17.yaml"
+context: |-
+  Develop against strict shared contracts and mock fetch. Export VisitsPage and VisitEditor for the medical registration packet. Patient file paths end in /visits and /visits/$visitId. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
+spec:
+  - |-
+    Doctor/owner can start a visit (a doctor always starts their own visit, using the provider with isSelf true from the appointment options; an owner picks an active provider; an appointment link preselects both) and edit owned records per server policy. Nurse receives vitals-only view and read-only UI; other roles skip query. After 2000ms idle, on leaving a field, or on explicit save, send at most one PATCH at a time with current expectedVersion, retaining newer local edits. On 409 cancel autosaves, preserve local edits, refetch latest and offer reload from server or explicit reapply local dirty fields at latest version. Retry network only on explicit user action. After any failure, including 401 after the session ended, keep every typed value on screen, show unsaved=لم يُحفظ بعد / Not saved yet and offer retry; show saved=تم الحفظ / Saved only after a successful response. While there are unsaved edits, block in-app navigation with a confirmation and set the beforeunload handler. Sign-out and clinic switch use the same confirmation. Never persist drafts offline; clear on clinic switch. Use ICD search on demand and allow free text diagnoses.
+  - |-
+    Local ar/en pairs under visits: title=الزيارات / Visits; new=زيارة جديدة / New visit; complaint=الشكوى / Complaint; history=التاريخ المرضي / History; exam=الفحص / Exam; plan=الخطة / Plan; nextVisitDate=الزيارة التالية / Next visit; vitals=العلامات الحيوية / Vitals; bpSys=الضغط الانقباضي / Systolic pressure; bpDia=الضغط الانبساطي / Diastolic pressure; pulse=النبض / Pulse; tempC=الحرارة / Temperature; spo2=تشبع الأكسجين / Oxygen saturation; weightKg=الوزن / Weight; heightCm=الطول / Height; diagnoses=التشخيصات / Diagnoses; primary=أساسي / Primary; saving=جارٍ الحفظ / Saving; conflict=تغيرت الزيارة / Visit changed; reload=تحميل النسخة الحالية / Load latest; reapply=إعادة تطبيق تعديلاتي / Reapply my edits. Use translated base errors/buttons and LTR numbers/codes.
+  - |-
+    Fake timers: v1 draft waits 1999ms, at 2000ms sends once; leaving a changed field sends at once and leaving an unchanged one sends nothing; edit during in-flight sends next only after v2 arrives; 409 sends no retry until choice, latest v3 plus reapply posts v3 once. Reload retains server v3 and drops local edits. A 401 and a network failure keep the typed complaint, show لم يُحفظ بعد and never تم الحفظ, and in-app navigation asks first. Invalid pulse 301 makes zero PATCH. Nurse SSR has vitals and no الشكوى, unauthorized zero fetch, locale en shows Visits. Mock ICD z99.zz result displays synthetic text and code in LTR.
+acceptance:
+  - "pnpm test apps/web/src/features/visits/page.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

@@ -1,0 +1,36 @@
+id: T1-25a
+title: "Migrate append-only refunds and charge voids"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-25"
+branch: task/T1-25a
+objective: "Migrate append-only refunds and charge voids."
+files_allowed:
+  - "packages/db/src/schema/billing-reversals.ts"
+  - "packages/db/drizzle/0013_billing_reversals.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/billing-reversals.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/billing.ts"
+  - "packages/db/test/database.ts"
+  - "packages/db/test/isolation.ts"
+context: |-
+  Journal 13. Exact columns and composite FKs from the data model. Coordinator reviews every money packet. Use verifyTenantIsolation and verifyIsolationWithoutRls from packages/db/test/isolation.ts for the README isolation matrix instead of writing it again. Hermes adds a strong review of every migration.
+spec:
+  - |-
+    Full isolation matrix for both and negative control on refunds. UPDATE/DELETE always 42501, cross-tenant and same-tenant wrong-patient target -> 23503, other clinic actor/box -> 23503. Empty, padded or overlong reason -> 23514, refund 0/-1 -> 23514, valid refund 1 -> success. Zero-value full void passes; negative void -> 23514, second void for same charge and replay key uniqueness -> 23505. Assert no DB grant exposes catalog/credential changes. Cross-row sums and status belong to locked service transactions, covered by T1-26a.
+acceptance:
+  - "pnpm --filter @clinic-os/db db:migrate --memory"
+  - "pnpm test packages/db/test/billing-reversals.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

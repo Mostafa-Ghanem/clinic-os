@@ -1,0 +1,49 @@
+id: T1-06b
+title: "Record allergies and chronic conditions"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-01a"
+  - "T1-02a"
+  - "T1-01b"
+  - "T1-A8"
+branch: task/T1-06b
+objective: "Record allergies and chronic conditions."
+files_allowed:
+  - "apps/api/src/modules/patient-health/repo.ts"
+  - "apps/api/src/modules/patient-health/service.ts"
+  - "apps/api/src/modules/patient-health/routes.ts"
+  - "apps/api/src/modules/patient-health/patient-health.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/patient-records.ts"
+  - "packages/db/src/schema/patients.ts"
+  - "packages/db/src/schema/patient-records.ts"
+  - "packages/db/src/schema/audit.ts"
+  - "apps/api/src/modules/medical-access/service.ts"
+  - "apps/api/src/modules/services/routes.ts"
+  - "apps/api/src/modules/services/service.ts"
+  - "apps/api/src/modules/services/repo.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/app.ts"
+context: |-
+  Without this packet the prescription allergy check would have no data and would always look safe. P = /v1/clinics/:clinicId/patients/:patientId. Export registerPatientHealthRoutes(app,deps) and test it through the T1-01b injection seam. Clock and UUIDv7 IDs are injected.
+spec:
+  - |-
+    GET P/health needs medical:read, returns {data:healthSchema} with active rows ordered created_at DESC, id DESC, and records T1-A8 source health. POST P/allergies and POST P/conditions return 201 with Location. PATCH P/conditions/:conditionId changes only status. DELETE P/allergies/:allergyId and DELETE P/conditions/:conditionId soft-delete an entry made in error and return 204. An allergy has no edit route: correct it by deleting and adding. PUT P/allergy-status takes allergyStatusSchema and returns 200 with the health DTO. All writes need medical:write and the exact Origin.
+  - |-
+    Every write first locks the active patient row FOR NO KEY UPDATE in its own statement, then changes the rows and patients.allergy_status in the same transaction. Adding an allergy sets recorded. Deleting the last active allergy sets unknown, never none_known. PUT none_known or unknown while an active allergy exists -> 409. Allow at most 100 active rows of each type, then 409. A missing ICD code -> 400 body.icd10Code; a future onsetDate by Cairo date -> 400. The same result again is a no-op without audit. Audit entity allergy or condition with fields only, and entity patient with fields ["allergyStatus"] when only the status changes. No substance, reaction or condition text in the audit.
+  - |-
+    Tests: a new patient -> unknown and two empty lists; PUT none_known -> none_known; adding synthetic allergy حساسية تجريبية -> recorded and one row; PUT none_known now -> 409; deleting it -> unknown. Condition active -> resolved adds one audit row and repeating it adds none. Doctor and owner write; nurse reads and gets 403 on writes; secretary, accountant and branch_manager get 403 on GET; A patient ID under B scope -> 404; an allergy ID of another A patient -> 404; wrong Origin -> 403. A forced audit failure leaves the list and the status unchanged. The patient demographics response still has no allergy field. CI-only: two connections, one adding an allergy and one setting none_known, never end with none_known and an active allergy.
+acceptance:
+  - "pnpm test apps/api/src/modules/patient-health/patient-health.test.ts apps/api/src/app.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

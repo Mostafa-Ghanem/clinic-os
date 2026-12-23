@@ -1,0 +1,38 @@
+id: T1-25
+title: "Migrate the base financial ledger and cashbox tables"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-01a"
+branch: task/T1-25
+objective: "Migrate the base financial ledger and cashbox tables."
+files_allowed:
+  - "packages/db/src/schema/billing.ts"
+  - "packages/db/drizzle/0012_billing.sql"
+  - "packages/db/drizzle/meta/_journal.json"
+  - "packages/db/test/billing.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/patients.ts"
+  - "packages/db/src/schema/scheduling.ts"
+  - "packages/db/src/schema/services.ts"
+  - "packages/db/test/database.ts"
+  - "packages/db/test/isolation.ts"
+context: |-
+  Journal 12. Exact base billing tables in model, including request keys and FK indexes. Coordinator reviews every money packet. Use verifyTenantIsolation and verifyIsolationWithoutRls from packages/db/test/isolation.ts for the README isolation matrix instead of writing it again. Hermes adds a strong review of every migration.
+spec:
+  - |-
+    Run full matrix on charges/payments/expenses (SELECT INSERT only) and cashbox_sessions; negative control on payments. Cross-patient appointment/charge and B actor/cashbox/parent -> 23503. Negative payment, zero expense, discount > charge amount, cash without box/actor, noncash with box, closed box without expected, counted or closed_by -> 23514. A cash payment whose branch differs from the branch of its box -> 23503, and a payment without a branch -> 23502. Second open same branch/user -> 23505, next after close succeeds. Duplicate receipt number or actor request key in table -> 23505. Null request key only permitted on payments; allow separate callback fixture with noncash and null actor. Confirm charge service price snapshot persists after admin fixture changes price.
+acceptance:
+  - "pnpm --filter @clinic-os/db db:migrate --memory"
+  - "pnpm test packages/db/test/billing.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

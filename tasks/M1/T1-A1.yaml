@@ -1,0 +1,41 @@
+id: T1-A1
+title: "Define administration contracts and register an empty fifth lane"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-05"
+  - "T0-11"
+  - "T0-12b"
+branch: task/T1-A1
+objective: "Define administration contracts and register an empty fifth lane."
+files_allowed:
+  - "packages/shared/src/administration.ts"
+  - "packages/shared/src/administration.test.ts"
+  - "apps/api/src/lanes/administration.ts"
+  - "apps/web/src/lanes/administration.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/base.ts"
+  - "packages/shared/src/permissions.ts"
+  - "docs/decisions/ADR-005.md"
+context: |-
+  The two initial registration modules are typed empty slots until T1-A8a. T1-01b and T1-04b compose these alongside their other four stubs.
+spec:
+  - |-
+    Contracts: strict schedule {providerId,branchId,weekday:1..7,startTime,endTime,slotMin:5..240 divisible by 5}; HH:mm valid, start < end, and endTime alone may be 24:00. Exception discriminated off {providerId,branchId,date,kind:'off',reason?} or extra adds startTime/endTime, date 2000–2099, reason trimmed nullable 1–200. DTO adds id; off outputs null times. Appointments options provides active selectors. Declare paginated query with providerId/branchId optional, exception adds date optional. Strict clinic patch {name}, branch create/patch {name,address?,phone?}, room create/patch {branchId,name,kind} with consultation/procedure/other, patch room branch immutable. Names trimmed 1–120, address 1–300, phone canonical; no empty patch or publication fields. Provider patch {displayName?,specialtyCode?:null|string,licenseNo?:null|string}, displayName 1–120, specialtyCode 1–64, licenseNo 1–64, at least one field. Clinic profile response {clinic:{id,name},branches:[{id,name,address,phone}],providers:[{id,displayName,specialtyCode,licenseNo}]}. Non-owner role enum doctor,secretary,nurse,accountant,branch_manager. Staff patch is a strict union of {action:'role',role,providerName?}, {action:'deactivate'} and {action:'reactivate'}, where providerName (1–120) is required for role doctor and forbidden for every other role. Admin Staff DTO {membershipId,userId,name,role,active}, no email. Staff directory entry {userId,name,active}. Pending invitation {id,email,role,managed,expiresAt}. Managed invite request {email,role}. Accept-invite request {clinicId,token,name?,password?} with name and password supplied together. Credentials payloads use password strings 12–128 (preserve characters), reset issue target by membershipId, token restricted base64url 43 chars, password confirmation client-side only.
+  - |-
+    Lane slot contract, identical for all lanes. administration.ts exports registerAdministration(app,deps):void as a no-op. administration.tsx exports buildAdministrationRoutes(root:AnyRoute):readonly AnyRoute[] returning [] and laneNav(locale,membership):readonly LaneLink[] returning [], with LaneLink = {shell:'app'|'reception', href:string, label:string} and membership = {clinicId,role}. Declare LaneLink locally in the lane file.
+  - |-
+    Tests 09:00–10:00 grid 15 accepts, 18:00–24:00 accepts, 24:00–24:00 rejects, 09:00:01/grid 7/end equal rejects; off with startTime rejects, extra missing end rejects, valid 2026-01-07 passes and 2100-01-01 fails. Empty patch/currency/published injection, role owner, local phone and supplied clinicId fail. Named branch and three room kinds parse. Role doctor without providerName, role nurse with providerName and action delete fail; reactivate passes. Reject password 11/129, accept 12/128; leading spaces preserved. Stubs return no routes and no links.
+acceptance:
+  - "pnpm test packages/shared/src/administration.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna

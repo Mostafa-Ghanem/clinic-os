@@ -1,0 +1,45 @@
+id: T1-30
+title: "Expose redacted clinic audit history to the owner"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T0-07b"
+  - "T0-14d"
+  - "T1-02a"
+  - "T1-09"
+  - "T1-01b"
+branch: task/T1-30
+objective: "Expose redacted clinic audit history to the owner."
+files_allowed:
+  - "apps/api/src/modules/audit-history/repo.ts"
+  - "apps/api/src/modules/audit-history/service.ts"
+  - "apps/api/src/modules/audit-history/routes.ts"
+  - "apps/api/src/modules/audit-history/audit-history.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/db/src/schema/audit.ts"
+  - "packages/shared/src/patient-records.ts"
+  - "packages/shared/src/free-slots.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/modules/services/routes.ts"
+context: |-
+  The owner needs one place to see refunds, voids, discounts, cash differences, staff changes and clinical edits. Export registerAuditHistoryRoutes(app,deps) for the administration lane. Seed audit rows directly in tests, so this packet does not wait for the features that write them.
+spec:
+  - |-
+    GET /v1/clinics/:clinicId/audit needs audit:read, which only the owner has. Strict single-valued query: base page and pageSize, optional entity from AUDIT_ENTITIES, optional actorId, optional date as one Cairo day using cairoDayBounds. Return the shared auditEventSchema list ordered created_at DESC, id DESC with page and total from one snapshot. medical_file_view rows never appear here; T1-A8 has its own route.
+  - |-
+    Build summary only from the keys listed in the data model section Audit entities, and only when the stored value has the expected type. Drop every other key and never return diff_json, ip, names, reasons, references or text. For the service entity, whose rows store the full before and after DTO, return only fields with the names that differ, and pricePiastres is reported as a changed field name, not a value. An unreadable row still appears with an empty summary. GET writes nothing.
+  - |-
+    Tests: seeded A rows for visit update {fields,version}, payment_refund {amountPiastres,method}, cashbox_session with differencePiastres -10, membership {role} and one legacy row with a private marker key. All five are listed newest first, the marker is absent from the whole response, entity=payment_refund returns one, page 3 with size 2 returns one row with total 5. A Cairo date filter includes 2026-01-06T22:00:00.000Z for Jan 7 and excludes 2026-01-07T22:00:00.000Z. Anonymous 401; secretary, doctor and accountant 403; B owner on A clinic 403 and own clinic shows no A row; a repeated query key 400.
+acceptance:
+  - "pnpm test apps/api/src/modules/audit-history/audit-history.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

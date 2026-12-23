@@ -1,7 +1,7 @@
 id: T1-08a
 title: "Migrate appointment history and waiting-room queue"
-model: hydrogen
-effort: xhigh
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T1-08"
@@ -21,9 +21,10 @@ files_readonly:
   - "packages/db/src/schema/scheduling.ts"
   - "packages/db/src/schema/staff.ts"
   - "packages/db/test/database.ts"
+  - "packages/db/test/isolation.ts"
   - "tasks/M0/T0-14.yaml"
 context: |-
-  Use exact appointment_events and queue_entries from data model. Export appointmentEvents and queueEntries. Journal index 10. History stores only initial and actual status changes.
+  Use exact appointment_events and queue_entries from data model. Export appointmentEvents and queueEntries. Journal index 10. History stores only initial and actual status changes. Use verifyTenantIsolation and verifyIsolationWithoutRls from packages/db/test/isolation.ts for the README isolation matrix instead of writing it again. Hermes adds a strong review of every migration.
 spec:
   - |-
     Event has SELECT/INSERT only; queue has SELECT/INSERT/UPDATE; neither grants DELETE. Enable and force RLS on both. Run README isolation matrix; for event rows UPDATE always 42501. Run disposable negative control on queue_entries. Insert event null->booked succeeds, booked->booked -> 23514, event against B appointment or B actor -> 23503, nonexistent status -> 23514. Event ordering read by at then id. Duplicate queue entry per appointment even after soft-delete -> 23505. Position 1, no timestamps -> pass; position 0, entered without called, entered before called and left before entered -> 23514 each. Equal called/entered instant permitted. A queue against B appointment -> 23503.
@@ -32,6 +33,6 @@ acceptance:
   - "pnpm test packages/db/test/appointment-records.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

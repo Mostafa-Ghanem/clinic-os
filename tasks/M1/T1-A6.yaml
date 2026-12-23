@@ -1,0 +1,43 @@
+id: T1-A6
+title: "Implement the staff directory, role changes, deactivation and return"
+model: luna
+effort: max
+kind: security
+depends_on:
+  - "T1-A1"
+  - "T1-01b"
+  - "T0-10d"
+  - "T0-10e"
+branch: task/T1-A6
+objective: "Implement the staff directory, role changes, deactivation and return with immediate effect."
+files_allowed:
+  - "apps/api/src/modules/staff-admin/repo.ts"
+  - "apps/api/src/modules/staff-admin/service.ts"
+  - "apps/api/src/modules/staff-admin/routes.ts"
+  - "apps/api/src/modules/staff-admin/staff-admin.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/app.ts"
+  - "apps/api/src/lib/guard.ts"
+  - "apps/api/src/lib/tenancy.ts"
+  - "apps/api/src/modules/auth/instance.ts"
+  - "apps/api/src/modules/auth/invite.ts"
+  - "packages/shared/src/administration.ts"
+context: |-
+  T0-10a/d/e plan already accepts five non-owner roles. This packet reads and updates tenant memberships. T1-A6b owns credential custody and the pending invitation list. clinic_app cannot read users, so names need a second step. Read the memberships through withTenant and let that transaction finish. Then open one short clinic_auth transaction that selects only id and name for exactly those user IDs. Never nest the two and never select email.
+spec:
+  - |-
+    C=/v1/clinics/:clinicId. GET C/staff paginated active/inactive DTO by membership id ascending, PATCH C/staff/:membershipId takes the strict T1-A1 staff patch under exact Origin/session policy. GET C/staff-directory needs only clinic:read and returns {data:[{userId,name,active}]} for all memberships including inactive ones, sorted by userId, so that screens can show who took a payment or changed a record. It has no role, email or membership ID. Read/mutate existing staff requires staff:manage. A change to role doctor uses the required providerName: create the tenant provider profile, or reactivate and rename the existing one, in the same transaction. Other role changes preserve existing provider record but booking repository requires currently eligible active owner/doctor membership. reactivate sets an inactive, undeleted membership active again with its stored role, because a returning employee cannot accept a new invitation (T0-10d refuses inactive memberships). No clinic grants owner, deactivates or reactivates one or changes owner role; all of these -> 409. Role and active state change only through this route, always for one membership in the URL clinic. Membership updates take row lock; same result no extra audit. Role/deactivation record actor, entity, safe role/action only, no addresses or tokens. Entity membership, action status_change for active changes and update for role changes. Invalidate no global session on tenant-only actions; target's next scoped request sees current role via guard.
+  - |-
+    Tests: A secretary list 403 and directory 200, a non-member directory 403, no email anywhere in either response, A owner list contains expected membership IDs and no email, converts secretary to doctor -> next staff appointment POST 403 and medical write enabled for own provider; deactivates -> next A request 403 but B user session still works; reactivates -> the next A request succeeds with the old role and one more audit row. Role doctor without providerName -> 400; with it the provider displayName equals it. B target ID under A -> 404. Attempt disable/demote sole owner -> 409 and one active owner remains. Audit exactly one per real mutation.
+acceptance:
+  - "pnpm test apps/api/src/modules/staff-admin/staff-admin.test.ts apps/api/src/modules/auth/invite.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

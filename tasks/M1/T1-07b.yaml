@@ -4,28 +4,30 @@ model: luna
 effort: max
 kind: ui
 depends_on:
-  - "T1-07a"
-  - "T1-06a"
+  - "T1-05"
+  - "T1-02a"
 branch: task/T1-07b
 objective: "Add the protected attachment tab."
 files_allowed:
   - "apps/web/src/features/patients/attachments.tsx"
   - "apps/web/src/features/patients/attachments.test.tsx"
-  - "apps/web/src/router.tsx"
-  - "packages/i18n/src/ar.json"
-  - "packages/i18n/src/en.json"
+  - "apps/web/src/features/patients/attachments/ar.json"
+  - "apps/web/src/features/patients/attachments/en.json"
 files_readonly:
   - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
   - "tasks/M1/README.md"
   - "docs/architecture.md"
   - "docs/conventions.md"
   - "docs/data-model.md"
   - "apps/web/src/features/patients/file.tsx"
-  - "apps/api/src/modules/attachments/routes.ts"
-  - "apps/web/src/features/services/api.ts"
+  - "tasks/M1/T1-07a.yaml"
+  - "packages/shared/src/patient-records.ts"
 context: |-
-  Attach /attachments under both patient layouts and add its tab link only for medical:read. Guard the direct route before query. Render an authenticated download link; never expose a bucket path or persistent browser URL.
+  Export PatientAttachments for /attachments under both patient layouts. T1-07c mounts it. Guard the direct route before query. Render an authenticated download link; never expose a bucket path or persistent browser URL. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
 spec:
+  - |-
+    Load this feature's paired JSON keys with featureTranslator from T1-04c; use the base translator for inherited keys. Compile and verify the component against the named wire contract with mocked requests. The lane registration packet owns root navigation.
   - |-
     Use memory query ['attachments',clinicId,patientId,page], normal pagination and safe errors. Render kind, byte count and Cairo time, and a download link to content. For medical:write expose labeled file and kind controls; send File as raw body with its MIME and canonical kind after checking 1..20971520 bytes and the three types, no upload when invalid. Reset on success and invalidate this patient's list only; keep selection on failure. No preview, filename display in metadata list, service worker, or object URLs.
   - |-
@@ -37,6 +39,6 @@ acceptance:
   - "pnpm --filter @clinic-os/web build"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

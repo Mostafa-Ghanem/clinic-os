@@ -1,0 +1,47 @@
+id: T1-24b
+title: "Register and integrate the visits and prescriptions lane"
+model: luna
+effort: max
+kind: feature
+depends_on:
+  - "T1-04b"
+  - "T1-16"
+  - "T1-17"
+  - "T1-19"
+  - "T1-21"
+  - "T1-23"
+  - "T1-24a"
+  - "T1-05"
+  - "T1-06c"
+branch: task/T1-24b
+objective: "Register and integrate the visits and prescriptions lane."
+files_allowed:
+  - "apps/api/src/lanes/medical.ts"
+  - "apps/web/src/lanes/medical.tsx"
+  - "apps/api/src/modules/visits/lane.test.ts"
+  - "apps/web/src/lanes/medical.test.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/api/src/app.ts"
+  - "apps/web/src/router.tsx"
+  - "tasks/M1/T1-18.yaml"
+  - "tasks/M1/T1-24a.yaml"
+  - "apps/web/src/features/patients/file.tsx"
+  - "apps/web/src/features/patients/health.tsx"
+context: |-
+  Mount ICD, visits, drug and prescriptions APIs. Register protected child routes for both patient file roots. T1-A8a mounts audit and access history.
+spec:
+  - |-
+    Integrate nested routes without editing patient lane registration: register the full paths /app and /reception .../patients/$patientId/visits, /visits/$visitId, /visits/$visitId/prescription and /visits/$visitId/prescription/print from the medical lane builder. Wrap every page except print in PatientFileLayout from features/patients/file.tsx with section visits, and render AllergyBanner from features/patients/health.tsx above the visit editor and the prescription editor. Preserve source shell. Default createApp PGlite authenticates doctor and nurse; doctor creates visit, saves vitals version 2, stale conflict, synthetic ICD search, saves Rx with moderate warning, marks print; nurse sees vitals-only, Rx 403, B own clinic with A patient 404. SSR shows the allergy banner on the visit and prescription pages, guards direct medical route and verifies print link points to same clinic.
+acceptance:
+  - "pnpm test apps/api/src/modules/visits/lane.test.ts apps/web/src/lanes/medical.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

@@ -1,0 +1,46 @@
+id: T1-A6a
+title: "Build owner staff and invitation controls"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-A1"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-13a"
+branch: task/T1-A6a
+objective: "Build owner staff and invitation controls."
+files_allowed:
+  - "apps/web/src/features/administration/staff.tsx"
+  - "apps/web/src/features/administration/staff.test.tsx"
+  - "apps/web/src/features/administration/staff/ar.json"
+  - "apps/web/src/features/administration/staff/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/administration.ts"
+  - "tasks/M1/T1-A5.yaml"
+  - "tasks/M1/T1-A6.yaml"
+  - "tasks/M1/T1-A6b.yaml"
+  - "tasks/M0/T0-10e.yaml"
+context: |-
+  Export StaffPage. The administration registrar mounts /app/clinics/$clinicId/staff. T1-A6c owns the pages that open the links made here. No token in server request URL. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
+spec:
+  - |-
+    Owner staff list with role change, deactivate and reactivate with confirmation, no owner-row controls. Changing to doctor asks for the printed doctor name. Invite with five role choices as an ordinary account (POST staff-invitations) or a clinic-managed one (POST staff/managed-invites), and explain the difference in one sentence: the owner can reset the password of a managed account, and that account works only in this clinic. List pending invitations with email, role and expiry and allow revoking each. Show an issued link once for manual copy and clear it on close or clinic switch: /staff/accept-invite#clinicId=<id>&token=<token> for invitations and the returned resetPath for resets. Offer a password reset on every active non-owner row and show a clear message when the 404 says it is not a managed account.
+  - |-
+    Keys staff ar/en title=الموظفون / Staff; invite=دعوة موظف / Invite staff; managed=حساب تديره العيادة / Clinic-managed account; role=الدور / Role; deactivate=إيقاف العضوية / Deactivate membership; active=نشط / Active; inactive=موقوف / Inactive; reactivate=إعادة التفعيل / Reactivate; pending=دعوات معلقة / Pending invitations; revoke=إلغاء الدعوة / Revoke invitation; expires=تنتهي في / Expires; printedName=الاسم المطبوع للطبيب / Printed doctor name; notManaged=هذا الموظف يغيّر كلمة مروره بنفسه / This employee changes their own password; reset=إعادة تعيين كلمة المرور / Reset password; copy=نسخ الرابط / Copy link; owner=مالك / Owner; doctor=طبيب / Doctor; secretary=استقبال / Reception; nurse=تمريض / Nurse; accountant=محاسب / Accountant; branch_manager=مدير الفرع / Branch manager. Reuse auth/base labels.
+  - |-
+    SSR owner sees five invite choices and no owner edit controls, secretary zero requests. Mock staff role PATCH strict JSON; role doctor without a printed name sends nothing; deactivate asks confirmation; an inactive row offers إعادة التفعيل; the invite link carries clinic and token only after the # sign; closing the dialog removes it from the page; revoking removes the pending row; a reset 404 shows notManaged. Defer browser clipboard.
+acceptance:
+  - "pnpm test apps/web/src/features/administration/staff.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

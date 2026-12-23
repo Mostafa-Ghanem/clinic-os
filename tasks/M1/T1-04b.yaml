@@ -1,0 +1,44 @@
+id: T1-04b
+title: "Add independently owned web route registration slots"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T0-13c"
+  - "T0-14e"
+  - "T1-A1"
+branch: task/T1-04b
+objective: "Add independently owned web route registration slots."
+files_allowed:
+  - "apps/web/src/router.tsx"
+  - "apps/web/src/lanes/patients.tsx"
+  - "apps/web/src/lanes/scheduling.tsx"
+  - "apps/web/src/lanes/medical.tsx"
+  - "apps/web/src/lanes/billing.tsx"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "tasks/M0/T0-12b.yaml"
+  - "tasks/M0/T0-14e.yaml"
+  - "apps/web/src/clinic-session.tsx"
+  - "apps/web/src/lanes/reference-services.tsx"
+  - "apps/web/src/lanes/administration.tsx"
+context: |-
+  Small scaffold after M0. Static imports with one stub per lane. T1-A1 owns the fifth stub. T0-14e owns the sixth slot, reference-services.tsx, which T0-14f fills later without touching router.tsx. Final registration packets are sole writers of their lane slots. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
+spec:
+  - |-
+    Use the lane slot contract from T1-A1 and T0-14e. The four new files export buildPatientsRoutes, buildSchedulingRoutes, buildMedicalRoutes and buildBillingRoutes(root:AnyRoute):readonly AnyRoute[], each returning [], and laneNav(locale,membership):readonly LaneLink[] returning []. The router adds the routes of all six slots (the four here, administration and reference-services) as children of the existing root, after the existing routes. The /app and /reception clinic panels render the links of all six laneNav functions for the selected membership, each only in its own shell. Lane files never import router.tsx, so there is no import cycle.
+  - |-
+    Run existing SSR shell, clinic-session and gallery tests. /app and /reception preserve Arabic RTL, booking and gallery continue to resolve and M0 services remains usable. Empty stubs contribute zero links. No hard-coded feature strings in this scaffold.
+acceptance:
+  - "pnpm test apps/web/src/shell.test.tsx apps/web/src/clinic-session.test.tsx apps/web/src/routes/ui-demo.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

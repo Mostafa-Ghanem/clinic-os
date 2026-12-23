@@ -1,0 +1,48 @@
+id: T1-27a
+title: "Build reception quick pay"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-27"
+branch: task/T1-27a
+objective: "Build reception quick pay."
+files_allowed:
+  - "apps/web/src/features/billing/quick-pay.tsx"
+  - "apps/web/src/features/billing/quick-pay.test.tsx"
+  - "apps/web/src/features/billing/quick-pay/ar.json"
+  - "apps/web/src/features/billing/quick-pay/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "apps/web/src/features/billing/page.tsx"
+  - "apps/web/src/features/billing/api.ts"
+  - "packages/shared/src/billing.ts"
+  - "tasks/M1/T1-26a.yaml"
+  - "apps/web/src/lib/client.ts"
+  - "apps/web/src/clinic-session.tsx"
+  - "packages/ui/src/controls.tsx"
+  - "packages/ui/src/data.tsx"
+  - "packages/ui/src/overlays.tsx"
+context: |-
+  Export QuickPay for /reception/clinics/$clinicId/quick-pay. T1-28c mounts it. Hermes reviews every money packet. Load the paired JSON keys with featureTranslator from T1-04c and use the base translator for inherited keys. Call the API only through apiRequest and use the money and time helpers of lib/client.ts. Test against mocked fetch.
+spec:
+  - |-
+    Resolve billing:write before any query. Find an existing patient with the billing-only name lookup GET /v1/clinics/:clinicId/billing/patients, which returns only id and name, so an accountant needs no demographic access. After choosing one patient show the signed balance and the unpaid charges, then PaymentForm from T1-27 for one charge or for an unapplied payment. Two patients can share a name: show the ledger of the chosen one before any amount can be entered.
+  - |-
+    Changing the patient clears amount, charge and request key. Reuse one request key while the same payload is retried and create a new one when any value changes. After success show the receipt link and the new balance from the server and invalidate this patient's ledger and the open cashbox. On 409 keep the values and load the ledger again.
+  - |-
+    Keys quickPay ar / en: title=دفع سريع / Quick pay; choosePatient=اختر المريض / Choose a patient; unpaid=رسوم غير مسددة / Unpaid charges; onAccount=دفعة تحت الحساب / Payment on account; newBalance=الرصيد الجديد / New balance.
+  - |-
+    Mock tests: a double click sends one POST; a network failure and retry sends the same key; changing 40.00 to 50.00 sends a new key; switching patient clears the amount; without an open box a cash payment makes zero POSTs and links to the cashbox; doctor and branch_manager make zero requests.
+acceptance:
+  - "pnpm test apps/web/src/features/billing/quick-pay.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

@@ -1,7 +1,7 @@
 id: T0-08
 title: "Scope every clinic transaction to a verified membership"
-model: hydrogen
-effort: xhigh
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T0-07a"

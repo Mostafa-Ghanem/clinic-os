@@ -1,0 +1,46 @@
+id: T1-28b
+title: "Build reception cashbox and daily report screens"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-25b"
+  - "T1-09"
+  - "T1-A1"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-13a"
+branch: task/T1-28b
+objective: "Build reception cashbox and daily report screens."
+files_allowed:
+  - "apps/web/src/features/cashbox/page.tsx"
+  - "apps/web/src/features/cashbox/page.test.tsx"
+  - "apps/web/src/features/cashbox/ar.json"
+  - "apps/web/src/features/cashbox/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "apps/web/src/lib/client.ts"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/billing.ts"
+  - "tasks/M1/T1-28.yaml"
+  - "packages/shared/src/administration.ts"
+context: |-
+  Coordinator reviews money interactions. Export CashboxPage for /reception/clinics/$clinicId/cashbox. Billing view roles only; actions billing:write; own box only. Call the API only through apiRequest and use parseEgp, formatEgp and the Cairo formatters of apps/web/src/lib/client.ts where they apply. Do not write another fetch wrapper, money parser or time formatter.
+spec:
+  - |-
+    Use typed same-origin clients and fake contract responses locally. Branch selector and Cairo day default; show status, opening, expected, counted and signed difference; create expense with positive piastres; prompt close confirmation with counted amount, show exact server totals. Date branch report shows flows and opened/closed but never adds opening to receipts. Under it list each drawer with staff name from GET /v1/clinics/:clinicId/staff-directory, expected, counted and difference, and the card, transfer, wallet and instapay totals. The owner can close another user's open drawer from this list after entering the counted cash and confirming whose drawer it is. Branches come from GET /v1/clinics/:clinicId/profile, because the accountant cannot read appointment options. Read amounts with parseEgp. Keep idempotency key for identical expense retries and clear on edits or success.
+  - |-
+    Keys cashbox ar/en title=الخزنة / Cashbox; open=فتح الخزنة / Open cashbox; close=إغلاق الخزنة / Close cashbox; opening=رصيد الافتتاح / Opening balance; expected=المبلغ المتوقع / Expected cash; counted=المبلغ المعدود / Counted cash; difference=الفرق / Difference; expense=مصروف / Expense; expenses=المصروفات / Expenses; report=التقرير اليومي / Daily report; net=صافي حركة النقد / Net cash movement; transport=نقل / Transport; supplies=مستلزمات / Supplies; utilities=مرافق / Utilities; other=أخرى / Other; opened=الخزن المفتوحة / Drawers opened; closed=الخزن المغلقة / Drawers closed; drawers=الخزن حسب الموظف / Drawers by employee; nonCash=المدفوعات غير النقدية / Non-cash payments; closeOther=إغلاق خزنة موظف آخر / Close another employee's drawer. Base labels for submit/errors.
+  - |-
+    Fixture report net +4000 -> EGP 40.00, box expected 14000 and difference −10 piastres -> EGP 140.00 and negative EGP 0.10. Arabic SSR الخزنة, signed numbers LTR. Differences +100 and −100 are both visible beside a total of 0. The accountant and secretary do not see إغلاق خزنة موظف آخر and the owner does. Wrong role zero query. Mock invalid decimals zero POST, counted 139.90 submits 13990, stale close 409 retains input and refreshes. Date changes no stale totals. Defer browser keyboard checks.
+acceptance:
+  - "pnpm test apps/web/src/features/cashbox/page.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku

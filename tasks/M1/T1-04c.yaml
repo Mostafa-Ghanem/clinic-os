@@ -1,0 +1,35 @@
+id: T1-04c
+title: "Provide typed feature-local translation lookup"
+model: haiku
+effort: high
+kind: pure-function
+depends_on:
+  - "T0-12"
+branch: task/T1-04c
+objective: "Provide typed feature-local translation lookup."
+files_allowed:
+  - "packages/i18n/src/index.ts"
+  - "packages/i18n/src/feature-translate.test.ts"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/i18n/src/ar.json"
+  - "packages/i18n/src/en.json"
+  - "tasks/M0/T0-12.yaml"
+context: |-
+  Feature authors own paired ar.json and en.json files in their feature source directory. Base catalog and default APIs stay available.
+spec:
+  - |-
+    Export featureTranslator(ar,en) returning (locale,key) => string with exact shared typed keys, default ar when locale omitted through the agreed API, assert key parity and nonblank values at construction. Do not broaden base translate keys or load features from this package. Feature modules explicitly import paired JSON with existing Node/Vite syntax and use base translator separately for existing shared messages.
+  - |-
+    Tests synthetic key sample -> العربية in default/ar and English in en; unmatched keys rejected in a runtime validation case using parsed fixture, whitespace-only value rejected, and base direction ar rtl/en ltr plus errors.forbidden lookup preserved.
+acceptance:
+  - "pnpm test packages/i18n/src/feature-translate.test.ts"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: luna

@@ -1,15 +1,15 @@
 id: T1-01a
 title: "Migrate patient clinical metadata and the ICD catalog"
-model: hydrogen
-effort: xhigh
+model: luna
+effort: max
 kind: security
 depends_on:
-  - "T1-01"
+  - "T1-08a"
 branch: task/T1-01a
 objective: "Migrate patient clinical metadata and the ICD catalog."
 files_allowed:
   - "packages/db/src/schema/patient-records.ts"
-  - "packages/db/drizzle/0008_patient_records.sql"
+  - "packages/db/drizzle/0011_patient_records.sql"
   - "packages/db/drizzle/meta/_journal.json"
   - "packages/db/test/patient-records.test.ts"
 files_readonly:
@@ -20,9 +20,10 @@ files_readonly:
   - "docs/data-model.md"
   - "packages/db/src/schema/patients.ts"
   - "packages/db/test/database.ts"
+  - "packages/db/test/isolation.ts"
   - "tasks/M0/T0-14.yaml"
 context: |-
-  Journal index 8. Export icd10Codes, allergies, conditions, attachments and consents. Use the exact data model; create ICD catalog first and attachments before consents.
+  Journal index 11. Export icd10Codes, allergies, conditions, attachments and consents. Use the exact data model; create ICD catalog first and attachments before consents. Use verifyTenantIsolation and verifyIsolationWithoutRls from packages/db/test/isolation.ts for the README isolation matrix instead of writing it again. Hermes adds a strong review of every migration.
 spec:
   - |-
     Declare all tenant references and FK-index tuples from the model. Leave visit_id nullable and omit its FK and FK-driven index until the visits migration. Add no catalog import, real codes or fixtures outside tests. Only clinic_app may SELECT the global catalog at runtime; it has no INSERT/UPDATE/DELETE on it.
@@ -33,6 +34,6 @@ acceptance:
   - "pnpm test packages/db/test/patient-records.test.ts"
   - "pnpm typecheck"
 stop_if:
-  - "The M0 owner gate or a required dependency is missing, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
 allowed_new_deps: []
 reviewer: haiku

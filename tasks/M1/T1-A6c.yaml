@@ -1,0 +1,53 @@
+id: T1-A6c
+title: "Build the invitation, password reset and own password pages"
+model: luna
+effort: max
+kind: ui
+depends_on:
+  - "T1-A1"
+  - "T1-04c"
+  - "T0-12c"
+  - "T0-12d"
+  - "T0-13a"
+branch: task/T1-A6c
+objective: "Build the invitation, password reset and own password pages."
+files_allowed:
+  - "apps/web/src/features/account/pages.tsx"
+  - "apps/web/src/features/account/pages.test.tsx"
+  - "apps/web/src/features/account/ar.json"
+  - "apps/web/src/features/account/en.json"
+files_readonly:
+  - "AGENTS.md"
+  - "tasks/M1/README.md"
+  - "docs/architecture.md"
+  - "docs/conventions.md"
+  - "docs/data-model.md"
+  - "packages/shared/src/administration.ts"
+  - "tasks/M0/T0-10e.yaml"
+  - "tasks/M1/T1-A5.yaml"
+  - "apps/web/src/lib/client.ts"
+  - "apps/web/src/clinic-session.tsx"
+  - "packages/ui/src/controls.tsx"
+  - "packages/ui/src/data.tsx"
+  - "packages/ui/src/overlays.tsx"
+context: |-
+  Export AcceptInvitePage for /staff/accept-invite, StaffResetPage for /staff/reset-password and OwnPasswordPage for /account/password. T1-A8a mounts them outside the clinic shells. Without AcceptInvitePage nobody but the first owner could ever join a clinic. Load the paired JSON keys with featureTranslator from T1-04c and use the base translator for inherited keys. Call the API only through apiRequest and use the money and time helpers of lib/client.ts. Test against mocked fetch.
+spec:
+  - |-
+    Both link pages read their values from the URL fragment once, keep them only in component memory and at once replace the history entry with the bare path, so the token never reaches the server log, a referrer, storage or the back button. A missing or malformed fragment shows the unavailable message and sends nothing.
+  - |-
+    AcceptInvitePage first loads the session. Signed out: ask for name, password and confirmation and POST /v1/auth/accept-invite with {clinicId,token,name,password}, then show success with a link to sign in, because no session is created. Offer signing in first for people who already have an account, without losing the token. Signed in: show which account is active and POST only {clinicId,token}. 403 explains that the invitation belongs to another account, 409 that the owner must reactivate or change the existing membership, 410 that the link is used, expired or revoked.
+  - |-
+    StaffResetPage asks for the new password and confirmation and posts {token,newPassword} in the body only. OwnPasswordPage requires a session and asks for current, new and confirmation. After either succeeds clear the query cache and go to sign-in, because all sessions were revoked. Passwords are 12–128 characters with spaces preserved. Clear password fields on every submit.
+  - |-
+    Keys account ar / en: acceptTitle=الانضمام إلى العيادة / Join the clinic; resetTitle=كلمة مرور جديدة / New password; changeTitle=تغيير كلمة المرور / Change password; name=الاسم / Name; current=كلمة المرور الحالية / Current password; next=كلمة المرور الجديدة / New password; confirm=تأكيد كلمة المرور / Confirm password; mismatch=كلمتا المرور غير متطابقتين / Passwords do not match; length=كلمة المرور من 12 إلى 128 حرفًا / Password must have 12 to 128 characters; haveAccount=لدي حساب بالفعل / I already have an account; otherAccount=هذه الدعوة لحساب آخر / This invitation is for another account; existing=لديك عضوية سابقة، راجع مالك العيادة / You already have a membership, ask the clinic owner; unavailable=الرابط غير صالح أو منتهي / This link is invalid or has expired; done=تم بنجاح / Done.
+  - |-
+    Mock tests: the fragment is gone from the location before the first request; the token appears only in a JSON body; mismatch or 11 characters sends nothing; signed out sends four fields and signed in sends two; 403, 409 and 410 show their own messages; signing in from AcceptInvitePage keeps the token in memory and completes; a successful password change clears the cache and shows sign-in; nothing is written to localStorage or sessionStorage.
+acceptance:
+  - "pnpm test apps/web/src/features/account/pages.test.tsx"
+  - "pnpm --filter @clinic-os/web build"
+  - "pnpm typecheck"
+stop_if:
+  - "A required dependency is not merged, an exact path or contract differs from the approved baseline, an unlisted write or dependency is needed, a check fails outside scope, or free disk falls below 2 GB. Send Hermes the evidence."
+allowed_new_deps: []
+reviewer: haiku
