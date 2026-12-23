@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { createApp } from "../apps/api/src/app.ts"
+import { patientPhone } from "../apps/web/src/features/booking/confirm.tsx"
 import {
   emptyPickerSelection,
   getPublicSlots,
@@ -60,5 +61,12 @@ describe("public booking against the real API", () => {
     await expect(
       getPublicSlots("synthetic-clinic", selection),
     ).rejects.toMatchObject({ status: 404 })
+  })
+
+  it("accepts an Egyptian mobile as patients type it", () => {
+    for (const text of ["01012345678", "٠١٠١٢٣٤٥٦٧٨", "+201012345678"]) {
+      expect(patientPhone(text).data?.phoneE164).toBe("+201012345678")
+    }
+    expect(patientPhone("12345").success).toBe(false)
   })
 })

@@ -11,6 +11,7 @@ import {
   formatEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { normalizeMobile } from "../patients/form.tsx"
 import arMessages from "./confirm/ar.json" with { type: "json" }
 import enMessages from "./confirm/en.json" with { type: "json" }
 
@@ -71,6 +72,11 @@ export const submitOnlineBooking = (
     envelope(booking.publicBookingReceiptSchema),
     { method: "POST", body: booking.publicBookingRequestSchema.parse(input) },
   )
+// Patients type 010…; the server takes +2010….
+export const patientPhone = (text: string) =>
+  booking.bookingChallengeRequestSchema.safeParse({
+    phoneE164: normalizeMobile(text) ?? "",
+  })
 export const challengeExpired = (expiresAt: string, now = Date.now()) =>
   Date.parse(expiresAt) <= now
 export function bookingRequestFor(
@@ -132,9 +138,7 @@ export function BookingConfirmation({
 
   async function sendCode() {
     if (locked.current || now < retryAt) return
-    const phone = booking.bookingChallengeRequestSchema.safeParse({
-      phoneE164: draft.phoneE164.trim(),
-    })
+    const phone = patientPhone(draft.phoneE164)
     if (!phone.success) {
       setError("invalid")
       return
@@ -167,6 +171,7 @@ export function BookingConfirmation({
     }
     const input = booking.publicBookingRequestSchema.safeParse({
       ...draft,
+      phoneE164: normalizeMobile(draft.phoneE164) ?? "",
       challengeHandle: challenge.challengeHandle,
       branchId: summary.branchId,
       providerId: summary.providerId,
