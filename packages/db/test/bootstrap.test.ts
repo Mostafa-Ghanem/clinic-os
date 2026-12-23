@@ -318,19 +318,19 @@ describe("database roles and non-owner RLS bootstrap", () => {
   })
 
   it("fails loudly when PostgreSQL mode is requested without admin URL", async () => {
-    const previousMode = process.env.CLINIC_TEST_DB_MODE
+    const previousMode = process.env.CLINIC_DB_MODE
     const previousUrl = process.env.CLINIC_TEST_ADMIN_URL
     try {
-      process.env.CLINIC_TEST_DB_MODE = "postgres"
+      process.env.CLINIC_DB_MODE = "postgres"
       delete process.env.CLINIC_TEST_ADMIN_URL
       await expect(createTestDatabase()).rejects.toThrow(
         /CLINIC_TEST_ADMIN_URL/,
       )
     } finally {
       if (previousMode === undefined) {
-        delete process.env.CLINIC_TEST_DB_MODE
+        delete process.env.CLINIC_DB_MODE
       } else {
-        process.env.CLINIC_TEST_DB_MODE = previousMode
+        process.env.CLINIC_DB_MODE = previousMode
       }
       if (previousUrl === undefined) {
         delete process.env.CLINIC_TEST_ADMIN_URL

@@ -56,7 +56,7 @@ export async function replayMigrations(testDb: TestDatabase): Promise<void> {
 }
 
 function resolveMode(): { mode: TestDatabaseMode; adminUrl?: string } {
-  const requestedMode = process.env.CLINIC_TEST_DB_MODE?.trim()
+  const requestedMode = process.env.CLINIC_DB_MODE?.trim()
   const adminUrl = process.env.CLINIC_TEST_ADMIN_URL?.trim()
 
   if (
@@ -64,7 +64,7 @@ function resolveMode(): { mode: TestDatabaseMode; adminUrl?: string } {
     requestedMode !== "pglite" &&
     requestedMode !== "postgres"
   ) {
-    throw new Error(`Unsupported CLINIC_TEST_DB_MODE: ${requestedMode}`)
+    throw new Error(`Unsupported CLINIC_DB_MODE: ${requestedMode}`)
   }
 
   if (requestedMode === "pglite") {
