@@ -7,7 +7,7 @@
 
 ## Secrets & Database Role
 - `CLINIC_AUTH_SECRET`, `CLINIC_BOOTSTRAP_TOKEN`, `CLINIC_BOOKING_SECRET`, `CLINIC_BOOKING_OTP_SECRET`, and `CLINIC_CALLBACK_SECRET` must each be at least 32 characters and **distinct** from one another.
-- The PostgreSQL login role used by `CLINIC_DATABASE_URL` must **not** have `SUPERUSER` or `BYPASSRLS`; startup verifies `pg_roles` for `current_user` and refuses to boot otherwise.
+- The PostgreSQL login role used by `CLINIC_DATABASE_URL` must be a plain login that is a member of `clinic_app`, `clinic_auth` and `clinic_public` only. Startup refuses to boot when the login has or can reach `SUPERUSER`, `BYPASSRLS`, `CREATEROLE` or `REPLICATION`, belongs to any other role (including built-in ones such as `pg_read_all_data`), or owns a table. Run migrations with a separate owner login.
 
 ## Bootstrap Token Removal (`CLINIC_BOOTSTRAP_TOKEN`)
 - Leave `CLINIC_BOOTSTRAP_TOKEN` unset during normal operation (disables `/v1/auth/register-owner`).
