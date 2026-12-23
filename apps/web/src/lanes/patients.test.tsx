@@ -1,4 +1,6 @@
-import { createMemoryHistory } from "@tanstack/react-router"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { makeRouter } from "../router.tsx"
 import { laneNav } from "./patients.tsx"
@@ -66,3 +68,20 @@ describe("patient lane routes", () => {
 
 // Not covered here: rendering the screens against live data in a browser, and
 // the denied-tab case with real queries. Both are deferred to browser testing.
+
+describe("patient lane locale", () => {
+  it.each(["en", "ar"] as const)(
+    "renders the patient list in the router locale %s",
+    async (locale) => {
+      const history = createMemoryHistory({ initialEntries: ["/app/patients"] })
+      const router = makeRouter(locale, history, { uiDemo: false })
+      await router.load()
+      const markup = renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      )
+      expect(markup).toContain(`lang="${locale}"`)
+    },
+  )
+})

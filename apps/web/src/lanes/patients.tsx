@@ -43,9 +43,9 @@ const SECTION_BY_SHELL: Readonly<Record<PatientShell, Section>> = {
   reception: "reception",
 }
 
-// The lane builder receives no locale, so this mirrors main.tsx: the document
-// language set before the router mounts, Arabic by default.
-function currentLocale(): Locale {
+// Used only when the router passes no locale: mirrors main.tsx, which takes the
+// document language set before the router mounts, Arabic by default.
+function documentLocale(): Locale {
   if (
     typeof document !== "undefined" &&
     document.documentElement.lang === "en"
@@ -93,6 +93,7 @@ function PatientScreen({
 
 function screenRoute(
   root: AnyRoute,
+  locale: Locale | undefined,
   path: string,
   shell: PatientShell,
   render: ScreenRender,
@@ -101,7 +102,11 @@ function screenRoute(
     getParentRoute: () => root,
     path,
     component: () => (
-      <PatientScreen locale={currentLocale()} shell={shell} render={render} />
+      <PatientScreen
+        locale={locale ?? documentLocale()}
+        shell={shell}
+        render={render}
+      />
     ),
   })
 }
@@ -130,14 +135,18 @@ function fileScreen(
   )
 }
 
-function shellRoutes(root: AnyRoute, shell: PatientShell): AnyRoute[] {
+function shellRoutes(
+  root: AnyRoute,
+  shell: PatientShell,
+  locale: Locale | undefined,
+): AnyRoute[] {
   const base = `/${shell}/patients`
   const file = `${base}/$patientId`
   return [
-    screenRoute(root, base, shell, (locale, membership) =>
+    screenRoute(root, locale, base, shell, (screenLocale, membership) =>
       canReadPatients(membership, membership.clinicId) ? (
         <PatientList
-          locale={locale}
+          locale={screenLocale}
           clinicId={membership.clinicId}
           membership={membership}
           renderPatientName={(patient) => (
@@ -148,73 +157,84 @@ function shellRoutes(root: AnyRoute, shell: PatientShell): AnyRoute[] {
         />
       ) : null,
     ),
-    screenRoute(root, file, shell, (locale, membership, params) =>
+    screenRoute(root, locale, file, shell, (screenLocale, membership, params) =>
       fileScreen(
-        locale,
+        screenLocale,
         shell,
         membership,
         params.patientId,
         "summary",
         canReadPatients(membership, membership.clinicId) ? (
           <PatientSummary
-            locale={locale}
+            locale={screenLocale}
             clinicId={membership.clinicId}
             patientId={params.patientId}
             membership={membership}
-          />
-        ) : null,
-      ),
-    ),
-    screenRoute(root, `${file}/health`, shell, (locale, membership, params) =>
-      fileScreen(
-        locale,
-        shell,
-        membership,
-        params.patientId,
-        "health",
-        canReadHealth(membership, membership.clinicId) ? (
-          <PatientHealth
-            locale={locale}
-            clinicId={membership.clinicId}
-            patientId={params.patientId}
-            membership={membership}
-          />
-        ) : null,
-      ),
-    ),
-    screenRoute(root, `${file}/consents`, shell, (locale, membership, params) =>
-      fileScreen(
-        locale,
-        shell,
-        membership,
-        params.patientId,
-        "consents",
-        canReadConsents(membership, membership.clinicId) ? (
-          <ConsentPage
-            locale={locale}
-            shell={shell}
-            clinicId={membership.clinicId}
-            patientId={params.patientId}
-            membership={membership}
-            now={new Date().toISOString()}
           />
         ) : null,
       ),
     ),
     screenRoute(
       root,
+      locale,
+      `${file}/health`,
+      shell,
+      (screenLocale, membership, params) =>
+        fileScreen(
+          screenLocale,
+          shell,
+          membership,
+          params.patientId,
+          "health",
+          canReadHealth(membership, membership.clinicId) ? (
+            <PatientHealth
+              locale={screenLocale}
+              clinicId={membership.clinicId}
+              patientId={params.patientId}
+              membership={membership}
+            />
+          ) : null,
+        ),
+    ),
+    screenRoute(
+      root,
+      locale,
+      `${file}/consents`,
+      shell,
+      (screenLocale, membership, params) =>
+        fileScreen(
+          screenLocale,
+          shell,
+          membership,
+          params.patientId,
+          "consents",
+          canReadConsents(membership, membership.clinicId) ? (
+            <ConsentPage
+              locale={screenLocale}
+              shell={shell}
+              clinicId={membership.clinicId}
+              patientId={params.patientId}
+              membership={membership}
+              now={new Date().toISOString()}
+            />
+          ) : null,
+        ),
+    ),
+    screenRoute(
+      root,
+      locale,
       `${file}/consents/$consentId/print`,
       shell,
-      (locale, membership, params) =>
+      (screenLocale, membership, params) =>
         fileScreen(
-          locale,
+          screenLocale,
           shell,
           membership,
           params.patientId,
           "consents",
           canReadConsents(membership, membership.clinicId) ? (
             <ConsentPrint
-              locale={locale}
+              locale={screenLocale}
               shell={shell}
               clinicId={membership.clinicId}
               patientId={params.patientId}
@@ -226,18 +246,19 @@ function shellRoutes(root: AnyRoute, shell: PatientShell): AnyRoute[] {
     ),
     screenRoute(
       root,
+      locale,
       `${file}/attachments`,
       shell,
-      (locale, membership, params) =>
+      (screenLocale, membership, params) =>
         fileScreen(
-          locale,
+          screenLocale,
           shell,
           membership,
           params.patientId,
           "attachments",
           canReadAttachments(membership, membership.clinicId) ? (
             <PatientAttachments
-              locale={locale}
+              locale={screenLocale}
               clinicId={membership.clinicId}
               patientId={params.patientId}
               membership={membership}
@@ -248,9 +269,16 @@ function shellRoutes(root: AnyRoute, shell: PatientShell): AnyRoute[] {
   ]
 }
 
-// Both staff shells mount the same patient screens.
-export function buildPatientsRoutes(root: AnyRoute): readonly AnyRoute[] {
-  return [...shellRoutes(root, "app"), ...shellRoutes(root, "reception")]
+// Both staff shells mount the same patient screens. The router passes its
+// locale; the argument is optional so callers without one still work.
+export function buildPatientsRoutes(
+  root: AnyRoute,
+  locale?: Locale,
+): readonly AnyRoute[] {
+  return [
+    ...shellRoutes(root, "app", locale),
+    ...shellRoutes(root, "reception", locale),
+  ]
 }
 
 // Links appear only where the role may read patients.

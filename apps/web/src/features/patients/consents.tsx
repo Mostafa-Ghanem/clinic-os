@@ -163,8 +163,16 @@ export function canWriteConsents(
   )
 }
 
-export function consentListKey(clinicId: string, patientId: string) {
-  return ["patients", clinicId, "consents", patientId] as const
+// Matches the server default page size, so the pager and the request agree.
+export const CONSENTS_PAGE_SIZE = 20
+
+export function consentHasNextPage(page: number, total: number): boolean {
+  return page * CONSENTS_PAGE_SIZE < total
+}
+
+// The page is part of the key; invalidation by prefix still clears every page.
+export function consentListKey(clinicId: string, patientId: string, page = 1) {
+  return ["patients", clinicId, "consents", patientId, page] as const
 }
 
 export function consentDetailKey(
@@ -190,11 +198,18 @@ function consentsPath(clinicId: string, patientId: string): string {
 export function listConsents(
   clinicId: string,
   patientId: string,
+  page: number,
   signal?: AbortSignal,
 ): Promise<ConsentList> {
-  return apiRequest(consentsPath(clinicId, patientId), consentListSchema, {
-    signal,
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(CONSENTS_PAGE_SIZE),
   })
+  return apiRequest(
+    `${consentsPath(clinicId, patientId)}?${params.toString()}`,
+    consentListSchema,
+    { signal },
+  )
 }
 
 export function getConsent(
@@ -304,6 +319,7 @@ export function ConsentPage({
   const [guardianName, setGuardianName] = useState("")
   const [validationError, setValidationError] = useState(false)
   const [savedConsentId, setSavedConsentId] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
   const [trackedTarget, setTrackedTarget] = useState(`${clinicId}:${patientId}`)
   const targetKey = `${clinicId}:${patientId}`
   if (trackedTarget !== targetKey) {
@@ -312,6 +328,7 @@ export function ConsentPage({
     setGuardianName("")
     setValidationError(false)
     setSavedConsentId(null)
+    setPage(1)
   }
 
   const t = (key: ConsentKey) => consentT(locale, key)
@@ -324,8 +341,8 @@ export function ConsentPage({
   })
 
   const listQuery = useQuery({
-    queryKey: consentListKey(clinicId, patientId),
-    queryFn: ({ signal }) => listConsents(clinicId, patientId, signal),
+    queryKey: consentListKey(clinicId, patientId, page),
+    queryFn: ({ signal }) => listConsents(clinicId, patientId, page, signal),
     enabled: canRead,
   })
 
@@ -523,6 +540,23 @@ export function ConsentPage({
           ))}
         </ul>
       )}
+
+      <nav className="flex items-center justify-between gap-2">
+        <Button
+          variant="secondary"
+          disabled={page <= 1}
+          onClick={() => setPage(page - 1)}
+        >
+          {base("services.previous")}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!consentHasNextPage(page, listQuery.data.total)}
+          onClick={() => setPage(page + 1)}
+        >
+          {base("services.next")}
+        </Button>
+      </nav>
     </div>
   )
 }
