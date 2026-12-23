@@ -1,0 +1,8 @@
+{
+  "title": "Reschedule",
+  "newDate": "New date",
+  "confirm": "Confirm new time",
+  "notes": "Appointment notes",
+  "slotTaken": "This time is no longer available.",
+  "noSlots": "No available times on this day"
+}

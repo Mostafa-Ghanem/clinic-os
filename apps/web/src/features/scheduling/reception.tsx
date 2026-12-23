@@ -41,6 +41,7 @@ import {
 } from "./doctor-day.tsx"
 import arMessages from "./reception/ar.json" with { type: "json" }
 import enMessages from "./reception/en.json" with { type: "json" }
+import { NotesAction, RescheduleAction } from "./reschedule.tsx"
 
 const receptionT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -649,6 +650,16 @@ function ReceptionScreen({
                               {c(status)}
                             </Button>
                           ))}
+                          <RescheduleAction
+                            locale={locale}
+                            clinicId={clinicId}
+                            appointment={appointment}
+                          />
+                          <NotesAction
+                            locale={locale}
+                            clinicId={clinicId}
+                            appointment={appointment}
+                          />
                         </td>
                       ) : null}
                     </tr>
