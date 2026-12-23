@@ -108,8 +108,16 @@ export async function apiRequest<T>(
     init.signal = options.signal
   }
   if (options?.body !== undefined) {
-    init.headers = { "Content-Type": "application/json" }
-    init.body = JSON.stringify(options.body)
+    if (options.body instanceof Blob) {
+      if (options.body.type.trim() === "") {
+        throw new Error("Missing content type")
+      }
+      init.headers = { "Content-Type": options.body.type }
+      init.body = options.body
+    } else {
+      init.headers = { "Content-Type": "application/json" }
+      init.body = JSON.stringify(options.body)
+    }
   }
 
   let response: Response
