@@ -7,13 +7,15 @@ import {
 } from "@clinic-os/db/schema/scheduling"
 import { serviceProviders, services } from "@clinic-os/db/schema/services"
 import { memberships, providers } from "@clinic-os/db/schema/staff"
-import type {
-  Appointment,
-  AppointmentBookingOptions,
-  AppointmentCalendarQuery,
-  AppointmentList,
-  AppointmentSource,
-  AppointmentStatus,
+import {
+  type Appointment,
+  type AppointmentBookingOptions,
+  type AppointmentCalendarQuery,
+  type AppointmentList,
+  type AppointmentSource,
+  type AppointmentStatus,
+  appointmentSourceSchema,
+  appointmentStatusSchema,
 } from "@clinic-os/shared/appointments"
 import type { CalendarDate, Id, Instant } from "@clinic-os/shared/base"
 import {
@@ -35,8 +37,33 @@ import {
   or,
   sql,
 } from "drizzle-orm"
+import { z } from "zod"
 import { AppError } from "../../lib/http.ts"
 import type { TenantContext } from "../../lib/tenancy.ts"
+
+const dayListRowSchema = z.object({
+  total: z.coerce.number().int().min(0),
+  id: z.string().nullable(),
+  patient_id: z.string().nullable(),
+  patient_name: z.string().nullable(),
+  provider_id: z.string().nullable(),
+  branch_id: z.string().nullable(),
+  service_id: z.string().nullable(),
+  room_id: z.string().nullable(),
+  starts_at: z.string().nullable(),
+  ends_at: z.string().nullable(),
+  status: appointmentStatusSchema.nullable(),
+  source: appointmentSourceSchema.nullable(),
+  booking_code: z.string().nullable(),
+  notes: z.string().nullable(),
+  created_at: z.string().nullable(),
+  updated_at: z.string().nullable(),
+})
+
+function requiredDayValue<T>(value: T | null): T {
+  if (value === null) throw new Error("appointment page row is incomplete")
+  return value
+}
 
 const BLOCKING_STATUSES: readonly AppointmentStatus[] = [
   "booked",
@@ -154,48 +181,50 @@ export async function listDay(
   }
 
   const whereClause = and(...conditions)
-  const patientJoin = and(
-    eq(patients.clinicId, appointments.clinicId),
-    eq(patients.id, appointments.patientId),
-    isNull(patients.deletedAt),
-  )
-
-  const [countRow] = await scope.orm
-    .select({ total: sql<number>`count(*)::int` })
-    .from(appointments)
-    .innerJoin(patients, patientJoin)
-    .where(whereClause)
-
-  const rows = await scope.orm
-    .select({
-      id: appointments.id,
-      patientId: appointments.patientId,
-      patientName: patients.fullName,
-      providerId: appointments.providerId,
-      branchId: appointments.branchId,
-      serviceId: appointments.serviceId,
-      roomId: appointments.roomId,
-      startsAt: appointments.startsAt,
-      endsAt: appointments.endsAt,
-      status: appointments.status,
-      source: appointments.source,
-      bookingCode: appointments.bookingCode,
-      notes: appointments.notes,
-      createdAt: appointments.createdAt,
-      updatedAt: appointments.updatedAt,
-    })
-    .from(appointments)
-    .innerJoin(patients, patientJoin)
-    .where(whereClause)
-    .orderBy(asc(appointments.startsAt), asc(appointments.id))
-    .limit(query.pageSize)
-    .offset((query.page - 1) * query.pageSize)
+  const rawRows = await scope.orm.execute(sql`
+    WITH matching AS MATERIALIZED (
+      SELECT appointments.*, patients.full_name AS patient_name
+      FROM public.appointments
+      INNER JOIN public.patients
+        ON patients.clinic_id = appointments.clinic_id AND patients.id = appointments.patient_id AND patients.deleted_at IS NULL
+      WHERE ${whereClause}
+    ), total_count AS (
+      SELECT COUNT(*)::int AS total FROM matching
+    ), page_rows AS (
+      SELECT * FROM matching ORDER BY starts_at, id
+      LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}
+    )
+    SELECT tc.total, pr.* FROM total_count AS tc
+    LEFT JOIN page_rows AS pr ON TRUE
+    ORDER BY pr.starts_at NULLS LAST, pr.id NULLS LAST
+  `)
+  const rows = z.array(dayListRowSchema).parse(rawRows)
 
   return {
-    data: rows.map(mapAppointmentRow),
+    data: rows
+      .filter((row) => row.id !== null)
+      .map((row) =>
+        mapAppointmentRow({
+          id: requiredDayValue(row.id),
+          patientId: requiredDayValue(row.patient_id),
+          patientName: requiredDayValue(row.patient_name),
+          providerId: requiredDayValue(row.provider_id),
+          branchId: requiredDayValue(row.branch_id),
+          serviceId: requiredDayValue(row.service_id),
+          roomId: row.room_id,
+          startsAt: requiredDayValue(row.starts_at),
+          endsAt: requiredDayValue(row.ends_at),
+          status: requiredDayValue(row.status),
+          source: requiredDayValue(row.source),
+          bookingCode: requiredDayValue(row.booking_code),
+          notes: row.notes,
+          createdAt: requiredDayValue(row.created_at),
+          updatedAt: requiredDayValue(row.updated_at),
+        }),
+      ),
     page: query.page,
     pageSize: query.pageSize,
-    total: Number(countRow?.total ?? 0),
+    total: rows[0]?.total ?? 0,
   }
 }
 
