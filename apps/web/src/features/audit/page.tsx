@@ -193,6 +193,21 @@ export function staffNameFor(
   return directory.get(actorId) ?? auditT(locale, "system")
 }
 
+function isAuditKey(key: string): key is AuditKey {
+  return Object.hasOwn(arMessages, key)
+}
+
+// The server stores short codes. A code without a label gets a neutral word,
+// so a raw English name never reaches the screen.
+export function auditCodeLabel(
+  locale: Locale,
+  group: "field" | "status" | "kind",
+  code: string,
+): string {
+  const key = `${group}_${code}`
+  return auditT(locale, isAuditKey(key) ? key : `${group}_unknown`)
+}
+
 export function formatAuditSummary(
   summary: AuditSummary,
   locale: Locale,
@@ -232,13 +247,19 @@ export function formatAuditSummary(
     )
   }
   if (summary.fromStatus !== undefined || summary.toStatus !== undefined) {
+    const [from, to] = [summary.fromStatus, summary.toStatus].map((status) =>
+      status === undefined ? "—" : auditCodeLabel(locale, "status", status),
+    )
     parts.push(
-      `${auditT(locale, "summaryStatus")}: ${summary.fromStatus ?? "—"} → ${summary.toStatus ?? "—"}`,
+      `${auditT(locale, "summaryStatus")}: ${from} ${locale === "ar" ? "←" : "→"} ${to}`,
     )
   }
   if (summary.fields !== undefined && summary.fields.length > 0) {
+    const names = new Set(
+      summary.fields.map((field) => auditCodeLabel(locale, "field", field)),
+    )
     parts.push(
-      `${auditT(locale, "summaryFields")}: ${summary.fields.join(", ")}`,
+      `${auditT(locale, "summaryFields")}: ${[...names].join(locale === "ar" ? "، " : ", ")}`,
     )
   }
   if (summary.version !== undefined) {
@@ -252,7 +273,9 @@ export function formatAuditSummary(
     )
   }
   if (summary.kind !== undefined) {
-    parts.push(`${auditT(locale, "summaryKind")}: ${summary.kind}`)
+    parts.push(
+      `${auditT(locale, "summaryKind")}: ${auditCodeLabel(locale, "kind", summary.kind)}`,
+    )
   }
   return parts.length > 0 ? parts.join(" · ") : "—"
 }

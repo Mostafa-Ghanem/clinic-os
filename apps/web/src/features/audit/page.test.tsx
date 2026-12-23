@@ -1,11 +1,17 @@
 import { translate } from "@clinic-os/i18n"
+import { appointmentStatusSchema } from "@clinic-os/shared/appointments"
+import { EXPENSE_CATEGORIES } from "@clinic-os/shared/billing"
 import {
+  ATTACHMENT_KINDS,
   AUDIT_ACTIONS,
   AUDIT_ENTITIES,
   type AuditEvent,
   MEDICAL_ACCESS_SOURCES,
   type MedicalAccess,
 } from "@clinic-os/shared/patient-records"
+import { previsitStatusSchema } from "@clinic-os/shared/previsit"
+import { serviceSchema } from "@clinic-os/shared/services"
+import { waitlistEntryStatusSchema } from "@clinic-os/shared/waitlist"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -14,6 +20,7 @@ import {
   AuditHistory,
   accessSourceLabel,
   actionLabel,
+  auditCodeLabel,
   buildAuditQueryString,
   canReadAudit,
   entityLabel,
@@ -104,6 +111,47 @@ describe("audit history and medical access history", () => {
     expect(entityLabel("en", "payment_refund")).toBe("Payment refund")
     expect(entityLabel("ar", "charge_void")).toBe("إلغاء رسوم")
     expect(entityLabel("en", "charge_void")).toBe("Charge void")
+  })
+
+  it("shows statuses, fields and kinds in words, never as stored names", () => {
+    expect(
+      formatAuditSummary({ fromStatus: "in_room", toStatus: "done" }, "ar"),
+    ).toBe("الحالة: داخل الكشف ← تمّ")
+    expect(
+      formatAuditSummary({ fromStatus: "in_room", toStatus: "done" }, "en"),
+    ).toBe("Status: In room → Done")
+    expect(
+      formatAuditSummary({ fields: ["phoneE164", "sex"], kind: "lab" }, "ar"),
+    ).toBe("الحقول: رقم الموبايل، النوع (ذكر/أنثى) · النوع: تحليل")
+    expect(
+      formatAuditSummary(
+        { fields: ["laterField", "otherLaterField"], kind: "later" },
+        "ar",
+      ),
+    ).toBe("الحقول: بيان آخر · النوع: نوع آخر")
+  })
+
+  it("has a word for every status, kind and field the server records", () => {
+    const codes = {
+      status: [
+        ...appointmentStatusSchema.options,
+        ...waitlistEntryStatusSchema.options,
+        ...previsitStatusSchema.options,
+      ],
+      kind: [...EXPENSE_CATEGORIES, ...ATTACHMENT_KINDS],
+      field: [
+        ...Object.keys(serviceSchema.shape).filter((name) => name !== "id"),
+        ..."active address advice allergyStatus answers appointmentId birthDate bloodGroup bookingMode branchId complaint date deletedAt depositPiastres diagnoses displayName emergencyContact endTime endsAt exam fullName history icd10Code items licenseNo name nationalId nextVisitDate notes onsetDate patientId phone phoneE164 plan printedAt providerId publicBio published reaction reason reminderChannel remindersEnabled role roomId serviceId severity sex slotMin smsFallback source specialtyCode startTime startsAt status substanceCode substanceText text vitals weekday".split(
+          " ",
+        ),
+      ],
+    }
+    for (const group of ["status", "kind", "field"] as const)
+      for (const locale of ["ar", "en"] as const)
+        for (const code of codes[group])
+          expect(auditCodeLabel(locale, group, code), code).not.toBe(
+            auditCodeLabel(locale, group, "not_a_code"),
+          )
   })
 
   it("puts a deposit that needs review first in the summary", () => {
