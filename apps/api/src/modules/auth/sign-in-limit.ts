@@ -72,16 +72,54 @@ export function resolveClientAddress(
   return client
 }
 
+export const INVITE_LIMIT = 5
+export const INVITE_WINDOW_MS = 15 * MINUTE_MS
+
 // Domain-separated HMAC: the stored value is never the raw email or address.
+// The domain label keeps invite keys apart from every sign-in key.
 export function quotaDigest(
   secret: string,
-  scope: "client" | "pair",
+  domain: "client" | "pair" | "invite-accept",
   value: string,
 ): Buffer {
   const key = createHmac("sha256", secret)
     .update("clinic-os/sign-in-limit/v1")
     .digest()
-  return createHmac("sha256", key).update(`${scope}\0${value}`, "utf8").digest()
+  return createHmac("sha256", key)
+    .update(`${domain}\0${value}`, "utf8")
+    .digest()
+}
+
+// Counts one invite-accept start per client address and clinic. The row uses
+// the existing client scope under an invite-only digest domain, so the table
+// needs no new scope value and no migration.
+export async function countInviteStart(
+  tx: Transaction,
+  input: {
+    readonly secret: string
+    readonly clinicId: string
+    readonly client: string
+    readonly nowMs: number
+  },
+): Promise<boolean> {
+  const nowIso = new Date(input.nowMs).toISOString()
+  const expiresIso = new Date(input.nowMs + INVITE_WINDOW_MS).toISOString()
+  await pruneExpiredQuotas(tx, nowIso)
+  return consumeQuota(
+    tx,
+    {
+      scope: "client",
+      digest: quotaDigest(
+        input.secret,
+        "invite-accept",
+        `${input.clinicId}\0${input.client}`,
+      ),
+      limit: INVITE_LIMIT,
+      windowMs: INVITE_WINDOW_MS,
+    },
+    nowIso,
+    expiresIso,
+  )
 }
 
 // Counts one sign-in attempt against the pair and the client quota. Both
