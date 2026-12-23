@@ -1,0 +1,19 @@
+{
+  "title": "Online booking settings",
+  "loading": "Loading settings",
+  "publicUrl": "Public booking page preview",
+  "published": "Make online booking available to patients",
+  "publicBio": "Public clinic introduction",
+  "bookingMode": "Booking confirmation mode",
+  "instant": "Confirm instantly",
+  "approval": "After clinic approval",
+  "remindersEnabled": "Enable reminder messages",
+  "reminderPolicy": "Send reminders 24 hours and 2 hours before the visit only after the patient opts in. Patients can stop them by replying STOP.",
+  "reminderChannel": "Primary reminder channel",
+  "chat": "Chat",
+  "sms": "Text message",
+  "smsFallback": "Use text messages if chat delivery fails",
+  "deposit": "Deposit amount in Egyptian pounds",
+  "save": "Save settings",
+  "saving": "Saving"
+}
