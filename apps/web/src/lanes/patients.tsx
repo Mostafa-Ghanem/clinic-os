@@ -4,6 +4,7 @@ import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
+import { canReadAudit, PatientAccessHistory } from "../features/audit/page.tsx"
 import arMessages from "../features/patients/ar.json" with { type: "json" }
 import {
   canReadAttachments,
@@ -278,6 +279,27 @@ function shellRoutes(
               patientId={params.patientId}
               membership={membership}
               now={new Date().toISOString()}
+            />
+          ) : null,
+        ),
+    ),
+    screenRoute(
+      root,
+      locale,
+      `${file}/access`,
+      shell,
+      (screenLocale, membership, params) =>
+        fileScreen(
+          screenLocale,
+          shell,
+          membership,
+          params.patientId,
+          "access",
+          canReadAudit(membership.role) ? (
+            <PatientAccessHistory
+              locale={screenLocale}
+              membership={membership}
+              patientId={params.patientId}
             />
           ) : null,
         ),

@@ -1,5 +1,6 @@
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import { describe, expect, it } from "vitest"
+import { patientDetailKey } from "./features/patients/file.tsx"
 import { dayKey } from "./features/scheduling/doctor-day.tsx"
 import { receptionDayKey } from "./features/scheduling/reception.tsx"
 import {
@@ -67,6 +68,29 @@ describe("links between staff screens", () => {
     expect(hrefs).toContain(patient)
     expect(hrefs.filter((href) => !routeExists(href))).toEqual([])
   })
+
+  it.each(["app", "reception"])(
+    "has no dead tab on the owner's patient file under /%s",
+    async (shell) => {
+      const client = signedInClient("owner")
+      client.setQueryData(patientDetailKey(APP_CLINIC, PATIENT), {
+        id: PATIENT,
+        fullName: "مريض تجريبي",
+        sex: "male",
+        birthDate: null,
+        phoneE164: null,
+        nationalId: null,
+        address: null,
+        bloodGroup: null,
+        emergencyContact: null,
+      })
+      const hrefs = hrefsOf(
+        await renderApp(`/${shell}/patients/${PATIENT}`, client),
+      )
+      expect(hrefs).toContain(`/${shell}/patients/${PATIENT}/access`)
+      expect(hrefs.filter((href) => !routeExists(href))).toEqual([])
+    },
+  )
 
   it("leads from the sign-in page to reception", async () => {
     const markup = await renderApp("/app", signedInClient("secretary"))
