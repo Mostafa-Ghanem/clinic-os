@@ -506,86 +506,103 @@ describe("waiting-room event stream", () => {
       const body = opened.body
       if (body === null) throw new Error("missing stream body")
       const reader = body.getReader()
-      expect(await withTimeout(nextChunk(reader), 10000, "retry")).toBe(
-        "retry: 3000\n\n",
-      )
-      const before = snapshotOf(
-        await withTimeout(nextChunk(reader), 10000, "initial snapshot"),
-      )
-      expect(JSON.stringify(before)).not.toContain("WRIT0123EF45")
-
-      // Writer on its own connection: inserts an arrived row and holds the transaction open.
-      let writerReady = () => {}
-      const ready = new Promise<void>((resolve) => {
-        writerReady = resolve
-      })
+      // The writer and the stream are released on every path, so a failed
+      // assertion cannot leave a transaction open for the hook to wait on.
       let commitWriter = () => {}
-      const commitGate = new Promise<void>((resolve) => {
-        commitWriter = resolve
-      })
-      let writerPid = Number.NaN
-      const writer = withTenant(
-        testDb.database,
-        CLINIC_A,
-        userIds["owner-a"] ?? "",
-        async (scope) => {
-          const [self] = await scope.orm.execute(
-            sql`SELECT pg_backend_pid() AS pid`,
-          )
-          writerPid = Number((self as { pid?: number | string }).pid)
-          await scope.orm.insert(appointments).values({
-            ...appointmentRow(CLINIC_A, APPT_WRITER, BRANCH_A1, "WRIT0123EF45"),
-            startsAt: "2026-01-05T11:00:00.000Z",
-            endsAt: "2026-01-05T11:30:00.000Z",
-            status: "arrived",
-          })
-          await scope.orm.insert(queueEntries).values({
-            id: id(0xf805),
-            clinicId: CLINIC_A,
-            appointmentId: APPT_WRITER,
-            position: 7,
-          })
-          writerReady()
-          await commitGate
-        },
-      )
-      await withTimeout(ready, 10000, "writer ready")
+      let writer: Promise<void> | undefined
+      try {
+        expect(await withTimeout(nextChunk(reader), 10000, "retry")).toBe(
+          "retry: 3000\n\n",
+        )
+        const before = snapshotOf(
+          await withTimeout(nextChunk(reader), 10000, "initial snapshot"),
+        )
+        expect(JSON.stringify(before)).not.toContain("WRIT0123EF45")
 
-      // Probe on a third connection: its PID must differ from the blocked writer's.
-      const probePid = await withTenant(
-        testDb.database,
-        CLINIC_A,
-        userIds["owner-a"] ?? "",
-        async (scope) => {
-          const [row] = await scope.orm.execute(
-            sql`SELECT pg_backend_pid() AS pid`,
-          )
-          return Number((row as { pid?: number | string }).pid)
-        },
-      )
-      expect(Number.isFinite(writerPid)).toBe(true)
-      expect(probePid).not.toBe(writerPid)
+        // Writer on its own connection: inserts an arrived row and holds the transaction open.
+        let writerReady = () => {}
+        const ready = new Promise<void>((resolve) => {
+          writerReady = resolve
+        })
+        const commitGate = new Promise<void>((resolve) => {
+          commitWriter = resolve
+        })
+        let writerPid = Number.NaN
+        writer = withTenant(
+          testDb.database,
+          CLINIC_A,
+          userIds["owner-a"] ?? "",
+          async (scope) => {
+            const [self] = await scope.orm.execute(
+              sql`SELECT pg_backend_pid() AS pid`,
+            )
+            writerPid = Number((self as { pid?: number | string }).pid)
+            await scope.orm.insert(appointments).values({
+              ...appointmentRow(
+                CLINIC_A,
+                APPT_WRITER,
+                BRANCH_A1,
+                "WRIT0123EF45",
+              ),
+              startsAt: "2026-01-05T11:00:00.000Z",
+              endsAt: "2026-01-05T11:30:00.000Z",
+              status: "arrived",
+            })
+            await scope.orm.insert(queueEntries).values({
+              id: id(0xf805),
+              clinicId: CLINIC_A,
+              appointmentId: APPT_WRITER,
+              position: 7,
+            })
+            writerReady()
+            await commitGate
+          },
+        )
+        await withTimeout(ready, 10000, "writer ready")
 
-      // The second instance polls while the writer is uncommitted and must not see the row.
-      await withTimeout(waitForWaiter(), 10000, "poll parked")
-      releaseNextPoll()
-      const pending = reader.read()
-      const early = await Promise.race([
-        pending.then(() => "chunk"),
-        sleep(400).then(() => "none"),
-      ])
-      expect(early).toBe("none")
+        // Probe on a third connection: its PID must differ from the blocked writer's.
+        const probePid = await withTenant(
+          testDb.database,
+          CLINIC_A,
+          userIds["owner-a"] ?? "",
+          async (scope) => {
+            const [row] = await scope.orm.execute(
+              sql`SELECT pg_backend_pid() AS pid`,
+            )
+            return Number((row as { pid?: number | string }).pid)
+          },
+        )
+        expect(Number.isFinite(writerPid)).toBe(true)
+        expect(probePid).not.toBe(writerPid)
 
-      commitWriter()
-      await withTimeout(writer, 10000, "writer commit")
-      await withTimeout(waitForWaiter(), 10000, "next poll parked")
-      releaseNextPoll()
-      const next = await withTimeout(pending, 10000, "post-commit poll")
-      expect(next.done).toBe(false)
-      expect(snapshotOf(decoder.decode(next.value as Uint8Array))).toEqual({
-        data: [{ position: 7, bookingCode: "WRIT0123EF45", status: "arrived" }],
-      })
-      await reader.cancel()
+        // The stream polls only while a read is pending, so request the next
+        // event first, then wait for that poll to park and release it.
+        const pending = reader.read()
+        await withTimeout(waitForWaiter(), 10000, "poll parked")
+        releaseNextPoll()
+        // The poll runs while the writer is uncommitted and must not see the row.
+        const early = await Promise.race([
+          pending.then(() => "chunk"),
+          sleep(400).then(() => "none"),
+        ])
+        expect(early).toBe("none")
+
+        commitWriter()
+        await withTimeout(writer, 10000, "writer commit")
+        await withTimeout(waitForWaiter(), 10000, "next poll parked")
+        releaseNextPoll()
+        const next = await withTimeout(pending, 10000, "post-commit poll")
+        expect(next.done).toBe(false)
+        expect(snapshotOf(decoder.decode(next.value as Uint8Array))).toEqual({
+          data: [
+            { position: 7, bookingCode: "WRIT0123EF45", status: "arrived" },
+          ],
+        })
+      } finally {
+        commitWriter()
+        if (writer !== undefined) await writer.catch(() => undefined)
+        await reader.cancel().catch(() => undefined)
+      }
     },
   )
 })
