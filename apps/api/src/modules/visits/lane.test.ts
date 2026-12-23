@@ -192,11 +192,10 @@ describe("medical lane composition", () => {
     await testDb.close()
   })
 
-  it("mounts the ICD, drug, health, visit and prescription routes under the default composition", async () => {
+  it("mounts the ICD, drug, visit and prescription routes under the default composition", async () => {
     const paths = [
       `/v1/clinics/${CLINIC_A}/icd10?q=a`,
       `/v1/clinics/${CLINIC_A}/drugs?q=a`,
-      `/v1/clinics/${CLINIC_A}/patients/${P1}/health`,
       `/v1/clinics/${CLINIC_A}/patients/${P1}/visits`,
       `/v1/clinics/${CLINIC_A}/patients/${P1}/visits/${id(0x9a71)}/prescription`,
     ]

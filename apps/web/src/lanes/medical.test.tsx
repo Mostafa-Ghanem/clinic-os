@@ -72,8 +72,13 @@ describe("medical lane routes", () => {
     for (const path of [
       "/app/patients/$patientId/visits",
       "/app/patients/$patientId/visits/$visitId",
+      "/app/patients/$patientId/visits/$visitId/prescription",
+      "/app/patients/$patientId/visits/$visitId/prescription/print",
+      "/app/clinics/$clinicId/patients/$patientId/visits/$visitId/prescription/print",
       "/reception/patients/$patientId/visits",
       "/reception/patients/$patientId/visits/$visitId",
+      "/reception/patients/$patientId/visits/$visitId/prescription",
+      "/reception/patients/$patientId/visits/$visitId/prescription/print",
     ]) {
       expect(paths).toContain(path)
     }
