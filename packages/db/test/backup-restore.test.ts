@@ -74,6 +74,7 @@ describe.skipIf(!postgresMode)(
     let sourceDb = ""
     let attachmentRoot = ""
     let backupDir = ""
+    const createdRoles: string[] = []
 
     beforeAll(async () => {
       base = adminUrl()
@@ -112,9 +113,9 @@ describe.skipIf(!postgresMode)(
           PATIENT_A,
           BLOB_A,
           size,
+          BLOB_B,
           CLINIC_B,
           PATIENT_B,
-          BLOB_B,
           BLOB_B,
         ],
       )
@@ -130,9 +131,11 @@ describe.skipIf(!postgresMode)(
       await testDb.admin.query(
         `CREATE ROLE ${backupRole} LOGIN BYPASSRLS PASSWORD '${backupPassword}'`,
       )
+      createdRoles.push(backupRole)
       await testDb.admin.query(
         `CREATE ROLE ${plainRole} LOGIN NOBYPASSRLS PASSWORD '${plainPassword}'`,
       )
+      createdRoles.push(plainRole)
       for (const role of [backupRole, plainRole]) {
         await testDb.admin.query(`GRANT USAGE ON SCHEMA public TO ${role}`)
         await testDb.admin.query(
@@ -150,7 +153,7 @@ describe.skipIf(!postgresMode)(
         await testDb.admin.query(
           `DROP DATABASE IF EXISTS ${restoreDb} WITH (FORCE)`,
         )
-        for (const role of [backupRole, plainRole]) {
+        for (const role of createdRoles) {
           await testDb.admin.query(`DROP OWNED BY ${role}`)
           await testDb.admin.query(`DROP ROLE IF EXISTS ${role}`)
         }
