@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import type { Locale } from "@clinic-os/i18n"
 import {
   createRootRoute,
@@ -8,9 +10,20 @@ import {
   redirect,
 } from "@tanstack/react-router"
 import { ClinicSession } from "./clinic-session.tsx"
+import { UiDemo } from "./routes/ui-demo.tsx"
 import { Shell } from "./shell.tsx"
 
-export function makeRouter(locale: Locale, history?: RouterHistory) {
+export interface MakeRouterOptions {
+  // Defaults to the Vite dev flag so /dev/ui is absent from production builds.
+  readonly uiDemo?: boolean | undefined
+}
+
+export function makeRouter(
+  locale: Locale,
+  history?: RouterHistory,
+  options: MakeRouterOptions = {},
+) {
+  const includeUiDemo = options.uiDemo ?? import.meta.env.DEV
   const rootRoute = createRootRoute({
     component: Outlet,
   })
@@ -45,11 +58,22 @@ export function makeRouter(locale: Locale, history?: RouterHistory) {
     component: () => <Shell locale={locale} section="booking" />,
   })
 
+  const uiDemoRoutes = includeUiDemo
+    ? [
+        createRoute({
+          getParentRoute: () => rootRoute,
+          path: "/dev/ui",
+          component: () => <UiDemo locale={locale} />,
+        }),
+      ]
+    : []
+
   const routeTree = rootRoute.addChildren([
     indexRoute,
     appRoute,
     receptionRoute,
     bookingRoute,
+    ...uiDemoRoutes,
   ])
 
   return createRouter({

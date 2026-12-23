@@ -77,6 +77,9 @@ importers:
       '@clinic-os/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
