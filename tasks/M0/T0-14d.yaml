@@ -1,7 +1,7 @@
 id: T0-14d
 title: "Expose the reference service CRUD HTTP endpoints"
-model: hydrogen
-effort: xhigh
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T0-14c"

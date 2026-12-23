@@ -1,7 +1,7 @@
 id: T0-10d
 title: "Implement atomic staff invite issue and acceptance"
-model: hydrogen
-effort: high
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T0-10a"

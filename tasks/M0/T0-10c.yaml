@@ -1,7 +1,7 @@
 id: T0-10c
 title: "Implement atomic owner onboarding and staff session routes"
-model: hydrogen
-effort: high
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T0-10b"

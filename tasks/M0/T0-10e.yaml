@@ -1,7 +1,7 @@
 id: T0-10e
 title: "Expose scoped invitation routes"
-model: hydrogen
-effort: high
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T0-10d"

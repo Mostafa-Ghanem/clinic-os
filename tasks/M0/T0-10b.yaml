@@ -1,7 +1,7 @@
 id: T0-10b
 title: "Integrate transaction-bound Better Auth sessions"
-model: hydrogen
-effort: high
+model: luna
+effort: max
 kind: security
 depends_on:
   - "T0-10"

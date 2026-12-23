@@ -1,7 +1,7 @@
 id: T0-10f
 title: "Start the authenticated local API and close DB resources cleanly"
-model: hydrogen
-effort: high
+model: luna
+effort: max
 kind: integration
 depends_on:
   - "T0-10c"
