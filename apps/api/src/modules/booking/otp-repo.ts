@@ -26,19 +26,23 @@ export async function recordPendingOtp(
   })
 }
 
+export type OtpOutcome =
+  | { readonly status: "sent"; readonly providerMessageId: string }
+  | { readonly status: "failed" }
+
 export async function recordOtpOutcome(
   scope: PublishedClinicContext,
   id: string,
-  outcome: "sent" | "failed",
+  outcome: OtpOutcome,
   now: string,
 ): Promise<void> {
   await scope.orm
     .update(outboundMessages)
     .set({
-      status: outcome,
+      status: outcome.status,
       updatedAt: now,
-      ...(outcome === "sent"
-        ? { sentAt: now }
+      ...(outcome.status === "sent"
+        ? { sentAt: now, providerMsgId: outcome.providerMessageId }
         : { failedAt: now, failureCode: "sms_failed" }),
     })
     .where(

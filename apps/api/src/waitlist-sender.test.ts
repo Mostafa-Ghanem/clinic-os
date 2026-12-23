@@ -156,4 +156,37 @@ describe("waiting list sender in the running server", () => {
     expect(vi.getTimerCount()).toBe(0)
     vi.useRealTimers()
   })
+
+  it("records a booking code with the provider's ID, and a refused one as failed", async () => {
+    await fixture.db.admin.query(
+      "UPDATE clinics SET published = true WHERE id = $1",
+      [A.clinic],
+    )
+    const { rows } = await fixture.db.admin.query<{ slug: string }>(
+      "SELECT slug FROM clinics WHERE id = $1",
+      [A.clinic],
+    )
+    const { server, channels, origin } = await start(true)
+    try {
+      const ask = (phoneE164: string) =>
+        fetch(`${origin}/v1/public/clinics/${rows[0]?.slug}/challenges`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ phoneE164 }),
+        })
+      expect((await ask("+201077770001")).status).toBe(200)
+      channels.sms.failNext("rejected")
+      expect((await ask("+201077770002")).status).toBe(200)
+    } finally {
+      await server.stop()
+    }
+    const messages = await fixture.db.admin.query(
+      `SELECT to_e164, status, provider_msg_id FROM outbound_messages
+       WHERE kind = 'phone_otp' ORDER BY to_e164`,
+    )
+    expect(messages.rows).toEqual([
+      { to_e164: "+201077770001", status: "sent", provider_msg_id: "sms-1" },
+      { to_e164: "+201077770002", status: "failed", provider_msg_id: null },
+    ])
+  })
 })

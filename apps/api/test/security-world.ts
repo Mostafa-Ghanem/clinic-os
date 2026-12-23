@@ -186,6 +186,7 @@ export async function createSecurityWorld(options: WorldOptions = {}) {
         synthetic: true,
         async send(message) {
           sms.push(message)
+          return { providerMessageId: `code-${sms.length}` }
         },
       },
       bookingPorts: adapters.bookingPorts,

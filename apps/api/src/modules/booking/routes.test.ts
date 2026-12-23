@@ -92,6 +92,7 @@ function buildApp(withSms = true) {
               synthetic: true,
               async send({ code }) {
                 lastCode = code
+                return { providerMessageId: `route-${id(sequence++)}` }
               },
             },
           }
@@ -206,7 +207,7 @@ describe("public booking routes", () => {
         logger: () => undefined,
         booking: { database: db.database, secret, otpSecret, ...extra },
       })
-    const live = { send: async () => undefined }
+    const live = { send: async () => ({ providerMessageId: "live-1" }) }
     const botCheck = { verify: async () => true }
     expect(() => mount({ sms: live })).toThrow("Live SMS requires a bot check")
     expect(() => mount({ requireBotCheck: true })).toThrow(
@@ -241,6 +242,7 @@ describe("public booking routes", () => {
         sms: {
           send: async () => {
             texts += 1
+            return { providerMessageId: `bot-check-${texts}` }
           },
         },
         botCheck: {

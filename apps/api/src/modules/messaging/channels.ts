@@ -49,7 +49,12 @@ export interface FakeChannel extends SendAdapter {
 }
 
 // Test-only, process-local fake. Neither requests nor callback payloads are logged.
-export function createFakeChannel(channel: Channel): FakeChannel {
+// A server keeps its database across restarts, so it passes a prefix that makes
+// message IDs unique, as a real provider's are.
+export function createFakeChannel(
+  channel: Channel,
+  idPrefix = "",
+): FakeChannel {
   const accepted: SendRequest[] = []
   const keys = new Map<string, string>()
   let nextFailure:
@@ -73,7 +78,7 @@ export function createFakeChannel(channel: Channel): FakeChannel {
       if (failure === "unavailable")
         return { kind: "retryable", code: "unavailable" }
       if (failure === "rejected") return { kind: "permanent", code: "rejected" }
-      const providerMessageId = `${channel}-${accepted.length + 1}`
+      const providerMessageId = `${idPrefix}${channel}-${accepted.length + 1}`
       keys.set(request.idempotencyKey, providerMessageId)
       accepted.push({ ...request })
       if (failure === "timeout_after_acceptance") {
@@ -84,11 +89,14 @@ export function createFakeChannel(channel: Channel): FakeChannel {
   }
 }
 
-export function createFakeChannels(): MessageChannels & {
+export function createFakeChannels(idPrefix = ""): MessageChannels & {
   readonly chat: FakeChannel
   readonly sms: FakeChannel
 } {
-  return { chat: createFakeChannel("chat"), sms: createFakeChannel("sms") }
+  return {
+    chat: createFakeChannel("chat", idPrefix),
+    sms: createFakeChannel("sms", idPrefix),
+  }
 }
 
 export function createFakeCallbackVerifier(

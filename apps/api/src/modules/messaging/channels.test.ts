@@ -34,6 +34,21 @@ describe("fake messaging ports", () => {
     expect(channel.accepted).toHaveLength(1)
   })
 
+  it("numbers texts apart after a restart when given a prefix", async () => {
+    const request = {
+      idempotencyKey: "synthetic-restart",
+      destination: "+201000000001",
+      text: "synthetic",
+    }
+    expect([
+      await createFakeChannels("run-1-").sms.send(request),
+      await createFakeChannels("run-2-").sms.send(request),
+    ]).toEqual([
+      { kind: "accepted", providerMessageId: "run-1-sms-1" },
+      { kind: "accepted", providerMessageId: "run-2-sms-1" },
+    ])
+  })
+
   it("returns safe failure codes without recording failed sends", async () => {
     const channel = createFakeChannels().chat
     channel.failNext("unavailable")

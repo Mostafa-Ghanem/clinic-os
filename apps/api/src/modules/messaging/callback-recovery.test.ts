@@ -125,6 +125,42 @@ describe("late and early provider callbacks", () => {
     expect(await statusOf(message.id)).toBe("delivered")
   })
 
+  it("applies a STOP that answers a booking-code text", async () => {
+    const phone = "+201011112222"
+    const booked = await world.book(phone, slotAt(12), "203.0.113.90")
+    expect(booked.status).toBe(201)
+    expect(await optedIn(phone)).toBe(true)
+    const reply = {
+      eventId: "code-stop-1",
+      // The world's sender numbers its texts; this is the code just sent.
+      providerMessageId: `code-${world.sms.length}`,
+      occurredAt: world.clock().toISOString(),
+      status: "stop",
+    }
+    expect((await send(reply)).status).toBe(200)
+    expect(await optedIn(phone)).toBe(false)
+    // The provider may repeat it; the answer stays final.
+    expect((await send(reply)).status).toBe(200)
+    expect(await optedIn(phone)).toBe(false)
+  })
+
+  it("accepts a delivery report for a booking-code text", async () => {
+    const phone = "+201011113333"
+    expect((await world.requestCode(phone, "203.0.113.91")).status).toBe(200)
+    const response = await send({
+      eventId: "code-report-1",
+      providerMessageId: `code-${world.sms.length}`,
+      occurredAt: world.clock().toISOString(),
+      status: "delivered",
+    })
+    expect(response.status).toBe(200)
+    const { rows } = await world.query<{ status: string }>(
+      "SELECT status FROM outbound_messages WHERE kind = 'phone_otp' AND to_e164 = $1",
+      [phone],
+    )
+    expect(rows).toEqual([{ status: "delivered" }])
+  })
+
   it("accepts event IDs the table cannot hold and still applies each once", async () => {
     const message = await seedMessage(4, "long-id")
     const event = (eventId: string, status = "delivered") => ({

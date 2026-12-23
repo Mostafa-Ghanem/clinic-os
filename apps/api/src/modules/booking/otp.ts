@@ -6,13 +6,21 @@ import {
   createFakeChallengeHandle,
   issueChallenge,
 } from "./challenge-service.ts"
-import { recordOtpOutcome, recordPendingOtp } from "./otp-repo.ts"
+import {
+  type OtpOutcome,
+  recordOtpOutcome,
+  recordPendingOtp,
+} from "./otp-repo.ts"
 import { withPublished } from "./scope.ts"
 
 export interface SmsPort {
   // Set only by fakes that reach no phone. Anything else counts as live.
   readonly synthetic?: true
-  send(input: { phoneE164: string; code: string }): Promise<void>
+  // The provider's own ID for the text. A STOP reply names the text by it.
+  send(input: {
+    phoneE164: string
+    code: string
+  }): Promise<{ readonly providerMessageId: string }>
 }
 
 export interface BotCheckPort {
@@ -61,11 +69,15 @@ export async function deliverOtp(
       expiresAt: new Date(Date.parse(now) + 300_000).toISOString(),
     }
   }
-  let outcome: "sent" | "failed" = "sent"
+  let outcome: OtpOutcome
   try {
-    await sms.send({ phoneE164, code: result.issued.code })
+    const { providerMessageId } = await sms.send({
+      phoneE164,
+      code: result.issued.code,
+    })
+    outcome = { status: "sent", providerMessageId }
   } catch {
-    outcome = "failed"
+    outcome = { status: "failed" }
   }
   await withPublished(database, slug, (scope) =>
     recordOtpOutcome(scope, result.id, outcome, now),

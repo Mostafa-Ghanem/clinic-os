@@ -43,6 +43,7 @@ it("sends after commit and stores only delivery metadata", async () => {
                 await scope.orm.select().from(outboundMessages)
               ).length,
           )) === 1
+        return { providerMessageId: "provider-text-1" }
       },
     },
     () => id(3),
@@ -55,6 +56,7 @@ it("sends after commit and stores only delivery metadata", async () => {
     scope.orm.select().from(outboundMessages),
   )
   expect(rows[0]?.status).toBe("sent")
+  expect(rows[0]?.providerMsgId).toBe("provider-text-1")
   expect(rows[0]?.replyText).toBeNull()
   expect(rows[0]?.idempotencyKey).not.toContain("123456")
 })
@@ -74,6 +76,7 @@ it("does not send a duplicate during cooldown", async () => {
     {
       send: async () => {
         sends++
+        return { providerMessageId: `suppressed-${sends}` }
       },
     },
     () => id(5),
@@ -109,5 +112,6 @@ it("records a failed transport without disclosing the code", async () => {
   expect(rows.find((row) => row.id === id(7))).toMatchObject({
     status: "failed",
     failureCode: "sms_failed",
+    providerMsgId: null,
   })
 })

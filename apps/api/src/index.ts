@@ -190,7 +190,8 @@ export async function startServer(
         syntheticMode: true,
         depositEnabled: bookingConfig.depositEnabled,
       })
-      const fakeChannels = options.channels ?? createFakeChannels()
+      const fakeChannels =
+        options.channels ?? createFakeChannels(`${uuidv7()}-`)
       booking = {
         database,
         secret: bookingConfig.secret,
@@ -202,11 +203,15 @@ export async function startServer(
             ? { synthetic: true as const }
             : {}),
           async send({ phoneE164, code }) {
-            await fakeChannels.sms.send({
+            const result = await fakeChannels.sms.send({
               idempotencyKey: uuidv7(),
               destination: phoneE164,
               text: code,
             })
+            if (result.kind !== "accepted") {
+              throw new Error("The booking code was not accepted for sending")
+            }
+            return { providerMessageId: result.providerMessageId }
           },
         },
         bookingPorts: adapters.bookingPorts,
