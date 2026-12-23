@@ -191,6 +191,18 @@ export async function countSignInAttempt(
   const nowIso = new Date(input.nowMs).toISOString()
   const expiresIso = new Date(input.nowMs + QUOTA_WINDOW_MS).toISOString()
   await pruneExpiredQuotas(tx, nowIso)
+  const clientAllowed = await consumeQuota(
+    tx,
+    {
+      scope: "client",
+      digest: quotaDigest(input.secret, "client", input.client),
+      limit: CLIENT_LIMIT,
+      windowMs: QUOTA_WINDOW_MS,
+    },
+    nowIso,
+    expiresIso,
+  )
+  if (!clientAllowed) return false
   const pairAllowed = await consumeQuota(
     tx,
     {
@@ -201,17 +213,6 @@ export async function countSignInAttempt(
         `${input.email}\0${input.client}`,
       ),
       limit: PAIR_LIMIT,
-      windowMs: QUOTA_WINDOW_MS,
-    },
-    nowIso,
-    expiresIso,
-  )
-  const clientAllowed = await consumeQuota(
-    tx,
-    {
-      scope: "client",
-      digest: quotaDigest(input.secret, "client", input.client),
-      limit: CLIENT_LIMIT,
       windowMs: QUOTA_WINDOW_MS,
     },
     nowIso,
