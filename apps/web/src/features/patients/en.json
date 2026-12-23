@@ -1,0 +1,19 @@
+{
+  "title": "Patients",
+  "add": "Add patient",
+  "search": "Search patients",
+  "fullName": "Full name",
+  "sex": "Sex",
+  "female": "Female",
+  "male": "Male",
+  "unknown": "Unknown",
+  "birthDate": "Date of birth",
+  "phoneE164": "Phone",
+  "nationalId": "National ID",
+  "address": "Address",
+  "bloodGroup": "Blood group",
+  "emergencyContact": "Emergency contact",
+  "emergencyName": "Contact name",
+  "duplicates": "Possible matches",
+  "continue": "Continue saving"
+}
