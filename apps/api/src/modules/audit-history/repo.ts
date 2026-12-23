@@ -38,6 +38,10 @@ const auditRowSchema = z.object({
   created_at: z.string().nullable(),
 })
 
+const AUDIT_HISTORY_ENTITIES = AUDIT_ENTITIES.filter(
+  (entity) => entity !== "medical_file_view",
+)
+
 // Medical file views have their own route, so they never appear here.
 export async function listAuditRows(
   scope: TenantContext,
@@ -45,8 +49,9 @@ export async function listAuditRows(
 ): Promise<AuditRowsPage> {
   const filters: SQL[] = [
     sql`a.clinic_id = ${scope.clinicId}`,
+    sql`a.entity <> 'medical_file_view'`,
     sql`a.entity IN (${sql.join(
-      AUDIT_ENTITIES.map((entity) => sql`${entity}`),
+      AUDIT_HISTORY_ENTITIES.map((entity) => sql`${entity}`),
       sql`, `,
     )})`,
   ]
@@ -100,14 +105,16 @@ export async function listAuditRows(
   const total = rows[0]?.total ?? 0
   const data: AuditRow[] = []
   for (const row of rows) {
+    if (row.id === null) {
+      continue
+    }
     if (
-      row.id === null ||
       row.entity === null ||
       row.entity_id === null ||
       row.action === null ||
       row.created_at === null
     ) {
-      continue
+      throw new Error("Audit row missing required columns")
     }
     data.push({
       id: row.id,

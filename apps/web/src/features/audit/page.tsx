@@ -493,10 +493,12 @@ export function AuditHistory({ locale = "ar", membership }: AuditHistoryProps) {
 
   const entityOptions = [
     { value: "", label: auditT(locale, "allEntities") },
-    ...AUDIT_ENTITIES.map((entity) => ({
-      value: entity,
-      label: entityLabel(locale, entity),
-    })),
+    ...AUDIT_ENTITIES.filter((entity) => entity !== "medical_file_view").map(
+      (entity) => ({
+        value: entity,
+        label: entityLabel(locale, entity),
+      }),
+    ),
   ]
   const staffOptions = [
     { value: "", label: auditT(locale, "allStaff") },

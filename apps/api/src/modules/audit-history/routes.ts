@@ -23,7 +23,9 @@ const cairoDaySchema = dateSchema.refine((value) => {
 })
 
 const auditQuerySchema = pageQuerySchema.extend({
-  entity: auditEntitySchema.optional(),
+  entity: auditEntitySchema
+    .refine((value) => value !== "medical_file_view")
+    .optional(),
   actorId: idSchema.optional(),
   date: cairoDaySchema.optional(),
 })
