@@ -1,5 +1,5 @@
 import type { Locale } from "@clinic-os/i18n"
-import { DEFAULT_LOCALE, featureTranslator } from "@clinic-os/i18n"
+import { DEFAULT_LOCALE, direction, featureTranslator } from "@clinic-os/i18n"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
@@ -63,6 +63,14 @@ type ScreenRender = (
   params: PatientParams,
 ) => ReactNode
 
+function useRouteParams(): PatientParams {
+  const params = useParams({ strict: false })
+  return {
+    patientId: params.patientId ?? "",
+    consentId: params.consentId ?? "",
+  }
+}
+
 // Shell and session wrap every patient screen; the render callback decides
 // what the selected membership may see.
 function PatientScreen({
@@ -74,11 +82,7 @@ function PatientScreen({
   shell: PatientShell
   render: ScreenRender
 }) {
-  const params = useParams({ strict: false })
-  const values: PatientParams = {
-    patientId: params.patientId ?? "",
-    consentId: params.consentId ?? "",
-  }
+  const values = useRouteParams()
   return (
     <Shell locale={locale} section={SECTION_BY_SHELL[shell]}>
       <ClinicSession
@@ -88,6 +92,28 @@ function PatientScreen({
         }
       />
     </Shell>
+  )
+}
+
+// The print page has no shell header, clinic picker, sign-out or file tabs.
+function PrintScreen({
+  locale,
+  render,
+}: {
+  locale: Locale
+  render: ScreenRender
+}) {
+  const values = useRouteParams()
+  return (
+    <div lang={locale} dir={direction(locale)}>
+      <ClinicSession
+        locale={locale}
+        printView
+        renderSelectedClinic={(membership) =>
+          render(locale, membership, values)
+        }
+      />
+    </div>
   )
 }
 
@@ -109,6 +135,27 @@ function screenRoute(
       />
     ),
   })
+}
+
+function printRoute(
+  root: AnyRoute,
+  locale: Locale | undefined,
+  path: string,
+  render: ScreenRender,
+): AnyRoute {
+  return createRoute({
+    getParentRoute: () => root,
+    path,
+    component: () => (
+      <PrintScreen locale={locale ?? documentLocale()} render={render} />
+    ),
+  })
+}
+
+// Health drafts are local state. Keying the form by patient drops a draft when
+// the user moves to another patient or clinic.
+export function healthScopeKey(clinicId: string, patientId: string): string {
+  return `${clinicId}:${patientId}`
 }
 
 // Wraps a child in the file layout with its section key. The layout only shows
@@ -188,6 +235,7 @@ function shellRoutes(
           "health",
           canReadHealth(membership, membership.clinicId) ? (
             <PatientHealth
+              key={healthScopeKey(membership.clinicId, params.patientId)}
               locale={screenLocale}
               clinicId={membership.clinicId}
               patientId={params.patientId}
@@ -220,29 +268,21 @@ function shellRoutes(
           ) : null,
         ),
     ),
-    screenRoute(
+    printRoute(
       root,
       locale,
       `${file}/consents/$consentId/print`,
-      shell,
       (screenLocale, membership, params) =>
-        fileScreen(
-          screenLocale,
-          shell,
-          membership,
-          params.patientId,
-          "consents",
-          canReadConsents(membership, membership.clinicId) ? (
-            <ConsentPrint
-              locale={screenLocale}
-              shell={shell}
-              clinicId={membership.clinicId}
-              patientId={params.patientId}
-              consentId={params.consentId}
-              membership={membership}
-            />
-          ) : null,
-        ),
+        canReadConsents(membership, membership.clinicId) ? (
+          <ConsentPrint
+            locale={screenLocale}
+            shell={shell}
+            clinicId={membership.clinicId}
+            patientId={params.patientId}
+            consentId={params.consentId}
+            membership={membership}
+          />
+        ) : null,
     ),
     screenRoute(
       root,

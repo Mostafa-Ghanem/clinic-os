@@ -46,6 +46,9 @@ type FormProps = {
 type ClinicSessionProps = {
   locale: Locale
   renderSelectedClinic?: (membership: StaffMembership) => ReactNode
+  // Print pages render only the selected clinic's content, with no picker,
+  // sign-out or header, so the printed sheet carries no app chrome.
+  printView?: boolean
 }
 
 function invalidResponse(): never {
@@ -222,6 +225,7 @@ export function StaffSignInForm({
 export function ClinicSession({
   locale,
   renderSelectedClinic,
+  printView = false,
 }: ClinicSessionProps) {
   const queryClient = useQueryClient()
   const sessionQuery = useStaffSession()
@@ -276,6 +280,9 @@ export function ClinicSession({
       : session.memberships.find(
           (membership) => membership.clinicId === selectedClinicId,
         )) ?? null
+  if (printView && selected !== null) {
+    return <>{renderSelectedClinic?.(selected)}</>
+  }
   const selectedIndex =
     selected === null ? "" : String(session.memberships.indexOf(selected))
   return (
