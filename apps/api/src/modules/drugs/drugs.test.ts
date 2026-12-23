@@ -1,7 +1,9 @@
+import type { Database } from "@clinic-os/db/db"
 import { clinics } from "@clinic-os/db/schema/locations"
 import { drugs } from "@clinic-os/db/schema/prescriptions"
 import { memberships } from "@clinic-os/db/schema/staff"
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
+import { drizzle } from "drizzle-orm/pg-proxy"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { importSyntheticDrugs } from "../../../../../packages/db/src/import-drugs.ts"
 import { createApp } from "../../app.ts"
@@ -24,6 +26,31 @@ function toCookieHeader(setCookies: readonly string[]): string {
     .map((cookie) => cookie.split(";", 1)[0] ?? "")
     .filter((pair) => pair.length > 0)
     .join("; ")
+}
+
+function adminDatabase(testDb: TestDatabase): Database {
+  if (testDb.mode === "pglite") {
+    return testDb.database
+  }
+  const orm = drizzle(async (sqlText, params) => {
+    const result = await testDb.admin.query(sqlText, params)
+    return { rows: result.rows }
+  })
+  return {
+    async close() {},
+    transaction(run) {
+      return run({
+        orm,
+        query: (sqlText, params) => testDb.admin.query(sqlText, params),
+        async setRole() {
+          throw new Error("Admin adapter does not switch roles")
+        },
+        async setLocal() {
+          throw new Error("Admin adapter does not set locals")
+        },
+      })
+    },
+  }
 }
 
 describe("synthetic drug catalog import and search", () => {
@@ -51,8 +78,9 @@ describe("synthetic drug catalog import and search", () => {
       },
     })
 
-    const totals1 = await importSyntheticDrugs(testDb.database)
-    const totals2 = await importSyntheticDrugs(testDb.database)
+    const importDb = adminDatabase(testDb)
+    const totals1 = await importSyntheticDrugs(importDb)
+    const totals2 = await importSyntheticDrugs(importDb)
     expect(totals1).toEqual({ drugs: 3, ingredients: 3, interactions: 2 })
     expect(totals2).toEqual({ drugs: 3, ingredients: 3, interactions: 2 })
 
