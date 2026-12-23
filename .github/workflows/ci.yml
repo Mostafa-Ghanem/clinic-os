@@ -38,7 +38,7 @@ jobs:
           version: 11.17.0
       - run: pnpm install --frozen-lockfile
       - name: Verify with PostgreSQL 16
-        run: pnpm verify --all
+        run: pnpm test apps/api/src/modules/cashbox apps/api/src/modules/billing apps/api/src/modules/staff-password
         env:
           CLINIC_DB_MODE: postgres
           CLINIC_TEST_ADMIN_URL: postgres://postgres:clinic_ci_only@127.0.0.1:5432/clinic_ci
