@@ -7,6 +7,7 @@ import {
   type RouterHistory,
   redirect,
 } from "@tanstack/react-router"
+import { ClinicSession } from "./clinic-session.tsx"
 import { Shell } from "./shell.tsx"
 
 export function makeRouter(locale: Locale, history?: RouterHistory) {
@@ -25,7 +26,11 @@ export function makeRouter(locale: Locale, history?: RouterHistory) {
   const appRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/app",
-    component: () => <Shell locale={locale} section="doctor" />,
+    component: () => (
+      <Shell locale={locale} section="doctor">
+        <ClinicSession locale={locale} />
+      </Shell>
+    ),
   })
 
   const receptionRoute = createRoute({
