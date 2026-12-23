@@ -237,6 +237,100 @@ describe("freeSlots weekly grid", () => {
       },
     ])
   })
+
+  it("ends a 24:00 window at the next Cairo date start", () => {
+    expect(
+      freeSlots(
+        input({
+          weekly: [
+            { weekday: 3, startTime: "23:00", endTime: "24:00", slotMin: 30 },
+          ],
+          durationMin: 30,
+        }),
+      ),
+    ).toEqual([
+      {
+        startsAt: "2026-01-07T21:00:00.000Z",
+        endsAt: "2026-01-07T21:30:00.000Z",
+      },
+      {
+        startsAt: "2026-01-07T21:30:00.000Z",
+        endsAt: "2026-01-07T22:00:00.000Z",
+      },
+    ])
+  })
+
+  it("uses the spring-forward next-date start when the next midnight does not exist", () => {
+    // 2026-04-23 is a Thursday. Its next date starts at 01:00 EEST, which is 22:00Z.
+    expect(
+      freeSlots({
+        date: "2026-04-23",
+        weekly: [
+          { weekday: 4, startTime: "23:00", endTime: "24:00", slotMin: 30 },
+        ],
+        exceptions: [],
+        busy: [],
+        durationMin: 30,
+        now: BEFORE_OPENING,
+      }),
+    ).toEqual([
+      {
+        startsAt: "2026-04-23T21:00:00.000Z",
+        endsAt: "2026-04-23T21:30:00.000Z",
+      },
+      {
+        startsAt: "2026-04-23T21:30:00.000Z",
+        endsAt: "2026-04-23T22:00:00.000Z",
+      },
+    ])
+  })
+
+  it("applies the 24:00 end rule to extra windows on the five-minute grid", () => {
+    const slots = freeSlots(
+      input({
+        weekly: [],
+        exceptions: [{ kind: "extra", startTime: "23:00", endTime: "24:00" }],
+        durationMin: 30,
+      }),
+    )
+    expect(slots).toHaveLength(7)
+    expect(slots[0]).toEqual({
+      startsAt: "2026-01-07T21:00:00.000Z",
+      endsAt: "2026-01-07T21:30:00.000Z",
+    })
+    expect(slots[6]).toEqual({
+      startsAt: "2026-01-07T21:30:00.000Z",
+      endsAt: "2026-01-07T22:00:00.000Z",
+    })
+  })
+
+  it("rejects 24:00 as a start and any end after 24:00", () => {
+    expect(() =>
+      freeSlots(
+        input({
+          weekly: [
+            { weekday: 3, startTime: "24:00", endTime: "24:30", slotMin: 15 },
+          ],
+        }),
+      ),
+    ).toThrow(RangeError)
+    expect(() =>
+      freeSlots(
+        input({
+          weekly: [
+            { weekday: 3, startTime: "23:00", endTime: "24:30", slotMin: 15 },
+          ],
+        }),
+      ),
+    ).toThrow(RangeError)
+    expect(() =>
+      freeSlots(
+        input({
+          exceptions: [{ kind: "extra", startTime: "24:00", endTime: "24:30" }],
+        }),
+      ),
+    ).toThrow(RangeError)
+  })
 })
 
 describe("freeSlots exceptions", () => {

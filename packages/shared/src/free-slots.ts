@@ -219,14 +219,12 @@ function resolveMinuteOfDay(
   date: CalendarDate,
   minuteOfDay: number,
 ): number | null {
-  const dayShift = minuteOfDay >= MINUTES_PER_DAY ? 1 : 0
-  const minute = minuteOfDay - dayShift * MINUTES_PER_DAY
   return resolveLocalFields({
     year: date.year,
     month: date.month,
-    day: date.day + dayShift,
-    hour: Math.floor(minute / 60),
-    minute: minute % 60,
+    day: date.day,
+    hour: Math.floor(minuteOfDay / 60),
+    minute: minuteOfDay % 60,
   })
 }
 
@@ -324,6 +322,9 @@ export function freeSlots(input: FreeSlotsInput): FreeSlot[] {
     }
   }
 
+  // A local end of 24:00 is the exclusive end of this Cairo date, which is
+  // the earliest representable minute of the next date (cairoDayBounds).
+  const dayEndMs = firstRepresentableMinute(nextCalendarDate(date))
   const slots = new Map<number, number>()
   for (const window of windows) {
     for (
@@ -333,7 +334,8 @@ export function freeSlots(input: FreeSlotsInput): FreeSlot[] {
     ) {
       const endMin = startMin + input.durationMin
       const startMs = resolveMinuteOfDay(date, startMin)
-      const endMs = resolveMinuteOfDay(date, endMin)
+      const endMs =
+        endMin === MINUTES_PER_DAY ? dayEndMs : resolveMinuteOfDay(date, endMin)
       if (
         startMs === null ||
         endMs === null ||
