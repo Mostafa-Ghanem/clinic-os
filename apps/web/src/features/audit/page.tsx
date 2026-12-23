@@ -120,6 +120,7 @@ const ENTITY_KEYS: Readonly<Record<AuditEntity, AuditKey>> = {
   charge_void: "void",
   cashbox_session: "entity_cashbox_session",
   expense: "entity_expense",
+  medical_file_view: "entity_medical_file_view",
 }
 
 const ACTION_KEYS: Readonly<Record<AuditAction, AuditKey>> = {

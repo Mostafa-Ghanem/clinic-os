@@ -39,6 +39,7 @@
   "entity_payment": "الدفعة",
   "entity_cashbox_session": "جلسة الخزنة",
   "entity_expense": "المصروف",
+  "entity_medical_file_view": "الاطلاع على الملف الطبي",
   "action_create": "إضافة",
   "action_update": "تعديل",
   "action_delete": "حذف",
