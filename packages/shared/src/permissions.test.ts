@@ -28,6 +28,7 @@ const EXPECTED_GRANTS: Readonly<Record<Role, readonly Permission[]>> = {
     "billing:read",
     "billing:write",
     "audit:read",
+    "reports:read",
   ],
   doctor: [
     "clinic:read",
@@ -60,7 +61,7 @@ const EXPECTED_GRANTS: Readonly<Record<Role, readonly Permission[]>> = {
 }
 
 const EXPECTED_COUNTS: Readonly<Record<Role, number>> = {
-  owner: 16,
+  owner: 17,
   doctor: 6,
   secretary: 8,
   nurse: 4,
@@ -71,14 +72,14 @@ const EXPECTED_COUNTS: Readonly<Record<Role, number>> = {
 describe("role permissions matrix", () => {
   it("enforces exact grant counts for all 6 roles", () => {
     expect(ROLES).toHaveLength(6)
-    expect(PERMISSIONS).toHaveLength(16)
+    expect(PERMISSIONS).toHaveLength(17)
 
     for (const role of ROLES) {
       expect(rolePermissions[role]).toHaveLength(EXPECTED_COUNTS[role])
     }
   })
 
-  it("evaluates all 96 role × permission combinations against independent expectations", () => {
+  it("evaluates all 102 role × permission combinations against independent expectations", () => {
     let totalChecks = 0
 
     for (const role of ROLES) {
@@ -91,7 +92,7 @@ describe("role permissions matrix", () => {
       }
     }
 
-    expect(totalChecks).toBe(96)
+    expect(totalChecks).toBe(102)
   })
 
   it("rejects unknown roles and permissions during parsing and denies unknown runtime strings", () => {

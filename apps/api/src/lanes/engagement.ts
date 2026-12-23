@@ -1,6 +1,7 @@
 import type { Hono } from "hono"
 import type { HttpEnv } from "../lib/http.ts"
 import type { AuthSetup } from "../modules/auth/routes.ts"
+import { registerNumbersRoutes } from "../modules/numbers/routes.ts"
 import { registerPrevisitRoutes } from "../modules/previsit/routes.ts"
 import { registerWaitlistRoutes } from "../modules/waitlist/routes.ts"
 
@@ -25,4 +26,5 @@ export function registerEngagement(
   }
   registerPrevisitRoutes(app, shared)
   registerWaitlistRoutes(app, shared)
+  registerNumbersRoutes(app, shared)
 }
