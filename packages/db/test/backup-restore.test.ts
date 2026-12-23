@@ -271,6 +271,9 @@ describe.skipIf(!postgresMode)(
         for (const table of [
           "public.callback_events",
           "public.booking_phone_matches",
+          "public.previsit_forms",
+          "public.waitlist_entries",
+          "public.waitlist_offers",
         ]) {
           const tableFlags = await pool.query<{
             rls: boolean

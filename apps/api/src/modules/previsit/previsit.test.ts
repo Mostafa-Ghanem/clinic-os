@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import { registerAuditHistoryRoutes } from "../audit-history/routes.ts"
 import {
   A,
   at,
@@ -42,13 +43,14 @@ async function patientRow() {
 }
 
 beforeAll(async () => {
-  fixture = await createFixture((app, db) =>
+  fixture = await createFixture((app, db) => {
     registerPrevisitRoutes(app, {
       database: db.database,
       config,
       clock: () => new Date(nowMs),
-    }),
-  )
+    })
+    registerAuditHistoryRoutes(app, { database: db.database, config })
+  })
 })
 
 beforeEach(async () => {
@@ -98,6 +100,13 @@ describe("pre-visit form", () => {
       { decision: "reject" },
     )
     expect(again.status).toBe(409)
+
+    const history = await fixture.request(
+      "owner",
+      `${staff}/audit?entity=previsit_form`,
+    )
+    expect(history.status).toBe(200)
+    expect(await history.text()).not.toContain("شكوى")
   })
 
   it("shows medical text only to medical readers and audits the read", async () => {

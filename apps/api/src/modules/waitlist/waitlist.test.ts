@@ -273,6 +273,20 @@ describe("waiting list", () => {
     )
     await cancelAppointment()
     expect(await offers()).toEqual([])
+
+    // Opting out after the offer exists still stops the message.
+    await fixture.db.admin.query("DELETE FROM reminder_preferences")
+    await fixture.db.admin.query(
+      "UPDATE appointments SET status = 'booked' WHERE id = $1",
+      [A.appointment],
+    )
+    await cancelAppointment()
+    await fixture.db.admin.query(
+      `INSERT INTO reminder_preferences (id,clinic_id,phone_e164,opted_in,stopped_at)
+       VALUES ($1,$2,'+201000000001',false,now())`,
+      [fid(0xa401), A.clinic],
+    )
+    expect(await dispatcher().tick()).toEqual({ sent: 0 })
     await fixture.db.admin.query("DELETE FROM reminder_preferences")
   })
 

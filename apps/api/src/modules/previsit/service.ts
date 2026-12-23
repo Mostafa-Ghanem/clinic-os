@@ -91,6 +91,8 @@ export function createPrevisitService(deps: PrevisitServiceDeps = {}) {
     const appointment = await findFormAppointment(scope, form.appointmentId)
     if (
       appointment === undefined ||
+      // A visit moved earlier closes the link before its stored expiry.
+      Date.parse(toInstant(appointment.startsAt)) <= Date.parse(now) ||
       !["booked", "confirmed", "arrived"].includes(appointment.status)
     ) {
       throw new AppError("VALIDATION_ERROR")

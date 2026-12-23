@@ -372,6 +372,20 @@ export async function claimUnsentOffers(
         eq(waitlistOffers.status, "pending"),
         eq(waitlistOffers.sendStatus, "pending"),
         lte(waitlistOffers.nextSendAt, now),
+        // An opt-out received after the offer was made still applies.
+        notExists(
+          scope.orm
+            .select({ id: reminderPreferences.id })
+            .from(reminderPreferences)
+            .where(
+              and(
+                eq(reminderPreferences.clinicId, scope.clinicId),
+                eq(reminderPreferences.phoneE164, patients.phoneE164),
+                isNotNull(reminderPreferences.stoppedAt),
+                isNull(reminderPreferences.deletedAt),
+              ),
+            ),
+        ),
       ),
     )
     .orderBy(asc(waitlistOffers.createdAt))
