@@ -99,6 +99,58 @@ describe("deposits survive staff actions and conflicting events", () => {
     })
   })
 
+  it("keeps a paid booking locked after the clinic turns deposits off", async () => {
+    const booking = await bookWithDeposit()
+    await settle(booking.reference)
+    const manage = (action: string, extra: object = {}) =>
+      world.call("POST", "/v1/public/clinics/clinic-a/manage", {
+        body: { token: booking.manageToken, action, ...extra },
+      })
+    await world.query("UPDATE clinics SET deposit_piastres = 0 WHERE id = $1", [
+      world.clinicA.clinic,
+    ])
+    try {
+      expect((await manage("cancel")).status).toBe(409)
+      expect(
+        (await manage("reschedule", { startsAt: slotAt(15) })).status,
+      ).toBe(409)
+      const acknowledged = await manage("acknowledge")
+      expect(acknowledged.data).toMatchObject({
+        status: "confirmed",
+        depositStatus: "paid",
+      })
+    } finally {
+      await world.query(
+        "UPDATE clinics SET deposit_piastres = $2 WHERE id = $1",
+        [world.clinicA.clinic, DEPOSIT],
+      )
+    }
+  })
+
+  it("lets a patient cancel a pending deposit after the clinic turns deposits off", async () => {
+    const booking = await bookWithDeposit()
+    await world.query("UPDATE clinics SET deposit_piastres = 0 WHERE id = $1", [
+      world.clinicA.clinic,
+    ])
+    try {
+      const cancelled = await world.call(
+        "POST",
+        "/v1/public/clinics/clinic-a/manage",
+        { body: { token: booking.manageToken, action: "cancel" } },
+      )
+      expect(cancelled.status).toBe(200)
+      expect(await stateOf(booking.id)).toMatchObject({
+        appointment: "cancelled",
+        deposit: "cancelled",
+      })
+    } finally {
+      await world.query(
+        "UPDATE clinics SET deposit_piastres = $2 WHERE id = $1",
+        [world.clinicA.clinic, DEPOSIT],
+      )
+    }
+  })
+
   it("records money captured after staff cancelled, once, and flags it", async () => {
     const booking = await bookWithDeposit()
     expect((await moveTo(booking.id, "cancelled")).status).toBe(200)
@@ -122,6 +174,16 @@ describe("deposits survive staff actions and conflicting events", () => {
       payments: 1,
       reviews: 1,
     })
+  })
+
+  it("shows the flag to the owner in the audit history", async () => {
+    const history = await world.call(
+      "GET",
+      `/v1/clinics/${world.clinicA.clinic}/audit?page=1&pageSize=50&entity=appointment`,
+      { user: world.users.owner },
+    )
+    expect(history.status).toBe(200)
+    expect(JSON.stringify(history.body)).toContain('"needsReview":true')
   })
 
   it("records money that arrives after a failure event or a status change", async () => {

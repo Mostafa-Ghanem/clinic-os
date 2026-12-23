@@ -61,13 +61,15 @@ const CONFLICT_23505_CONSTRAINTS = new Set([
 
 export type AppointmentDepositState = "none" | "pending" | "paid" | "cancelled"
 
+type DepositScope = Pick<TenantContext, "clinicId" | "orm">
+
 export interface AppointmentDepositPort {
   getState(
-    scope: TenantContext,
+    scope: DepositScope,
     appointmentId: Id,
   ): Promise<AppointmentDepositState>
   cancelPending(
-    scope: TenantContext,
+    scope: DepositScope,
     appointmentId: Id,
     now: Instant,
   ): Promise<void>

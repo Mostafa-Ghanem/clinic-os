@@ -14,6 +14,7 @@ import {
 } from "../appointments/mutation-repo.ts"
 import { slotInputs } from "../appointments/repo.ts"
 import { requireOnlineService } from "./catalog-repo.ts"
+import { appointmentDepositPort } from "./deposits.ts"
 import { bookingPolicy, stopOnlineReminders } from "./patient-repo.ts"
 import { type PublishedClinicContext, withPublished } from "./scope.ts"
 import {
@@ -49,6 +50,15 @@ export function createManageService(
   const clock = options.clock ?? (() => new Date())
   const newId = options.newId ?? uuidv7
   const ports = options.ports ?? {}
+  // Without a payment provider the stored deposit still answers.
+  const readDepositStatus =
+    ports.depositStatus ??
+    (async (scope: PublishedClinicContext, appointmentId: string) => {
+      const state = await appointmentDepositPort.getState(scope, appointmentId)
+      return state === "cancelled" ? "none" : state
+    })
+  const cancelPendingDeposit =
+    ports.cancelPendingDeposit ?? appointmentDepositPort.cancelPending
   return async (
     database: Database,
     slug: string,
@@ -68,13 +78,9 @@ export function createManageService(
           appointment.status !== "confirmed"
         )
           throw new AppError("VALIDATION_ERROR")
-        const policy = await bookingPolicy(scope)
-        if (!policy) throw new AppError("NOT_FOUND")
-        let depositStatus: "none" | "pending" | "paid" = "none"
-        if (policy.depositPiastres > 0) {
-          if (!ports.depositStatus) throw new AppError("INTERNAL_ERROR")
-          depositStatus = await ports.depositStatus(scope, appointment.id)
-        }
+        if (!(await bookingPolicy(scope))) throw new AppError("NOT_FOUND")
+        // The booking's own deposit decides, not the clinic's current setting.
+        const depositStatus = await readDepositStatus(scope, appointment.id)
         if (
           (input.action === "cancel" || input.action === "reschedule") &&
           depositStatus === "paid"
@@ -135,9 +141,7 @@ export function createManageService(
             createdAt: now,
           })
           if (depositStatus === "pending") {
-            if (!ports.cancelPendingDeposit)
-              throw new AppError("INTERNAL_ERROR")
-            await ports.cancelPendingDeposit(scope, appointment.id, now)
+            await cancelPendingDeposit(scope, appointment.id, now)
           }
         } else if (input.action === "stop") {
           await stopOnlineReminders(scope, appointment.patientId, now)
