@@ -267,6 +267,15 @@ function readDatabase(
   return { mode: "postgres", url: databaseUrl }
 }
 
+// Loopback and the reserved names that can never resolve on the internet.
+function isLocalHost(hostname: string): boolean {
+  return (
+    ["localhost", "127.0.0.1", "[::1]"].includes(hostname) ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".test")
+  )
+}
+
 export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
   const nodeEnv = readNodeEnv(env.NODE_ENV)
   const production = nodeEnv === "production"
@@ -288,10 +297,19 @@ export function readRuntimeConfig(env: RuntimeEnvironment): RuntimeConfig {
     env.CLINIC_DATABASE_URL,
     production,
   )
-  if (nodeEnv === "unset" && origin.protocol === "https:") {
-    throw new Error(
-      "NODE_ENV must be set explicitly when using an HTTPS origin",
-    )
+  const localHttpsTest = readBoolean(
+    env.CLINIC_LOCAL_HTTPS_TEST,
+    "CLINIC_LOCAL_HTTPS_TEST",
+  )
+  if (production && localHttpsTest) {
+    throw new Error("Production refuses CLINIC_LOCAL_HTTPS_TEST")
+  }
+  if (
+    origin.protocol === "https:" &&
+    !production &&
+    !(localHttpsTest && nodeEnv !== "unset" && isLocalHost(origin.hostname))
+  ) {
+    throw new Error("An HTTPS CLINIC_ORIGIN requires NODE_ENV=production")
   }
   const attachmentRoot = readAttachmentRoot(env.CLINIC_ATTACHMENT_ROOT)
   const booking = readBookingConfig(

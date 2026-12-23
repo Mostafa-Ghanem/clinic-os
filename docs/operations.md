@@ -3,7 +3,8 @@
 ## Environment Mode (`NODE_ENV`)
 - Always set `NODE_ENV=production` in live deployments.
 - Production mode enforces PostgreSQL (`CLINIC_DB_MODE=postgres`), an `https:` `CLINIC_ORIGIN`, explicit `CLINIC_TRUSTED_RELAYS`, and refuses `CLINIC_SYNTHETIC_MODE=true`.
-- Startup rejects unknown `NODE_ENV` values and rejects an `https:` `CLINIC_ORIGIN` when `NODE_ENV` is unset.
+- Startup rejects unknown `NODE_ENV` values and rejects an `https:` `CLINIC_ORIGIN` unless `NODE_ENV=production`.
+- The only exception is `CLINIC_LOCAL_HTTPS_TEST=true` with `NODE_ENV=development` or `test`, for loopback, `.localhost` and `.test` hosts. Production refuses the variable.
 
 ## Secrets & Database Role
 - `CLINIC_AUTH_SECRET`, `CLINIC_BOOTSTRAP_TOKEN`, `CLINIC_BOOKING_SECRET`, `CLINIC_BOOKING_OTP_SECRET`, and `CLINIC_CALLBACK_SECRET` must each be at least 32 characters and **distinct** from one another.

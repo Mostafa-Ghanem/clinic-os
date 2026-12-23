@@ -22,6 +22,7 @@ describe("readRuntimeConfig", () => {
       NODE_ENV: "test",
       PORT: "4321",
       CLINIC_ORIGIN: "https://clinic.example.test",
+      CLINIC_LOCAL_HTTPS_TEST: "true",
       CLINIC_AUTH_SECRET: secret,
       CLINIC_BOOTSTRAP_TOKEN: "synthetic-bootstrap-token-with-32-chars",
     })
@@ -54,7 +55,46 @@ describe("readRuntimeConfig", () => {
         CLINIC_ORIGIN: "https://clinic.example.test",
         CLINIC_AUTH_SECRET: secret,
       }),
-    ).toThrow("NODE_ENV must be set explicitly")
+    ).toThrow("HTTPS CLINIC_ORIGIN requires NODE_ENV=production")
+  })
+
+  it.each([undefined, "development", "test"])(
+    "refuses a public HTTPS origin when NODE_ENV is %s, even with the local test exception",
+    (nodeEnv) => {
+      const read = (origin: string, localTest?: string) =>
+        readRuntimeConfig({
+          ...(nodeEnv === undefined ? {} : { NODE_ENV: nodeEnv }),
+          ...(localTest === undefined
+            ? {}
+            : { CLINIC_LOCAL_HTTPS_TEST: localTest }),
+          CLINIC_ORIGIN: origin,
+          CLINIC_AUTH_SECRET: secret,
+        })
+      const refusal = "HTTPS CLINIC_ORIGIN requires NODE_ENV=production"
+      expect(() => read("https://clinic.example.com")).toThrow(refusal)
+      expect(() => read("https://clinic.example.com", "true")).toThrow(refusal)
+      expect(() => read("https://localhost.example.com", "true")).toThrow(
+        refusal,
+      )
+      expect(() => read("https://localhost:5173")).toThrow(refusal)
+      if (nodeEnv === undefined) {
+        expect(() => read("https://localhost:5173", "true")).toThrow(refusal)
+      } else {
+        expect(read("https://localhost:5173", "true").nodeEnv).toBe(nodeEnv)
+      }
+    },
+  )
+
+  it("refuses the local HTTPS test exception in production", () => {
+    expect(() =>
+      readRuntimeConfig({
+        NODE_ENV: "production",
+        CLINIC_LOCAL_HTTPS_TEST: "true",
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_DATABASE_URL: postgresUrl,
+        CLINIC_ORIGIN: "https://clinic.example.test",
+      }),
+    ).toThrow("Production refuses CLINIC_LOCAL_HTTPS_TEST")
   })
 
   it("refuses CLINIC_SYNTHETIC_MODE with an HTTPS origin", () => {
@@ -62,6 +102,7 @@ describe("readRuntimeConfig", () => {
       readRuntimeConfig({
         NODE_ENV: "test",
         CLINIC_ORIGIN: "https://clinic.example.test",
+        CLINIC_LOCAL_HTTPS_TEST: "true",
         CLINIC_AUTH_SECRET: secret,
         CLINIC_BOOKING_ENABLED: "true",
         CLINIC_SYNTHETIC_MODE: "true",
