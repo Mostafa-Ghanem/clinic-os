@@ -206,6 +206,33 @@ export function buildPrescriptionPut(
   return { ok: true, body: parsed.data }
 }
 
+// True while the screen shows anything the saved prescription does not.
+export function hasUnsavedPrescription(
+  snapshot: Pick<
+    PrescriptionEditorSnapshot,
+    "draft" | "serverPrescription" | "saving" | "inConflict"
+  >,
+): boolean {
+  if (snapshot.saving || snapshot.inConflict) return true
+  const content = (draft: PrescriptionDraft) =>
+    JSON.stringify([
+      draft.advice,
+      draft.nextVisitDate,
+      draft.items.map((item) => [
+        item.drugId,
+        item.freeText,
+        item.dose,
+        item.frequency,
+        item.duration,
+        item.route,
+      ]),
+    ])
+  return (
+    content(snapshot.draft) !==
+    content(draftFromPrescription(snapshot.serverPrescription))
+  )
+}
+
 export type PrescriptionControllerDeps = {
   readonly initialPrescription: PrescriptionDto | null
   readonly onSave: (body: PrescriptionPut) => Promise<PrescriptionDto>
@@ -553,7 +580,14 @@ function PrescriptionForm({
               {rxT(locale, "saved")}
             </span>
           )}
-          {snap.savedStamp !== null && printHref !== undefined && (
+          {/* The print page shows the saved copy, so an edited dose must be
+              saved before it can be printed. */}
+          {snap.savedStamp === null ||
+          printHref === undefined ? null : hasUnsavedPrescription(snap) ? (
+            <span role="status" className="text-sm text-amber-900">
+              {rxT(locale, "saveBeforePrint")}
+            </span>
+          ) : (
             <a
               className="inline-flex min-h-11 items-center underline"
               href={printHref}

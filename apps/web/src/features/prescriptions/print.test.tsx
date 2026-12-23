@@ -182,6 +182,34 @@ describe("prescription print SSR & validation", () => {
     expect(markup).toContain(`disabled=""`)
   })
 
+  it("refuses to print without the patient's name", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, retryOnMount: false } },
+    })
+    client.setQueryData(prescriptionPrintKey(CLINIC, PATIENT_ID, VISIT_ID), RX)
+    client.setQueryData(clinicProfileKey(CLINIC), PROFILE)
+    await client
+      .fetchQuery({
+        queryKey: printPatientKey(CLINIC, PATIENT_ID),
+        queryFn: () => Promise.reject(new Error("patient failed")),
+      })
+      .catch(() => undefined)
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <PrescriptionPrintView
+          locale="ar"
+          clinicId={CLINIC}
+          patientId={PATIENT_ID}
+          visitId={VISIT_ID}
+          membership={membership("doctor")}
+        />
+      </QueryClientProvider>,
+    )
+    expect(markup).toContain("دواء تجريبي أ")
+    expect(markup).toContain('disabled=""')
+    expect(markup).toContain('role="alert"')
+  })
+
   it("renders localized 400 view without fetch on bad paper query", () => {
     const fetchSpy = vi.fn<typeof fetch>()
     vi.stubGlobal("fetch", fetchSpy)

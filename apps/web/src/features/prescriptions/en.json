@@ -12,7 +12,7 @@
   "remove": "Remove item",
   "allergy": "Recorded allergy",
   "interaction": "Recorded interaction",
-  "unverified": "Could not verify",
+  "unverified": "This drug could not be checked against allergies and interactions. Check it yourself",
   "allergiesUnrecorded": "Allergy status not recorded",
   "nextVisitDate": "Next visit",
   "drugSearch": "Drug search",
@@ -24,5 +24,6 @@
   "print": "Print prescription",
   "open": "Prescription",
   "back": "Back to the prescription",
-  "saved": "Prescription saved"
+  "saved": "Prescription saved",
+  "saveBeforePrint": "Save your changes before printing"
 }

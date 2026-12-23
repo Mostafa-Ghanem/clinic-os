@@ -11,6 +11,7 @@ import {
   buildPrescriptionPut,
   canAccessPrescription,
   createPrescriptionController,
+  hasUnsavedPrescription,
   invalidateVisitPrescription,
   PrescriptionEditor,
   prescriptionKey,
@@ -208,6 +209,30 @@ describe("prescription editor SSR & guards", () => {
 })
 
 describe("prescription controller state & conflicts", () => {
+  it("counts an edited dose as unsaved until the server has it", async () => {
+    const controller = createPrescriptionController({
+      initialPrescription: makeRx(),
+      onSave: async (body) =>
+        makeRx({
+          updatedAt: STAMP_2,
+          items: makeRx().items.map((item, index) => ({
+            ...item,
+            dose: body.items[index]?.dose ?? "",
+          })),
+        }),
+      onFetchLatest: async () => makeRx(),
+    })
+    const unsaved = () => hasUnsavedPrescription(controller.getSnapshot())
+    expect(unsaved()).toBe(false)
+    controller.updateDraft((draft) => ({
+      ...draft,
+      items: draft.items.map((item) => ({ ...item, dose: "2 tabs" })),
+    }))
+    expect(unsaved()).toBe(true)
+    await controller.save()
+    expect(unsaved()).toBe(false)
+  })
+
   it("highlights first item on 400 block and does not clear draft", async () => {
     const onSave = vi
       .fn()

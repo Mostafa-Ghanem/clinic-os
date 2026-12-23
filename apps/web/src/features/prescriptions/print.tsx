@@ -313,6 +313,9 @@ export function PrescriptionPrintView({
     rx !== null &&
     profile !== undefined &&
     !profileQuery.isError &&
+    // A sheet without the patient's name must not leave the clinic.
+    patient !== undefined &&
+    !patientQuery.isError &&
     !printMutation.isPending
 
   const provider =
@@ -395,16 +398,19 @@ export function PrescriptionPrintView({
         </div>
       </div>
 
-      {profileQuery.isError && (
-        <p role="alert" className="text-sm text-red-700">
-          {translate(
-            locale,
-            profileQuery.error instanceof ApiError
-              ? profileQuery.error.messageKey
-              : "errors.internal",
-          )}
-        </p>
-      )}
+      {[rxQuery, profileQuery, patientQuery]
+        .filter((query) => query.isError)
+        .slice(0, 1)
+        .map((query) => (
+          <p key="load" role="alert" className="text-sm text-red-700">
+            {translate(
+              locale,
+              query.error instanceof ApiError
+                ? query.error.messageKey
+                : "errors.internal",
+            )}
+          </p>
+        ))}
 
       {printMutation.isError && (
         <p role="alert" className="text-sm text-red-700">
