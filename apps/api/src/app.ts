@@ -7,13 +7,22 @@ import {
   requestContext,
 } from "./lib/http.ts"
 import { type AuthSetup, mountAuthRoutes } from "./modules/auth/routes.ts"
+import {
+  mountServiceRoutes,
+  type ServicesSetup,
+} from "./modules/services/routes.ts"
 
 export interface AppDependencies {
   readonly logger: RequestLogger
   readonly auth?: AuthSetup
+  readonly services?: ServicesSetup
 }
 
-export function createApp({ logger, auth }: AppDependencies): Hono<HttpEnv> {
+export function createApp({
+  logger,
+  auth,
+  services,
+}: AppDependencies): Hono<HttpEnv> {
   const app = new Hono<HttpEnv>()
   app.use(
     "*",
@@ -23,5 +32,6 @@ export function createApp({ logger, auth }: AppDependencies): Hono<HttpEnv> {
   app.notFound(notFound)
   app.get("/health", (context) => context.json({ data: { status: "ok" } }))
   if (auth !== undefined) mountAuthRoutes(app, auth)
+  if (services !== undefined) mountServiceRoutes(app, services)
   return app
 }
