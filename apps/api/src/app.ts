@@ -66,7 +66,7 @@ function composeLanes(app: Hono<HttpEnv>, deps: FeatureDependencies): void {
   registerScheduling(app, deps)
   registerMedical(app, deps)
   registerBilling(app, deps)
-  registerAdministration(app, {})
+  registerAdministration(app, deps)
 }
 
 export function createApp({
