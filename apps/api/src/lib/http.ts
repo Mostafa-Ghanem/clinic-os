@@ -73,10 +73,45 @@ export function parseInput<Schema extends z.ZodType>(
   throw new AppError("VALIDATION_ERROR", details)
 }
 
+export const DEFAULT_MAX_JSON_BYTES = 64 * 1024
+
+async function readBoundedText(
+  request: Request,
+  maxBytes: number,
+): Promise<string | undefined> {
+  const lengthHeader = request.headers.get("content-length")
+  if (lengthHeader !== null) {
+    const declared = Number(lengthHeader)
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return undefined
+    }
+  }
+  const reader = request.body?.getReader()
+  if (reader === undefined) return ""
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel()
+        return undefined
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks, total).toString("utf8")
+}
+
 export async function jsonBody<Schema extends z.ZodType>(
   request: HonoRequest,
   schema: Schema,
   prefix: string,
+  maxBytes: number = DEFAULT_MAX_JSON_BYTES,
 ): Promise<z.output<Schema>> {
   const mediaType = request
     .header("content-type")
@@ -85,9 +120,17 @@ export async function jsonBody<Schema extends z.ZodType>(
     .toLowerCase()
   if (mediaType !== "application/json") throw new AppError("VALIDATION_ERROR")
 
+  let raw: string | undefined
+  try {
+    raw = await readBoundedText(request.raw, maxBytes)
+  } catch {
+    throw new AppError("VALIDATION_ERROR")
+  }
+  if (raw === undefined) throw new AppError("VALIDATION_ERROR")
+
   let input: unknown
   try {
-    input = await request.json()
+    input = JSON.parse(raw)
   } catch {
     throw new AppError("VALIDATION_ERROR")
   }

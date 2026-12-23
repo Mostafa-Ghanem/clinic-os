@@ -2,6 +2,7 @@ import { Hono } from "hono"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 import {
+  DEFAULT_MAX_JSON_BYTES,
   type HttpEnv,
   jsonBody,
   notFound,
@@ -100,6 +101,38 @@ describe("HTTP validation and errors", () => {
     expect(response.status).toBe(400)
     expect(text).not.toContain("private-token")
     expect(text).toContain("errors.validation")
+  })
+
+  it("rejects oversized JSON bodies by content-length and by streamed bytes", async () => {
+    const app = createApp()
+    const oversized = JSON.stringify({
+      name: "a".repeat(DEFAULT_MAX_JSON_BYTES + 1),
+      items: [],
+    })
+    const declared = await app.request("/validate", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(Buffer.byteLength(oversized, "utf8")),
+      },
+      body: oversized,
+    })
+    expect(declared.status).toBe(400)
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(oversized))
+        controller.close()
+      },
+    })
+    const streamedInit: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    }
+    const streamed = await app.request("/validate", streamedInit)
+    expect(streamed.status).toBe(400)
   })
 
   it("hides unknown error messages and logs the 500 response", async () => {
