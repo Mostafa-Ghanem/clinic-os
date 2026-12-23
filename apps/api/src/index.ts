@@ -5,6 +5,7 @@ import { createDatabase, type Database, openPglite } from "@clinic-os/db/db"
 import { runMigrations } from "@clinic-os/db/migrate"
 import { type ServerType, serve } from "@hono/node-server"
 import { createApp } from "./app.ts"
+import { openLocalPrivateStorage } from "./modules/attachments/local-storage.ts"
 import { readTrustedRelays } from "./modules/auth/sign-in-limit.ts"
 import { readRuntimeConfig } from "./runtime-config.ts"
 
@@ -55,8 +56,18 @@ async function startServer(): Promise<void> {
     if (database === undefined) {
       throw new Error("Database initialization failed")
     }
+    if (config.attachmentRoot !== undefined) {
+      // Startup fails on an insecure directory. Mounting the instance is T1-07c's work.
+      await openLocalPrivateStorage({
+        root: config.attachmentRoot,
+        reservedRoots: [fileURLToPath(new URL("../../web/", import.meta.url))],
+      })
+    }
     const app = createApp({
       logger: (record) => console.log(JSON.stringify(record)),
+      ...(config.attachmentRoot === undefined
+        ? {}
+        : { attachmentRoot: config.attachmentRoot }),
       auth: {
         database,
         ...(trustedRelays === undefined ? {} : { trustedRelays }),

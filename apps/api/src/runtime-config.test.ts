@@ -1,3 +1,4 @@
+import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { readRuntimeConfig } from "./runtime-config.ts"
 
@@ -105,5 +106,27 @@ describe("readRuntimeConfig", () => {
         CLINIC_DB_MODE: "postgres",
       }),
     ).toThrow("CLINIC_DATABASE_URL")
+  })
+
+  it("reads an absolute attachment root and leaves it unset otherwise", () => {
+    const root = resolve("synthetic-attachments-root")
+    expect(
+      readRuntimeConfig({
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_ATTACHMENT_ROOT: root,
+      }).attachmentRoot,
+    ).toBe(root)
+    expect(
+      readRuntimeConfig({ CLINIC_AUTH_SECRET: secret }).attachmentRoot,
+    ).toBeUndefined()
+  })
+
+  it("rejects a relative attachment root", () => {
+    expect(() =>
+      readRuntimeConfig({
+        CLINIC_AUTH_SECRET: secret,
+        CLINIC_ATTACHMENT_ROOT: "relative/attachments",
+      }),
+    ).toThrow("CLINIC_ATTACHMENT_ROOT must be an absolute path")
   })
 })
