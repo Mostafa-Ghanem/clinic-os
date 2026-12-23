@@ -1,0 +1,137 @@
+import { z } from "zod"
+import {
+  appointmentSlotsQuerySchema,
+  appointmentStatusSchema,
+} from "./appointments.ts"
+import { instantSchema, mobileSchema, moneySchema } from "./base.ts"
+
+const publicClinicNameSchema = z.string().trim().min(1).max(120)
+const publicNameSchema = z.string().trim().min(1).max(160)
+const publicBioSchema = z.string().max(500).nullable()
+const bookingCodeSchema = z.string().regex(/^[A-Z0-9]{12}$/)
+const otpCodeSchema = z.string().regex(/^[0-9]{6}$/)
+const manageTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{42}[AQgw]$/)
+
+export const publicClinicSlugSchema = z
+  .string()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .min(3)
+  .max(63)
+
+export const publicClinicSchema = z.strictObject({
+  name: publicClinicNameSchema,
+  slug: publicClinicSlugSchema,
+  logoUrl: z.string().nullable(),
+  publicBio: publicBioSchema,
+  bookingMode: z.enum(["instant", "approval"]),
+  depositPiastres: moneySchema,
+  branches: z.array(
+    z.strictObject({
+      id: appointmentSlotsQuerySchema.shape.branchId,
+      name: publicNameSchema,
+    }),
+  ),
+  providers: z.array(
+    z.strictObject({
+      id: appointmentSlotsQuerySchema.shape.providerId,
+      name: publicNameSchema,
+    }),
+  ),
+  services: z.array(
+    z.strictObject({
+      id: appointmentSlotsQuerySchema.shape.serviceId,
+      nameAr: publicNameSchema,
+      nameEn: publicNameSchema.nullable(),
+      durationMin: z
+        .int()
+        .min(5)
+        .max(240)
+        .refine((value) => value % 5 === 0),
+      pricePiastres: moneySchema,
+      providerIds: z.array(appointmentSlotsQuerySchema.shape.providerId),
+    }),
+  ),
+})
+
+export const publicSlotsQuerySchema = z.strictObject({
+  date: appointmentSlotsQuerySchema.shape.date,
+  branchId: appointmentSlotsQuerySchema.shape.branchId,
+  providerId: appointmentSlotsQuerySchema.shape.providerId,
+  serviceId: appointmentSlotsQuerySchema.shape.serviceId,
+})
+
+export const publicSlotsResponseSchema = z.strictObject({
+  available: z.array(
+    z.strictObject({
+      startsAt: instantSchema,
+      endsAt: instantSchema,
+    }),
+  ),
+})
+
+export const bookingChallengeRequestSchema = z.strictObject({
+  phoneE164: mobileSchema,
+})
+
+export const bookingChallengeResponseSchema = z.strictObject({
+  generation: z.int().positive(),
+  expiresAt: instantSchema,
+})
+
+export const publicBookingRequestSchema = z.strictObject({
+  fullName: publicNameSchema,
+  phoneE164: mobileSchema,
+  generation: z.int().positive(),
+  code: otpCodeSchema,
+  branchId: appointmentSlotsQuerySchema.shape.branchId,
+  providerId: appointmentSlotsQuerySchema.shape.providerId,
+  serviceId: appointmentSlotsQuerySchema.shape.serviceId,
+  startsAt: instantSchema,
+  reminderOptIn: z.boolean(),
+})
+
+export const publicBookingReceiptSchema = z.strictObject({
+  bookingCode: bookingCodeSchema,
+  startsAt: instantSchema,
+  endsAt: instantSchema,
+  status: appointmentStatusSchema,
+  depositStatus: z.enum(["none", "pending", "paid"]),
+  manageToken: manageTokenSchema.nullable(),
+})
+
+export const publicManageRequestSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    token: manageTokenSchema,
+    action: z.literal("acknowledge"),
+  }),
+  z.strictObject({
+    token: manageTokenSchema,
+    action: z.literal("cancel"),
+  }),
+  z.strictObject({
+    token: manageTokenSchema,
+    action: z.literal("stop"),
+  }),
+  z.strictObject({
+    token: manageTokenSchema,
+    action: z.literal("reschedule"),
+    startsAt: instantSchema,
+  }),
+])
+
+export const publicManageResponseSchema = publicBookingReceiptSchema
+
+export type PublicClinic = z.infer<typeof publicClinicSchema>
+export type PublicClinicSlug = z.infer<typeof publicClinicSlugSchema>
+export type PublicSlotsQuery = z.infer<typeof publicSlotsQuerySchema>
+export type PublicSlotsResponse = z.infer<typeof publicSlotsResponseSchema>
+export type BookingChallengeRequest = z.infer<
+  typeof bookingChallengeRequestSchema
+>
+export type BookingChallengeResponse = z.infer<
+  typeof bookingChallengeResponseSchema
+>
+export type PublicBookingRequest = z.infer<typeof publicBookingRequestSchema>
+export type PublicBookingReceipt = z.infer<typeof publicBookingReceiptSchema>
+export type PublicManageRequest = z.infer<typeof publicManageRequestSchema>
+export type PublicManageResponse = z.infer<typeof publicManageResponseSchema>
