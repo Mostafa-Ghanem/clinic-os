@@ -1,0 +1,113 @@
+@import "tailwindcss";
+@source "../../../packages/ui/src";
+
+:root {
+  font-family:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  color: #0f172a;
+  background: #f8fafc;
+}
+
+.page-shell {
+  padding-block: 0.5rem 2rem;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+.site-header,
+.main-content {
+  width: min(100%, 52rem);
+  margin-inline: auto;
+}
+
+.site-header__inner {
+  padding-block: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.brand {
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  color: #0f172a;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.language-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: #334155;
+  font-weight: 600;
+}
+
+.language-control select {
+  min-inline-size: 7.5rem;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-inline: 0.75rem;
+  border: 1px solid #64748b;
+  border-radius: 0.5rem;
+  color: #0f172a;
+  background: #fff;
+}
+
+.main-content {
+  min-block-size: 12rem;
+  margin-block-start: 0.5rem;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.main-content h1 {
+  margin: 0;
+  color: #0f172a;
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  line-height: 1.25;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 10;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  padding: 0.625rem 0.875rem;
+  transform: translateY(-160%);
+  border: 2px solid #fff;
+  border-radius: 0.5rem;
+  color: #fff;
+  background: #1e3a8a;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible,
+.brand:focus-visible,
+.language-control select:focus-visible,
+.main-content:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 3px;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
