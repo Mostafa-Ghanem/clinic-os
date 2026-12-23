@@ -16,6 +16,8 @@
 
 ## Backup and Restore (`scripts/clinic-backup.ts`)
 - Every command needs `CLINIC_BACKUP_KEY`: 32 random bytes in base64 (for example from `openssl rand -base64 32`). Pass it through the environment of the operator's shell only.
+- The token registers one owner and then stops working, also after a restart. A registration that fails does not spend it. Use a new token for another clinic. Changing `CLINIC_AUTH_SECRET`, or restoring a backup from before the registration, makes a spent token usable again, so removing it still matters.
+
 - Archives use AES-256-GCM. The dump, the attachments and the manifest are encrypted and authenticated, and no plaintext dump is written to disk. File names, file sizes and attachment IDs stay visible.
 - **Never store the key beside the archives.** Losing it makes every archive made with it unreadable. Who holds the key, where, and how it is rotated is still an owner decision (`docs/open-questions.md`).
 - `verify --from <archive>` authenticates an archive and prints its source database and date without touching a database. Check the date: an older valid archive also passes.

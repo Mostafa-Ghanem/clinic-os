@@ -105,7 +105,8 @@ export function quotaDigest(
     | "pair"
     | "invite-accept"
     | "password-change"
-    | "reset-address",
+    | "reset-address"
+    | "bootstrap-token",
   value: string,
 ): Buffer {
   const key = createHmac("sha256", secret)
@@ -145,6 +146,33 @@ export async function countInviteStart(
     },
     nowIso,
     expiresIso,
+  )
+}
+
+const BOOTSTRAP_CLAIM_MS = 100 * 365 * 24 * 60 * MINUTE_MS
+
+// Spends the bootstrap token for good: one attempt in a window that outlives
+// the deployment, stored as a digest. It runs in the registration transaction,
+// so a failed registration leaves the token usable and two concurrent ones
+// cannot both win. Rotating the auth secret forgets spent tokens.
+export async function claimBootstrapToken(
+  tx: Transaction,
+  input: {
+    readonly secret: string
+    readonly token: string
+    readonly nowMs: number
+  },
+): Promise<boolean> {
+  return consumeQuota(
+    tx,
+    {
+      scope: "client",
+      digest: quotaDigest(input.secret, "bootstrap-token", input.token),
+      limit: 1,
+      windowMs: BOOTSTRAP_CLAIM_MS,
+    },
+    new Date(input.nowMs).toISOString(),
+    new Date(input.nowMs + BOOTSTRAP_CLAIM_MS).toISOString(),
   )
 }
 

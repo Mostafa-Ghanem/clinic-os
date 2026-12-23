@@ -162,20 +162,48 @@ describe("owner onboarding and auth routes", () => {
     )
     expect(account.rows[0]?.password).not.toBe(password)
 
-    const duplicate = await request(app, "/v1/auth/register-owner", {
-      ...registration,
-      email: "fresh-owner@example.test",
+    // The token is spent: it cannot make another owner, even after a restart.
+    const restarted = createApp({ logger: () => {}, auth: setup() })
+    for (const target of [app, restarted]) {
+      const second = await request(target, "/v1/auth/register-owner", {
+        ...registration,
+        email: "second-owner@example.test",
+        clinicSlug: "second-clinic",
+      })
+      expect(second.status).toBe(403)
+    }
+
+    const newToken = "synthetic-second-bootstrap-token"
+    const renewed = createApp({
+      logger: () => {},
+      auth: setup({
+        config: {
+          trustedOrigin: origin,
+          secret: "synthetic-auth-secret-with-32-characters",
+          bootstrapToken: newToken,
+        },
+      }),
     })
+    const duplicate = await request(
+      renewed,
+      "/v1/auth/register-owner",
+      { ...registration, email: "fresh-owner@example.test" },
+      { bootstrap: newToken },
+    )
     const strayUser = await db().admin.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM users WHERE email = $1",
       ["fresh-owner@example.test"],
     )
     expect(duplicate.status).toBe(409)
     expect(strayUser.rows[0]?.count).toBe("0")
-    const duplicateEmail = await request(app, "/v1/auth/register-owner", {
-      ...registration,
-      clinicSlug: "demo-b",
-    })
+    // A failed registration does not spend the token, so this is a conflict
+    // again and not a refusal.
+    const duplicateEmail = await request(
+      renewed,
+      "/v1/auth/register-owner",
+      { ...registration, clinicSlug: "demo-b" },
+      { bootstrap: newToken },
+    )
     expect(duplicateEmail.status).toBe(409)
     const strayClinic = await db().admin.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM clinics WHERE slug = $1",
