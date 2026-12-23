@@ -245,7 +245,10 @@ function servicesPath(clinicId: string): string {
   return `/v1/clinics/${encodeURIComponent(clinicId)}/services`
 }
 
-async function listAllServices(clinicId: string): Promise<readonly Service[]> {
+// Live services adapter, for the gateway that registration assembles.
+export async function listAllServices(
+  clinicId: string,
+): Promise<readonly Service[]> {
   const services: Service[] = []
   for (let page = 1; ; page += 1) {
     const query = new URLSearchParams({
@@ -263,7 +266,7 @@ async function listAllServices(clinicId: string): Promise<readonly Service[]> {
   }
 }
 
-async function patchServiceDoctors(
+export async function patchServiceDoctors(
   clinicId: string,
   serviceId: string,
   providerIds: readonly string[],
@@ -318,6 +321,7 @@ function notFound(): never {
 }
 
 // In-memory settings store, scoped per clinic ID. Replaced when T1-A3 lands.
+// Test double only. Production must pass a gateway backed by the real API.
 export function createMockSettingsGateway(
   listServices: AdministrationGateway["listServices"],
   patchServiceProviders: AdministrationGateway["patchServiceProviders"],
@@ -404,20 +408,6 @@ export function createMockSettingsGateway(
   }
 }
 
-export function createSettingsGateway(): AdministrationGateway {
-  return createMockSettingsGateway(listAllServices, patchServiceDoctors)
-}
-
-let defaultGateway: AdministrationGateway | undefined
-
-function gatewayOrDefault(
-  gateway: AdministrationGateway | undefined,
-): AdministrationGateway {
-  if (gateway !== undefined) return gateway
-  defaultGateway ??= createSettingsGateway()
-  return defaultGateway
-}
-
 async function loadSnapshot(
   gateway: AdministrationGateway,
   clinicId: string,
@@ -433,7 +423,9 @@ export type AdministrationSettingsProps = {
   readonly locale: Locale
   readonly clinicId: string
   readonly role: Role
-  readonly gateway?: AdministrationGateway | undefined
+  // Required. There is no default: the in-memory mock below is for tests only,
+  // and a screen without a real gateway must not accept owner edits.
+  readonly gateway: AdministrationGateway
 }
 
 type Runner = (action: () => Promise<void>) => Promise<SaveOutcome>
@@ -1011,10 +1003,9 @@ export function AdministrationSettings({
   locale,
   clinicId,
   role,
-  gateway: gatewayProp,
+  gateway,
 }: AdministrationSettingsProps) {
   const queryClient = useQueryClient()
-  const gateway = gatewayOrDefault(gatewayProp)
   const owner = role === "owner"
   const [gate] = useState(createSaveGate)
   const [busy, setBusy] = useState(false)
