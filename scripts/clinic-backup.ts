@@ -164,7 +164,7 @@ async function assertServerMajor(deps: Deps, conn: Connection): Promise<void> {
   const rows = await queryRows(deps, conn, "SHOW server_version_num")
   const major = Math.floor(Number(rows[0]?.[0] ?? 0) / 10000)
   if (major !== PG_MAJOR) {
-    throw new Error(`source server must be PostgreSQL ${PG_MAJOR}`)
+    throw new Error(`database server must be PostgreSQL ${PG_MAJOR}`)
   }
 }
 
@@ -177,6 +177,20 @@ async function assertClientMajor(
   const match = /PostgreSQL\)\s+(\d+)\./.exec(output)
   if (Number(match?.[1] ?? 0) !== PG_MAJOR) {
     throw new Error(`${tool} must be PostgreSQL ${PG_MAJOR}`)
+  }
+}
+
+async function assertCanQuarantine(
+  deps: Deps,
+  conn: Connection,
+): Promise<void> {
+  const rows = await queryRows(
+    deps,
+    conn,
+    "SELECT d.datdba = r.oid OR r.rolsuper OR pg_has_role(current_user, d.datdba, 'MEMBER') FROM pg_database AS d CROSS JOIN pg_roles AS r WHERE d.datname = current_database() AND r.rolname = current_user",
+  )
+  if (rows[0]?.[0] !== "t") {
+    throw new Error("restore login cannot quarantine the target database")
   }
 }
 
@@ -397,7 +411,7 @@ async function revokeConnect(deps: Deps, conn: Connection): Promise<void> {
     deps,
     conn,
     `REVOKE CONNECT ON DATABASE "${conn.database}" FROM PUBLIC`,
-  ).catch(() => undefined)
+  )
 }
 
 export async function runRestore(
@@ -411,6 +425,9 @@ export async function runRestore(
   }
   const from = resolve(options.fromDir)
   const manifest = await verifyArchive(from)
+  if (!manifest.synthetic) {
+    throw new Error("restore archive is not marked as a synthetic fixture")
+  }
   const target = connectionOf(options.targetUrl)
   if (target.database === manifest.sourceDatabase) {
     throw new Error("restore target must not be the source database")
@@ -424,6 +441,9 @@ export async function runRestore(
   const root = resolve(options.targetRoot)
   if (await exists(root))
     throw new Error("restore target directory must not exist")
+  await assertServerMajor(deps, target)
+  await assertClientMajor(deps, target, "pg_restore")
+  await assertCanQuarantine(deps, target)
   const populated = await queryRows(
     deps,
     target,
@@ -473,7 +493,13 @@ export async function runRestore(
     }
   } catch (error) {
     // Partial restores stay unreachable until an operator reviews them.
-    await revokeConnect(deps, target)
+    try {
+      await revokeConnect(deps, target)
+    } catch (quarantineError) {
+      throw new Error("restore failed and target quarantine failed", {
+        cause: new AggregateError([error, quarantineError]),
+      })
+    }
     throw error
   }
 }

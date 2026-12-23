@@ -38,6 +38,7 @@ interface Call {
 
 interface FakeOptions {
   readonly bypass?: boolean
+  readonly quarantine?: boolean
   readonly attachments?: readonly (readonly [string, string])[]
   readonly targetPopulated?: number
 }
@@ -57,6 +58,8 @@ function fakeRunner(options: FakeOptions = {}): Fake {
     calls.push({ file, args: [...args], env })
     if (file === "pg_dump" && args[0] === "--version")
       return "pg_dump (PostgreSQL) 16.4\n"
+    if (file === "pg_restore" && args[0] === "--version")
+      return "pg_restore (PostgreSQL) 16.4\n"
     if (file === "pg_dump") {
       const target = args
         .find((arg) => arg.startsWith("--file="))
@@ -71,6 +74,8 @@ function fakeRunner(options: FakeOptions = {}): Fake {
     if (sql.includes("rolbypassrls"))
       return options.bypass === false ? "f\n" : "t\n"
     if (sql.includes("server_version_num")) return "160004\n"
+    if (sql.includes("pg_has_role(current_user"))
+      return options.quarantine === false ? "f\n" : "t\n"
     if (sql.includes("ORDER BY tablename")) return "attachments\npatients\n"
     if (sql.includes("count(*) FROM public"))
       return "attachments\t1\npatients\t2\n"
@@ -336,6 +341,31 @@ describe("clinic-backup", () => {
       ).rejects.toThrow("limited to synthetic fixtures")
     })
 
+    it("rejects an archive not marked synthetic before touching the target", async () => {
+      const from = await archive()
+      const manifestPath = join(from, "manifest.json")
+      const manifest = JSON.parse(
+        await readFile(manifestPath, "utf8"),
+      ) as Manifest
+      await writeFile(
+        manifestPath,
+        JSON.stringify({ ...manifest, synthetic: false }),
+      )
+      const fake = fakeRunner()
+      await expect(
+        runRestore(
+          {
+            fromDir: from,
+            targetUrl: TARGET_URL,
+            targetRoot: join(tmp, "r"),
+            synthetic: true,
+          },
+          depsFor(fake, migrationsDir),
+        ),
+      ).rejects.toThrow("not marked as a synthetic fixture")
+      expect(fake.calls).toHaveLength(0)
+    })
+
     it("refuses a target that is the source database", async () => {
       const from = await archive()
       const sameName =
@@ -367,7 +397,32 @@ describe("clinic-backup", () => {
           depsFor(fake, migrationsDir),
         ),
       ).rejects.toThrow("must be empty")
-      expect(fake.calls.some((call) => call.file === "pg_restore")).toBe(false)
+      expect(
+        fake.calls.some(
+          (call) => call.file === "pg_restore" && call.args[0] !== "--version",
+        ),
+      ).toBe(false)
+    })
+
+    it("requires permission to quarantine the restore target before restore", async () => {
+      const from = await archive()
+      const fake = fakeRunner({ quarantine: false })
+      await expect(
+        runRestore(
+          {
+            fromDir: from,
+            targetUrl: TARGET_URL,
+            targetRoot: join(tmp, "r"),
+            synthetic: true,
+          },
+          depsFor(fake, migrationsDir),
+        ),
+      ).rejects.toThrow("cannot quarantine the target database")
+      expect(
+        fake.calls.some(
+          (call) => call.file === "pg_restore" && call.args[0] !== "--version",
+        ),
+      ).toBe(false)
     })
 
     it("refuses an existing restore directory", async () => {
@@ -399,7 +454,9 @@ describe("clinic-backup", () => {
         },
         depsFor(fake, migrationsDir),
       )
-      const restore = fake.calls.find((call) => call.file === "pg_restore")
+      const restore = fake.calls.find(
+        (call) => call.file === "pg_restore" && call.args[0] !== "--version",
+      )
       expect(restore?.args).toEqual([
         "--no-owner",
         "--exit-on-error",
