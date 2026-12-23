@@ -193,7 +193,7 @@ describe("duplicate confirmation and submit", () => {
               {
                 id: MATCH_ID,
                 fullName: "مريض تجريبي أ",
-                matchedOn: "phoneE164",
+                matchedOn: ["phoneE164"],
               },
             ],
           },
