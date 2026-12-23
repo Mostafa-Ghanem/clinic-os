@@ -350,8 +350,10 @@ describe("scoped staff invitation routes", () => {
     const victimToken = ((await issued.json()) as { data: { token: string } })
       .data.token
 
+    // The quota is per client address and clinic, so many distinct clinic IDs
+    // are never refused, and each one is a separate key that cannot block A.
     let flooderLast = 0
-    for (let attempt = 0; attempt < 1100; attempt += 1) {
+    for (let attempt = 0; attempt < 300; attempt += 1) {
       const response = await post(
         app,
         ACCEPT_PATH,
@@ -365,7 +367,7 @@ describe("scoped staff invitation routes", () => {
       )
       flooderLast = response.status
     }
-    expect(flooderLast).toBe(429)
+    expect(flooderLast).not.toBe(429)
 
     const victim = await post(
       app,
@@ -379,6 +381,111 @@ describe("scoped staff invitation routes", () => {
       { env: peer("192.0.2.31") },
     )
     expect(victim.status).toBe(200)
+  })
+
+  it("keeps the accept quota after the app is recreated over the same database", async () => {
+    const restartPeer = "192.0.2.70"
+    const accept = () =>
+      post(
+        app,
+        ACCEPT_PATH,
+        {
+          clinicId: clinicAId,
+          token: randomToken(),
+          name: "Synthetic Restart",
+          password: PASSWORD,
+        },
+        { env: peer(restartPeer) },
+      )
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await accept()).status).toBe(410)
+    }
+    const recreated = createApp({
+      logger: () => {},
+      auth: { database: testDb.database, config: AUTH_CONFIG },
+    })
+    const response = await post(
+      recreated,
+      ACCEPT_PATH,
+      {
+        clinicId: clinicAId,
+        token: randomToken(),
+        name: "Synthetic Restart",
+        password: PASSWORD,
+      },
+      { env: peer(restartPeer) },
+    )
+    expect(response.status).toBe(429)
+  })
+
+  it("keeps accept starts apart from sign-in attempts in both directions", async () => {
+    const shared = "192.0.2.80"
+    const email = synthEmail("route-separation")
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const failed = await post(
+        app,
+        "/v1/auth/sign-in",
+        { email, password: "Synthetic-wrong-password-123" },
+        { env: peer(shared) },
+      )
+      expect(failed.status).not.toBe(429)
+    }
+    const acceptAfterSignIn = await post(
+      app,
+      ACCEPT_PATH,
+      {
+        clinicId: clinicAId,
+        token: randomToken(),
+        name: "Synthetic Separate",
+        password: PASSWORD,
+      },
+      { env: peer(shared) },
+    )
+    expect(acceptAfterSignIn.status).toBe(410)
+
+    const other = "192.0.2.81"
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await post(
+        app,
+        ACCEPT_PATH,
+        {
+          clinicId: clinicAId,
+          token: randomToken(),
+          name: "Synthetic Separate",
+          password: PASSWORD,
+        },
+        { env: peer(other) },
+      )
+    }
+    const signInAfterAccepts = await post(
+      app,
+      "/v1/auth/sign-in",
+      { email, password: "Synthetic-wrong-password-123" },
+      { env: peer(other) },
+    )
+    expect(signInAfterAccepts.status).not.toBe(429)
+  })
+
+  it("stores only digests of the client address and clinic", async () => {
+    const address = "192.0.2.90"
+    await post(
+      app,
+      ACCEPT_PATH,
+      {
+        clinicId: clinicAId,
+        token: randomToken(),
+        name: "Synthetic Digest",
+        password: PASSWORD,
+      },
+      { env: peer(address) },
+    )
+    const plain = await testDb.admin.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM sign_in_limits
+       WHERE position(convert_to($1::text, 'UTF8') IN subject_digest) > 0
+          OR position(convert_to($2::text, 'UTF8') IN subject_digest) > 0`,
+      [address, clinicAId],
+    )
+    expect(plain.rows[0]?.count).toBe("0")
   })
 
   it("keeps clinic B free of memberships created for clinic A invites", async () => {
