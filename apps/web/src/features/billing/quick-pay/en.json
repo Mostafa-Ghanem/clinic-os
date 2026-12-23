@@ -1,0 +1,16 @@
+{
+  "title": "Quick pay",
+  "choosePatient": "Choose a patient",
+  "unpaid": "Unpaid charges",
+  "onAccount": "Payment on account",
+  "newBalance": "New balance",
+  "balance": "Balance",
+  "search": "Search patient by name",
+  "searchButton": "Search",
+  "noPatients": "No patient matches this name",
+  "showReceipt": "Show receipt",
+  "saved": "Payment recorded",
+  "updating": "Updating balance",
+  "changePatient": "Change patient",
+  "outstanding": "Outstanding"
+}

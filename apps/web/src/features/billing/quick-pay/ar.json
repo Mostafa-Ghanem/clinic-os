@@ -1,0 +1,16 @@
+{
+  "title": "دفع سريع",
+  "choosePatient": "اختر المريض",
+  "unpaid": "رسوم غير مسددة",
+  "onAccount": "دفعة تحت الحساب",
+  "newBalance": "الرصيد الجديد",
+  "balance": "الرصيد",
+  "search": "بحث عن مريض بالاسم",
+  "searchButton": "بحث",
+  "noPatients": "لا يوجد مريض بهذا الاسم",
+  "showReceipt": "عرض الإيصال",
+  "saved": "تم تسجيل الدفعة",
+  "updating": "جارٍ تحديث الرصيد",
+  "changePatient": "تغيير المريض",
+  "outstanding": "المتبقي"
+}
