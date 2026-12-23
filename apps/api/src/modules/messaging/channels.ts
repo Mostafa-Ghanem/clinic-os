@@ -27,6 +27,9 @@ export interface VerifiedCallback {
   readonly providerMessageId: string
   readonly channel: Channel
   readonly occurredAt: string
+  // When the provider signed this request. It must be covered by the signature
+  // and renewed on every redelivery; occurredAt stays the time of the event.
+  readonly signedAt: string
   readonly status: "delivered" | "failed" | "stop"
 }
 
@@ -115,6 +118,8 @@ export function createFakeCallbackVerifier(
         (event.channel !== "chat" && event.channel !== "sms") ||
         typeof event.occurredAt !== "string" ||
         Number.isNaN(Date.parse(event.occurredAt)) ||
+        typeof event.signedAt !== "string" ||
+        Number.isNaN(Date.parse(event.signedAt)) ||
         !["delivered", "failed", "stop"].includes(event.status)
       )
         return undefined
@@ -126,6 +131,7 @@ export function createFakeCallbackVerifier(
         providerMessageId: event.providerMessageId,
         channel: event.channel,
         occurredAt: event.occurredAt,
+        signedAt: event.signedAt,
         status: event.status,
       }
     },

@@ -62,6 +62,7 @@ describe("fake callback verifier", () => {
     providerMessageId: "chat-1",
     channel: "chat",
     occurredAt: "2026-01-07T07:00:00.000Z",
+    signedAt: "2026-01-07T09:00:00.000Z",
     status: "stop",
   })
 
@@ -72,6 +73,7 @@ describe("fake callback verifier", () => {
       providerMessageId: "chat-1",
       channel: "chat",
       occurredAt: "2026-01-07T07:00:00.000Z",
+      signedAt: "2026-01-07T09:00:00.000Z",
       status: "stop",
     })
   })

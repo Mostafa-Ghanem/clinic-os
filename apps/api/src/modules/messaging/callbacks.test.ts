@@ -73,6 +73,7 @@ function createTestVerifier(
         providerMessageId: parsed.providerMessageId,
         channel: parsed.channel,
         occurredAt: parsed.occurredAt,
+        signedAt: parsed.signedAt,
         status: parsed.status,
         ...(parsed.destination === undefined
           ? {}
@@ -100,7 +101,10 @@ describe("delivery callbacks", () => {
     })
 
   const postCallback = (body: object | string, sig?: string) => {
-    const raw = typeof body === "string" ? body : JSON.stringify(body)
+    const raw =
+      typeof body === "string"
+        ? body
+        : JSON.stringify({ signedAt: "2026-09-01T09:10:00.000Z", ...body })
     return app.request("/v1/callbacks/messages", {
       method: "POST",
       headers: {
@@ -422,7 +426,7 @@ describe("delivery callbacks", () => {
     expect(reOptedIn.optedIn).toBe(true)
   })
 
-  it("rejects stale callbacks outside freshness window and deduplicates eventId per clinic", async () => {
+  it("rejects stale requests outside the freshness window and deduplicates eventId per clinic", async () => {
     const msg = await seedSent({ providerMsgId: "p-fresh-1", channel: "chat" })
     const stale = await postCallback({
       sender: "sender-a",
@@ -430,6 +434,7 @@ describe("delivery callbacks", () => {
       providerMessageId: "p-fresh-1",
       channel: "chat",
       occurredAt: "2026-09-01T08:00:00.000Z",
+      signedAt: "2026-09-01T08:00:00.000Z",
       status: "delivered",
     })
     expect(stale.status).toBe(401)
