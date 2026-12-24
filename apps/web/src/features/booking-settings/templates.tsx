@@ -7,6 +7,7 @@ import {
   templateVariableSchema,
 } from "@clinic-os/shared/booking-settings"
 import type { Role } from "@clinic-os/shared/permissions"
+import { cx, FIELD_CLASS } from "@clinic-os/ui/controls"
 import { useState } from "react"
 import ar from "./templates/ar.json" with { type: "json" }
 import en from "./templates/en.json" with { type: "json" }
@@ -69,7 +70,7 @@ export function BookingTemplateEditor({
       {KINDS.map((kind) => (
         <fieldset
           key={kind}
-          className="space-y-3 rounded border p-3"
+          className="m-0 space-y-3 rounded-xl border border-line p-3"
           disabled={disabled}
         >
           <legend className="font-semibold">{t(locale, kind)}</legend>
@@ -112,10 +113,10 @@ export function BookingTemplateEditor({
                     setInvalid(!valid)
                     onChange(next)
                   }}
-                  className="min-h-20 w-full rounded border p-2"
+                  className={cx(FIELD_CLASS, "min-h-20 border-field")}
                 />
                 {template !== undefined && parsed ? (
-                  <p className="text-sm">
+                  <p className="rounded-lg bg-sunken px-3 py-2 text-sm">
                     <span className="sr-only">{t(locale, "preview")}: </span>
                     {preview}
                   </p>
@@ -125,7 +126,11 @@ export function BookingTemplateEditor({
           })}
         </fieldset>
       ))}
-      {hasInvalidTemplate ? <p role="alert">{t(locale, "invalid")}</p> : null}
+      {hasInvalidTemplate ? (
+        <p role="alert" className="text-danger">
+          {t(locale, "invalid")}
+        </p>
+      ) : null}
       <p dir={direction(locale)} className="text-sm">
         {t(locale, "variables")}
       </p>
