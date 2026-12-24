@@ -11,6 +11,7 @@ import type {
 } from "@clinic-os/shared/billing"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { Dialog } from "@clinic-os/ui/overlays"
 import { Tag } from "@clinic-os/ui/tag"
 import {
   type QueryClient,
@@ -18,7 +19,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { type FormEvent, useRef, useState } from "react"
+import { type FormEvent, type ReactNode, useRef, useState } from "react"
 import {
   ApiError,
   formatCairoDateTime,
@@ -138,6 +139,89 @@ function invalidateBilling(queryClient: QueryClient, clinicId: string) {
 
 export function methodLabelKey(method: PaymentDto["method"]): BillingKey {
   return method
+}
+
+type NamedService = {
+  readonly id: string
+  readonly nameAr: string
+  readonly nameEn?: string | null | undefined
+}
+
+function serviceName(
+  serviceId: string,
+  services: readonly NamedService[],
+  locale: Locale,
+): string {
+  const found = services.find((service) => service.id === serviceId)
+  if (found === undefined) return billingT(locale, "charge")
+  return locale === "en" ? (found.nameEn ?? found.nameAr) : found.nameAr
+}
+
+// What tells one charge from another of the same price.
+export function chargeTitle(
+  charge: ChargeDto,
+  services: readonly NamedService[],
+  locale: Locale,
+): string {
+  return [
+    serviceName(charge.serviceId, services, locale),
+    formatCairoDateTime(charge.createdAt, locale),
+    formatEgp(charge.netPiastres, locale),
+  ].join(" · ")
+}
+
+// The charge or payment a void or refund is about.
+export function CorrectionFacts({
+  locale,
+  services,
+  charge,
+  payment,
+}: {
+  readonly locale: Locale
+  readonly services: readonly NamedService[]
+  readonly charge?: ChargeDto | undefined
+  readonly payment?: PaymentDto | undefined
+}) {
+  const t = (key: BillingKey) => billingT(locale, key)
+  const facts: [BillingKey, string][] = [
+    [
+      "service",
+      charge === undefined
+        ? t(
+            payment?.chargeId === null || payment === undefined
+              ? "unapplied"
+              : "charge",
+          )
+        : serviceName(charge.serviceId, services, locale),
+    ],
+  ]
+  const at = payment?.createdAt ?? charge?.createdAt
+  if (at !== undefined) facts.push(["date", formatCairoDateTime(at, locale)])
+  const piastres = payment?.amountPiastres ?? charge?.netPiastres
+  if (piastres !== undefined) {
+    facts.push(["amount", formatEgp(piastres, locale)])
+  }
+  if (payment !== undefined) facts.push(["receiptNo", payment.receiptNo])
+  return (
+    <dl className="space-y-1 rounded-lg bg-sunken p-3">
+      {facts.map(([key, value]) => (
+        <div key={key} className="flex flex-wrap justify-between gap-x-3">
+          <dt className="text-muted">{t(key)}</dt>
+          <dd className="font-semibold">
+            <bdi>{value}</bdi>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function useServiceNames(clinicId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["billing", clinicId, "services"],
+    queryFn: ({ signal }) => getChargeServices(clinicId, signal),
+    enabled,
+  })
 }
 
 // ---- receipt -------------------------------------------------------------
@@ -566,6 +650,7 @@ export function PaymentForm({
   const intent = useRef<IntentKey | null>(null)
   const inFlight = useRef(false)
 
+  const services = useServiceNames(clinicId).data?.data ?? []
   const amountPiastres = parseAmount(amount)
   const isCash = method === "cash"
   // Cash needs the actor's own open drawer for the chosen branch.
@@ -655,7 +740,7 @@ export function PaymentForm({
         chooseLabel={t("unapplied")}
         options={openCharges.map((c) => ({
           value: c.id,
-          label: `${formatEgp(c.netPiastres, locale)} — ${t("outstanding")}: ${formatEgp(c.outstandingPiastres, locale)}`,
+          label: `${chargeTitle(c, services, locale)} — ${t("outstanding")}: ${formatEgp(c.outstandingPiastres, locale)}`,
         }))}
         value={chargeId}
         onChange={(event) => setChargeId(event.target.value)}
@@ -740,11 +825,15 @@ export function CorrectionPanel({
   mintKey,
   target,
   onSaved,
+  facts,
 }: FormCommon & {
+  // What is being corrected, shown from the first step to the last.
+  readonly facts?: ReactNode
   readonly target:
     | { readonly kind: "refund"; readonly payment: PaymentDto }
     | { readonly kind: "void"; readonly charge: ChargeDto }
-  readonly onSaved: () => void
+  // The refunded amount, or null for a void.
+  readonly onSaved: (refundedPiastres: number | null) => void
 }) {
   const queryClient = useQueryClient()
   const t = (key: BillingKey) => billingT(locale, key)
@@ -804,7 +893,7 @@ export function CorrectionPanel({
       intent.current = null
       setReviewing(false)
       invalidateBilling(queryClient, clinicId)
-      onSaved()
+      onSaved(target.kind === "refund" ? refundAmount : null)
     },
     onError: () => {
       invalidateBilling(queryClient, clinicId)
@@ -837,11 +926,8 @@ export function CorrectionPanel({
   }
 
   return (
-    <form
-      ref={focusFirstField}
-      onSubmit={confirm}
-      className="space-y-3 rounded-xl border border-line bg-surface p-4"
-    >
+    <form ref={focusFirstField} onSubmit={confirm} className="mt-4 space-y-3">
+      {facts}
       {target.kind === "refund" ? (
         <Input
           label={t("amount")}
@@ -896,7 +982,12 @@ export function CorrectionPanel({
           >
             {target.kind === "refund" ? t("keepPayment") : t("keepCharge")}
           </Button>
-          <Button key="confirm" type="submit" disabled={save.isPending}>
+          <Button
+            key="confirm"
+            type="submit"
+            variant="danger"
+            disabled={save.isPending}
+          >
             {target.kind === "refund" ? t("confirmRefund") : t("confirmVoid")}
           </Button>
         </div>
@@ -980,6 +1071,7 @@ function PatientBillingScreen({
     | { readonly kind: "void"; readonly chargeId: string }
     | null
   >(null)
+  const [done, setDone] = useState<string | null>(null)
   const mint = mintKey ?? defaultMintKey
   const print = printWindow ?? { print: () => globalThis.print() }
   const t = (key: BillingKey) => billingT(locale, key)
@@ -995,6 +1087,7 @@ function PatientBillingScreen({
     queryFn: ({ signal }) => getProfile(clinicId, signal),
     enabled: canWrite,
   })
+  const services = useServiceNames(clinicId, access).data?.data ?? []
   // A role that cannot read appointments records unlinked fees.
   const canReadVisits =
     canWrite &&
@@ -1046,6 +1139,12 @@ function PatientBillingScreen({
                   key={charge.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2"
                 >
+                  <p className="w-full font-semibold">
+                    {serviceName(charge.serviceId, services, locale)} ·{" "}
+                    <span className="font-normal text-muted">
+                      {formatCairoDateTime(charge.createdAt, locale)}
+                    </span>
+                  </p>
                   <dl className="flex flex-wrap gap-x-6 gap-y-1">
                     <Figure label={t("amount")}>
                       {formatEgp(charge.amountPiastres, locale)}
@@ -1061,9 +1160,10 @@ function PatientBillingScreen({
                   {canCorrect && !charge.voided ? (
                     <Button
                       variant="secondary"
-                      onClick={() =>
+                      onClick={() => {
+                        setDone(null)
                         setCorrection({ kind: "void", chargeId: charge.id })
-                      }
+                      }}
                     >
                       {t("void")}
                     </Button>
@@ -1081,6 +1181,9 @@ function PatientBillingScreen({
                   key={payment.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2"
                 >
+                  <p className="w-full text-muted">
+                    {formatCairoDateTime(payment.createdAt, locale)}
+                  </p>
                   <dl className="flex flex-wrap gap-x-6 gap-y-1">
                     <div>
                       <dt className="text-sm text-muted">{t("method")}</dt>
@@ -1105,12 +1208,13 @@ function PatientBillingScreen({
                     payment.amountPiastres > payment.refundedPiastres ? (
                       <Button
                         variant="secondary"
-                        onClick={() =>
+                        onClick={() => {
+                          setDone(null)
                           setCorrection({
                             kind: "refund",
                             paymentId: payment.id,
                           })
-                        }
+                        }}
                       >
                         {t("refund")}
                       </Button>
@@ -1170,6 +1274,11 @@ function PatientBillingScreen({
       >
         {t("title")}
       </Title>
+      {done === null ? null : (
+        <p role="status" className="rounded-lg bg-ok-soft px-3 py-2 text-ok">
+          {done}
+        </p>
+      )}
       {ledgerQuery.isPending ? (
         <p role="status">{base("services.loading")}</p>
       ) : ledgerQuery.isError ? (
@@ -1187,39 +1296,75 @@ function PatientBillingScreen({
       )}
 
       {receiptFor === null ? null : (
-        <Receipt
-          locale={locale}
-          clinicId={clinicId}
-          patientId={patientId}
-          paymentId={receiptFor}
-          printWindow={print}
-        />
+        <Dialog
+          open
+          onOpenChange={() => setReceiptFor(null)}
+          title={t("receipt")}
+          description={t("receiptHint")}
+          closeLabel={base("ui.close")}
+        >
+          <Receipt
+            locale={locale}
+            clinicId={clinicId}
+            patientId={patientId}
+            paymentId={receiptFor}
+            printWindow={print}
+          />
+        </Dialog>
       )}
 
       {correctionTarget === null ||
       correctionTarget === undefined ||
       correction === null ? null : (
-        <CorrectionPanel
-          // Another row starts clean: no typed reason, amount or review carries over.
-          key={
-            correction.kind === "refund"
-              ? correction.paymentId
-              : correction.chargeId
-          }
-          locale={locale}
-          clinicId={clinicId}
-          patientId={patientId}
-          mintKey={mint}
-          target={
-            correction.kind === "refund"
-              ? { kind: "refund", payment: correctionTarget as PaymentDto }
-              : { kind: "void", charge: correctionTarget as ChargeDto }
-          }
-          onSaved={() => {
-            setCorrection(null)
-            focusAfterClose("[data-billing-title]")
-          }}
-        />
+        <Dialog
+          open
+          onOpenChange={() => setCorrection(null)}
+          title={t(correction.kind === "refund" ? "refund" : "void")}
+          description={t("checkFirst")}
+          closeLabel={base("ui.close")}
+        >
+          <CorrectionPanel
+            // Another row starts clean: no typed reason, amount or review carries over.
+            key={
+              correction.kind === "refund"
+                ? correction.paymentId
+                : correction.chargeId
+            }
+            locale={locale}
+            clinicId={clinicId}
+            patientId={patientId}
+            mintKey={mint}
+            target={
+              correction.kind === "refund"
+                ? { kind: "refund", payment: correctionTarget as PaymentDto }
+                : { kind: "void", charge: correctionTarget as ChargeDto }
+            }
+            facts={
+              <CorrectionFacts
+                locale={locale}
+                services={services}
+                {...(correction.kind === "refund"
+                  ? {
+                      payment: correctionTarget as PaymentDto,
+                      charge: ledger?.charges.find(
+                        (c) =>
+                          c.id === (correctionTarget as PaymentDto).chargeId,
+                      ),
+                    }
+                  : { charge: correctionTarget as ChargeDto })}
+              />
+            }
+            onSaved={(refunded) => {
+              setCorrection(null)
+              setDone(
+                refunded === null
+                  ? t("voidDone")
+                  : `${t("refundDone")} ${formatEgp(refunded, locale)}`,
+              )
+              focusAfterClose("[data-billing-title]")
+            }}
+          />
+        </Dialog>
       )}
 
       {canWrite && ledger !== undefined && profileQuery.data !== undefined ? (

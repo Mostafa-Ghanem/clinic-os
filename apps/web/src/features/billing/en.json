@@ -57,5 +57,10 @@
   "visitOtherService": "This charge will not be linked to the visit, which was booked for another service",
   "visitsFailed": "Today's visits could not be read, so this charge will not be linked to a visit",
   "unlinkedFee": "Today's fee is not linked to this visit",
-  "openAccount": "Open the account"
+  "openAccount": "Open the account",
+  "checkFirst": "Check this before you confirm",
+  "receiptHint": "A copy to print",
+  "voidDone": "Charge voided",
+  "refundDone": "Refunded",
+  "date": "Date"
 }

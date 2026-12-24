@@ -14,6 +14,7 @@ import { formatEgp } from "../../lib/client.ts"
 import { StaleNotice } from "../../lib/stale-notice.tsx"
 import {
   createPayment,
+  getChargeServices,
   getLedger,
   getOpenCashbox,
   getProfile,
@@ -26,6 +27,7 @@ import {
   billingErrorKey,
   billingErrorText,
   canWriteBilling,
+  chargeTitle,
   defaultMintKey,
   type IntentKey,
   nextIntentKey,
@@ -351,6 +353,10 @@ export function QuickPayPatient({
     queryKey: ["billing", clinicId, "profile"],
     queryFn: ({ signal }) => getProfile(clinicId, signal),
   })
+  const servicesQuery = useQuery({
+    queryKey: ["billing", clinicId, "services"],
+    queryFn: ({ signal }) => getChargeServices(clinicId, signal),
+  })
   // Cash needs the actor's own open drawer for the chosen branch.
   const boxQuery = useQuery({
     queryKey: ["billing", clinicId, "cashbox", draft.branchId],
@@ -491,7 +497,7 @@ export function QuickPayPatient({
           chooseLabel={t("onAccount")}
           options={openCharges.map((charge) => ({
             value: charge.id,
-            label: `${formatEgp(charge.netPiastres, locale)} — ${t("outstanding")}: ${formatEgp(charge.outstandingPiastres, locale)}`,
+            label: `${chargeTitle(charge, servicesQuery.data?.data ?? [], locale)} — ${t("outstanding")}: ${formatEgp(charge.outstandingPiastres, locale)}`,
           }))}
           value={draft.chargeId}
           onChange={(event) => {
