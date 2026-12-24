@@ -59,7 +59,7 @@ export function StaffTabs({ locale }: { readonly locale: Locale }) {
           aria-current={isCurrent(pathname, link.href) ? "page" : undefined}
           className={cx(
             TAB,
-            index < PHONE_TABS ? undefined : "max-[75rem]:hidden",
+            index < PHONE_TABS ? undefined : "max-[85rem]:hidden",
           )}
         >
           <Icon name={link.icon} />

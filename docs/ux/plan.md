@@ -1,31 +1,53 @@
 # Plan: moving clinic-os to the new design
 
-Status: proposal. Nothing here has been implemented. It starts only after the owner approves the look in `prototype.html`. Finding numbers (F1 to F21) refer to `audit.html`.
+Status on 2026-12-24: the owner approved the look. Repairs R1 to R7 are on `main` (3ec244f). The foundation D1 to D4 is on `task/design-foundation`. The screens are split into three lanes in [lanes/README.md](lanes/README.md). Finding numbers (F1 to F21) refer to `audit.html`, which describes the older code.
 
 ## Order in one view
 
-1. **Repair (R1 to R7).** Fix what is broken today. No design approval needed for these.
-2. **Foundation (D1 to D4).** Tokens, components, one language setting, one navigation.
-3. **Screens (S1 to S10).** Move real screens one at a time.
+1. **Repair (R1 to R7).** Done on `main`.
+2. **Foundation (D1 to D4).** Done on `task/design-foundation`.
+3. **Screens (S1 to S10) and the screens the backend is waiting for (N1 to N4).** Three lanes at the same time.
 4. **New backend (B1 to B6).** Each one improves a screen that already works without it.
+5. **Cleanup.** Remove the old layout and its color mapping after the lanes merge.
 
 Every packet stays within the repo limit of five written files and about 300 authored lines. Where a packet is marked "split", cut it before dispatch.
 
+## Owner's decisions
+
+- The look is approved.
+- Doctors do not see payments. The owner role keeps both views.
+- The doctor ends the visit. Reception collects the payment.
+- The medicine list stays marked as a sample until the clinic supplies an approved one.
+
+## What changed since the audit
+
+Checked against `main` at 3ec244f.
+
+| Finding | State |
+| --- | --- |
+| F1 to F7, F12 | Fixed on `main`: patient links, public times, services request, prescription link and print, confirmation before cancel, allergy banner, booking settings, message text |
+| F8, F9, F19 | Fixed by D4: one main heading, one set of sections, sign-in and account pages |
+| F11, F14 | Language and Arabic dates fixed on `main`. D3 adds `LocalDate` and `Code` |
+| F13 | Fixed on `main`: a visit belongs to today's appointment and is ended from the visit. The side-by-side page is still S3 |
+| F18, F20 | Fixed by D1 and D2 in shared components. Hand-made fields and links on old screens follow with each screen |
+| F3, F21 | The services form is in settings. The long settings page is still S8 |
+| F10, F15, F16, F17 | Open: S1, S2, S6, S7, S9, S10 |
+
 ## Design tokens
 
-Values are taken from the prototype. Put them in `apps/web/src/styles.css` as CSS variables and expose them through the Tailwind 4 `@theme` block.
+Values are taken from the prototype. They live in `apps/web/src/styles.css` as CSS variables and are exposed through the Tailwind 4 `@theme` block. Paper always prints with the light values. Until every screen has moved, the old Tailwind color names point to these tokens, so old screens stay readable in both themes.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `bg` | `#eff3f3` | `#0d1618` | Page |
+| `page` | `#eff3f3` | `#0d1618` | Page |
 | `surface` | `#ffffff` | `#152225` | Cards, fields |
 | `sunken` | `#e4eaea` | `#0a1113` | Board columns, quiet tags |
-| `ink` / `ink2` | `#12272c` / `#44575c` | `#e7efef` / `#a9babd` | Text, secondary text |
+| `ink` / `muted` | `#12272c` / `#44575c` | `#e7efef` / `#a9babd` | Text, secondary text |
 | `line` / `field` | `#ccd6d7` / `#77898d` | `#2c3d41` / `#74898e` | Dividers, field borders |
 | `pri` / `pri-soft` | `#0b5a66` / `#d8e9eb` | `#7fc7d1` / `#17393f` | Main action, selection |
-| `amb` / `amb-bg` | `#6f4300` / `#fbe9c6` | `#f5cc80` / `#3b2c0d` | Waiting, money due, missing data |
-| `red-solid` | `#a81f1a` | `#ffb4ab` | Allergy and destructive actions only |
-| `grn` / `grn-bg` | `#1a5736` / `#d9efe0` | `#a0dcb8` / `#163722` | Paid, saved |
+| `warn` / `warn-soft` | `#6f4300` / `#fbe9c6` | `#f5cc80` / `#3b2c0d` | Waiting, money due, missing data |
+| `danger-solid` | `#a81f1a` | `#ffb4ab` | Allergy and destructive actions only |
+| `ok` / `ok-soft` | `#1a5736` / `#d9efe0` | `#a0dcb8` / `#163722` | Paid, saved |
 
 - **Font:** IBM Plex Sans Arabic, weights 400 and 600, served by the app (four WOFF2 files, about 128 KB in total, SIL Open Font License). It covers Arabic and Latin, so mixed lines match.
 - **Type:** 14 secondary, 16 body, 20 section, 24 phone title, 28 page title, 30 next patient. Line height 1.65 for text, 1.35 for headings. No letter spacing, italics or justified text in Arabic.
@@ -36,45 +58,31 @@ Values are taken from the prototype. Put them in `apps/web/src/styles.css` as CS
 
 ## Shared components
 
-Extend `packages/ui`, which already has Button, Input, Select, DatePicker, DataTable, Dialog and Toast.
+All are in `packages/ui`, except the last two rows. The gallery is at `/dev/ui` on the development server and is not part of the built app.
 
-| Component | Work |
+| Component | Notes |
 | --- | --- |
-| Button, Input, Select, Dialog, Toast | Restyle with tokens. Toast gains an "undo" action |
-| `AppBar`, `TabBar` | New: daily sections, search, language, theme, account menu |
-| `Tag`, `AllergyAlert` | New: quiet, waiting, paid, danger. The allergy alert has three states: recorded, none known, not recorded |
-| `EmptyState`, `ErrorState`, `Loading` | New: what happened, plus one next action |
-| `Choice` | New: buttons instead of long dropdowns (times, doctors, payment method) |
-| `Combobox` | New: used by medicine search and Ctrl+K |
-| `Timeline`, `Board`, `BoardCard` | New: patient page and reception |
-| `LocalDate`, `Code` | New: correct Arabic dates, left-to-right codes and phone numbers |
+| `Button`, `Input`, `TextArea`, `Select`, `Dialog`, `Menu` | Restyled or new. `Button` has `size="big"` for the one main action |
+| `Toast` | May carry one action, such as "undo" |
+| `Tag`, `AllergyAlert` | The alert has six states and always says something |
+| `EmptyState`, `ErrorState`, `Loading` | What happened, plus one next action |
+| `Choice`, `Combobox` | Buttons for short lists, search for long ones |
+| `Timeline`, `Board`, `BoardCard` | Patient history and reception. The board works with buttons, keyboard, mouse and touch |
+| `LocalDate`, `Code` | `apps/web/src/lib/text.tsx` |
+| App bar, phone bar, account menu, sections page | `apps/web/src/shell.tsx`, `staff-bar.tsx`, `hub.tsx`. Search joins them in S10 |
 
 ## Packets
 
 Size: S is one or two files, M is three to five.
 
-### Repair (can start now, all independent)
+### Foundation (done)
 
-| ID | Packet | Fixes | Type | Size |
-| --- | --- | --- | --- | --- |
-| R1 | Correct the patient links in doctor home, doctor day and reception. Add an Arabic "not found" page | F1 | UI | M |
-| R2 | Send only accepted fields to the public times check, with a test | F2 | UI | S |
-| R3 | Pass the services module to `createApp` in `apps/api/src/index.ts`, with a test that the running server answers | F3 | Server wiring | S |
-| R4 | Give the booking settings route the selected clinic. Repair the damaged Arabic in `templates/ar.json` | F7, F12 | UI | S |
-| R5 | Link visit to prescription to print | F4 | UI | S |
-| R6 | Ask before cancelling an appointment. Name buttons as actions | F5 | UI | S |
-| R7 | Show allergies on the patient summary and doctor home | F6 | UI | M |
-
-R3 also needs the existing service form placed in Settings. That is S8 below. Until then services can be added only through the API.
-
-### Foundation
-
-| ID | Packet | Needs | Fixes | Size |
-| --- | --- | --- | --- | --- |
-| D1 | Tokens, font files, light and dark, base styles | Approval | | M |
-| D2 | Restyle the existing `packages/ui` components; add Tag, states, Choice | D1 | F18, F20 | M, split |
-| D3 | One language setting for all sections; `LocalDate` and `Code` | none | F11, F14 | M, split |
-| D4 | App bar, bottom bar and account menu; one main heading per page; sign-in page | D2, D3 | F8, F9, F19 | M, split |
+| ID | Packet | Fixes |
+| --- | --- | --- |
+| D1 | Tokens, font files, light and dark, base styles | |
+| D2 | Shared components restyled, and the new ones above | F18, F20 |
+| D3 | `LocalDate` and `Code`. The language setting was already on `main` | F11, F14 |
+| D4 | App bar, bottom bar, account menu, sections page, one main heading per page, sign-in, clinic choice, invitation and password pages | F8, F9, F19 |
 
 ### Screens (UI only, using requests that exist today)
 
@@ -91,7 +99,16 @@ R3 also needs the existing service form placed in Settings. That is S8 below. Un
 | S9 | Payment when a visit ends; quick pay, billing and cashbox restyle | S6, R3 | F16 | M, split |
 | S10 | Public booking and manage page; Ctrl+K for patients and medicines | D4, R2 | F17 | Two packets |
 
-S1 to S5 (patient and doctor) and S6 to S7 (reception) can run side by side after D4.
+### Screens for backend work that has no page yet
+
+| ID | Packet | Lane |
+| --- | --- | --- |
+| N1 | Pre-visit forms: reception issues the link and reviews, the patient fills it in, the doctor reads it | B, C, A |
+| N2 | Waiting list: staff list, and the patient's answer page | B, C |
+| N3 | Clinic numbers for the owner | C |
+| N4 | Owner registration with a setup code | C |
+
+Lane A takes S1 to S5. Lane B takes S6, S7 and S9. Lane C takes S8 and S10.
 
 ### New backend
 
@@ -114,9 +131,7 @@ B1 to B4 touch tenant data. Each needs the row-level security and isolation test
 - Empty, loading and error states seen, not only written.
 - The number of steps is no higher than in the prototype.
 
-## Decisions for the owner
+## Still open for the owner
 
-1. **Is the look approved?** D1 waits for this. The repairs do not.
-2. **Should an ordinary doctor see payments in the patient file?** Today only the owner role has both medical and payment access. I recommend leaving it that way and hiding the filter for doctors.
-3. **May reception end a visit, or only the doctor?** The prototype allows both, as the server does now. I recommend the doctor ends it and reception only collects payment.
-4. **Who supplies the approved medicine list?** The allergy block is only as good as that list. The current one has three made-up medicines.
+1. Who supplies the approved medicine list? The allergy block is only as good as that list. The current one has three made-up medicines.
+2. Should staff land on their daily page after sign-in instead of the sections page? S5 and S6 make that useful. Until then the sections page is the first page.

@@ -37,7 +37,9 @@ function StaffBrand({ locale }: { readonly locale: Locale }) {
   const clinic = useSelectedMembership()
   return (
     <a className="brand" href="/app">
-      {clinic?.clinicName ?? translate(locale, "app.name")}
+      <span className="line-clamp-2">
+        {clinic?.clinicName ?? translate(locale, "app.name")}
+      </span>
     </a>
   )
 }

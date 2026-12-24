@@ -228,6 +228,7 @@
 .brand {
   display: inline-flex;
   min-block-size: 44px;
+  min-inline-size: 6rem;
   flex: 0 1 auto;
   align-items: center;
   margin-inline-end: auto;
