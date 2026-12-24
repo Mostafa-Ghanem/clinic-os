@@ -6,6 +6,7 @@ import type {
   PaymentCreate,
   PaymentDto,
 } from "@clinic-os/shared/billing"
+import { Choice } from "@clinic-os/ui/choice"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useEffect, useReducer, useState } from "react"
@@ -322,7 +323,7 @@ type PatientProps = {
   readonly printWindow: PrintWindow
 }
 
-function QuickPayPatient({
+export function QuickPayPatient({
   locale,
   clinicId,
   patientId,
@@ -461,19 +462,19 @@ function QuickPayPatient({
             onChange()
           }}
         />
-        <Select
-          label={b("method")}
-          options={(
-            ["cash", "card", "transfer", "wallet", "instapay"] as const
-          ).map((method) => ({ value: method, label: b(method) }))}
-          value={draft.method}
-          onChange={(event) => {
-            controller.edit({
-              method: event.target.value as PaymentMethod,
-            })
-            onChange()
-          }}
-        />
+        <div className="sm:col-span-2">
+          <Choice
+            legend={b("method")}
+            options={(
+              ["cash", "card", "transfer", "wallet", "instapay"] as const
+            ).map((method) => ({ value: method, label: b(method) }))}
+            value={draft.method}
+            onChange={(method) => {
+              controller.edit({ method: method as PaymentMethod })
+              onChange()
+            }}
+          />
+        </div>
         <Select
           label={t("unpaid")}
           chooseLabel={t("onAccount")}

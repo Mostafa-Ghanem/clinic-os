@@ -221,6 +221,28 @@ describe("reception appointments SSR", () => {
   })
 })
 
+describe("money on a finished card", () => {
+  function done(): QueryClient {
+    const client = seededClient()
+    client.setQueryData(
+      ["appointments", CLINIC, "day", "board", "2026-01-07", null],
+      [appointment("done")],
+    )
+    return client
+  }
+
+  it("is looked up for billing roles only", () => {
+    expect(render("secretary", done())).toContain("جارٍ تحميل المستحق")
+    for (const role of ["doctor", "nurse"] as const) {
+      const client = done()
+      expect(render(role, client)).not.toContain("المستحق")
+      expect(client.getQueryCache().findAll({ queryKey: ["billing"] })).toEqual(
+        [],
+      )
+    }
+  })
+})
+
 describe("role gates", () => {
   it("grants booking only with appointments:write and patients:read", () => {
     expect(canBookAppointments("secretary")).toBe(true)

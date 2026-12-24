@@ -296,11 +296,18 @@ export function ChargeForm({
   patientId,
   mintKey,
   onSaved,
-}: FormCommon & { readonly onSaved: () => void }) {
+  appointmentId = null,
+  initialServiceId = "",
+}: FormCommon & {
+  readonly onSaved: () => void
+  // Set when the fee belongs to one visit.
+  readonly appointmentId?: string | null | undefined
+  readonly initialServiceId?: string | undefined
+}) {
   const queryClient = useQueryClient()
   const t = (key: BillingKey) => billingT(locale, key)
   const base = (key: TranslationKey) => translate(locale, key)
-  const [serviceId, setServiceId] = useState("")
+  const [serviceId, setServiceId] = useState(initialServiceId)
   const [discount, setDiscount] = useState("")
   const intent = useRef<IntentKey | null>(null)
   const inFlight = useRef(false)
@@ -322,7 +329,7 @@ export function ChargeForm({
   const save = useMutation({
     mutationFn: (body: {
       serviceId: string
-      appointmentId: null
+      appointmentId: string | null
       discountPiastres: number
       requestKey: string
     }) => createCharge(clinicId, patientId, body),
@@ -352,13 +359,14 @@ export function ChargeForm({
       return
     const signature = JSON.stringify({
       serviceId: service.id,
+      appointmentId,
       discountPiastres,
     })
     intent.current = nextIntentKey(intent.current, signature, mintKey)
     inFlight.current = true
     save.mutate({
       serviceId: service.id,
-      appointmentId: null,
+      appointmentId,
       discountPiastres,
       requestKey: intent.current.key,
     })

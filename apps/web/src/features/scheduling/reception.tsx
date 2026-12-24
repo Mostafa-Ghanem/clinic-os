@@ -13,6 +13,7 @@ import { ErrorState, Loading } from "@clinic-os/ui/states"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { Code, LocalDate } from "../../lib/text.tsx"
+import { useVisitPayments } from "../billing/visit-payment.tsx"
 import {
   type DayChoice,
   type DayMembership,
@@ -152,6 +153,8 @@ function ReceptionScreen({
   const [booking, setBooking] = useState<Booking>(() => initialBooking(now))
   const [bookingOpen, setBookingOpen] = useState(false)
   const [saved, setSaved] = useState<Appointment | null>(null)
+
+  const payments = useVisitPayments(locale, clinicId, role)
 
   const t = (key: ReceptionKey) => receptionT(locale, key)
   const c = (key: CalendarKey) => calendarT(locale, key)
@@ -322,8 +325,11 @@ function ReceptionScreen({
               canWrite={canWrite}
               canLinkPatient={canLinkPatient}
               statusesOf={(appointment) => statusActions(appointment, now)}
+              doneExtra={payments.doneExtra}
             />
           )}
+
+          {payments.dialog}
         </>
       )}
     </div>

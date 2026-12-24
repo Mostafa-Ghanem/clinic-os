@@ -37,5 +37,13 @@
   "retry": "Try again",
   "voided": "Voided",
   "patient": "Patient",
-  "exceedsOutstanding": "The amount is more than what is left on this charge. Enter what is left or less"
+  "exceedsOutstanding": "The amount is more than what is left on this charge. Enter what is left or less",
+  "loadingDue": "Loading what is due",
+  "dueFailed": "Could not check what is due",
+  "paid": "Paid",
+  "due": "Due",
+  "noFee": "Visit fee not recorded",
+  "seeLedger": "Check the patient's account",
+  "collect": "Collect payment",
+  "collectHint": "Record the visit fee if it is missing, then collect the money"
 }
