@@ -7,11 +7,11 @@
   "plan": "Plan",
   "nextVisitDate": "Next visit",
   "vitals": "Vitals",
-  "bpSys": "Systolic pressure",
-  "bpDia": "Diastolic pressure",
+  "bpSys": "Systolic",
+  "bpDia": "Diastolic",
   "pulse": "Pulse",
-  "tempC": "Temperature",
-  "spo2": "Oxygen saturation",
+  "tempC": "Temp",
+  "spo2": "SpO₂",
   "weightKg": "Weight",
   "heightCm": "Height",
   "diagnoses": "Diagnoses",
@@ -30,5 +30,11 @@
   "remove": "Remove",
   "leaveConfirm": "You have unsaved changes. Leave anyway?",
   "appointment": "Appointment",
-  "open": "Open visit"
+  "open": "Open visit",
+  "current": "Current visit",
+  "notesUnsaved": "Visit notes are not saved yet",
+  "prescriptionUnsaved": "The prescription is not saved yet",
+  "paneVisit": "Current visit",
+  "paneHistory": "History",
+  "panes": "Visit or history"
 }

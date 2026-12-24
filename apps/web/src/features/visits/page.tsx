@@ -9,7 +9,7 @@ import {
   visitPatchSchema,
   visitViewFor,
 } from "@clinic-os/shared/visits"
-import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { Button, Input, Select, TextArea } from "@clinic-os/ui/controls"
 import {
   type QueryClient,
   useMutation,
@@ -736,6 +736,9 @@ export type VisitEditorProps = {
   readonly onConfirmNavigation?: (message: string) => boolean
   readonly onSignOut?: () => void
   readonly onSwitchClinic?: (nextClinicId: string) => void
+  // Drawn under the notes and above "end visit": the prescription.
+  readonly children?: ReactNode
+  readonly prescriptionUnsaved?: boolean
 }
 
 function RouterNavigationBlocker({
@@ -770,6 +773,8 @@ export function VisitEditor({
   onConfirmNavigation,
   onSignOut,
   onSwitchClinic,
+  children,
+  prescriptionUnsaved = false,
 }: VisitEditorProps) {
   const queryClient: QueryClient = useQueryClient()
   const view = visitViewForMembership(membership, clinicId)
@@ -792,6 +797,8 @@ export function VisitEditor({
     enabled: view === "full",
   })
 
+  const [notesUnsaved, setNotesUnsaved] = useState(false)
+
   if (view === null) {
     return (
       <section lang={locale} dir={direction(locale)} className="grid gap-4">
@@ -804,6 +811,7 @@ export function VisitEditor({
     return (
       <section lang={locale} dir={direction(locale)} className="grid gap-4">
         <p role="status">{translate(locale, "services.loading")}</p>
+        {children}
       </section>
     )
   }
@@ -815,7 +823,8 @@ export function VisitEditor({
         : "errors.internal"
     return (
       <section lang={locale} dir={direction(locale)} className="grid gap-4">
-        <p role="status">{translate(locale, key)}</p>
+        <p role="alert">{translate(locale, key)}</p>
+        {children}
       </section>
     )
   }
@@ -833,16 +842,12 @@ export function VisitEditor({
     optionsQuery.data?.data.providers.find((p) => p.isSelf)?.id ?? null
   const editable = canEditVisit(membership, clinicId, visit, selfProviderId)
 
+  const unsavedNotice = [
+    ...(notesUnsaved ? [visitT(locale, "notesUnsaved")] : []),
+    ...(prescriptionUnsaved ? [visitT(locale, "prescriptionUnsaved")] : []),
+  ]
   return (
-    <div className="grid gap-4">
-      {visit.appointmentId !== null && (
-        <VisitAppointment
-          locale={locale}
-          clinicId={clinicId}
-          appointmentId={visit.appointmentId}
-          editable={editable}
-        />
-      )}
+    <div className="space-y-6 rounded-xl border border-line bg-surface p-4 wide:p-6">
       <FullVisitForm
         key={currentScope}
         locale={locale}
@@ -854,7 +859,27 @@ export function VisitEditor({
         onConfirmNavigation={onConfirmNavigation}
         onSignOut={onSignOut}
         onSwitchClinic={onSwitchClinic}
+        onUnsavedChange={setNotesUnsaved}
       />
+      {children}
+      {visit.appointmentId === null ? null : (
+        <div className="space-y-2 border-t border-line pt-4">
+          {editable && unsavedNotice.length > 0 ? (
+            <p
+              role="status"
+              className="rounded-lg bg-warn-soft px-3 py-2 text-warn"
+            >
+              {unsavedNotice.join(" · ")}
+            </p>
+          ) : null}
+          <VisitAppointment
+            locale={locale}
+            clinicId={clinicId}
+            appointmentId={visit.appointmentId}
+            editable={editable}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -869,20 +894,21 @@ function NurseVitalsView({
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-slate-900">
-          {visitT(locale, "vitals")}
-        </h2>
-        <span className="text-sm text-slate-600" dir="auto">
+        <h2 className="text-xl font-semibold">{visitT(locale, "vitals")}</h2>
+        <span className="text-sm text-muted" dir="auto">
           {formatCairoDateTime(visit.createdAt, locale)}
         </span>
       </header>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-3 gap-2 wide:grid-cols-4">
         {VITAL_KEYS.map((key) => {
           const val = visit.vitals[key]
           return (
-            <div key={key} className="rounded-md border border-slate-200 p-3">
-              <dt className="text-xs text-slate-600">{visitT(locale, key)}</dt>
-              <dd className="mt-1 font-medium text-slate-900">
+            <div
+              key={key}
+              className="rounded-lg border border-line bg-surface p-3"
+            >
+              <dt className="text-sm text-muted">{visitT(locale, key)}</dt>
+              <dd className="mt-1 font-semibold">
                 <span dir="ltr">{val === null ? "—" : String(val)}</span>
               </dd>
             </div>
@@ -903,7 +929,9 @@ function FullVisitForm({
   onConfirmNavigation,
   onSignOut,
   onSwitchClinic,
+  onUnsavedChange,
 }: {
+  readonly onUnsavedChange: (unsaved: boolean) => void
   readonly locale: Locale
   readonly clinicId: string
   readonly patientId: string
@@ -985,6 +1013,8 @@ function FullVisitForm({
   }, [])
 
   const controller = controllerRef.current
+  const unsaved = snap.status !== "saved"
+  useEffect(() => onUnsavedChange(unsaved), [unsaved, onUnsavedChange])
 
   function resolveConfirmFn(): (message: string) => boolean {
     if (onConfirmNavigation !== undefined) {
@@ -1037,7 +1067,7 @@ function FullVisitForm({
           : visitT(locale, "saved")
 
   return (
-    <section lang={locale} dir={direction(locale)} className="grid gap-6">
+    <section lang={locale} dir={direction(locale)} className="grid gap-4">
       {Boolean(router) && (
         <RouterNavigationBlocker
           shouldBlock={() =>
@@ -1047,10 +1077,8 @@ function FullVisitForm({
       )}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">
-            {visitT(locale, "title")}
-          </h2>
-          <p className="text-sm text-slate-600">
+          <h2 className="text-xl font-semibold">{visitT(locale, "current")}</h2>
+          <p className="text-sm text-muted">
             {snap.serverVisit.providerName} ·{" "}
             <span dir="auto">
               {formatCairoDateTime(snap.serverVisit.createdAt, locale)}
@@ -1061,7 +1089,7 @@ function FullVisitForm({
           <span
             role="status"
             aria-live="polite"
-            className="text-sm font-medium"
+            className={`rounded-md px-2.5 py-0.5 text-sm font-semibold ${snap.status === "saved" ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"}`}
           >
             {statusText}
           </span>
@@ -1075,6 +1103,7 @@ function FullVisitForm({
           )}
           {editable && (
             <Button
+              variant="secondary"
               disabled={snap.inFlight || snap.inConflict}
               onClick={() => void controller.saveNow()}
             >
@@ -1105,7 +1134,7 @@ function FullVisitForm({
       {snap.errorKey && (
         <p
           role="alert"
-          className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+          className="rounded-md border border-danger bg-danger-soft p-3 text-danger"
         >
           {translate(locale, snap.errorKey)}
         </p>
@@ -1114,9 +1143,9 @@ function FullVisitForm({
       {snap.inConflict && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 p-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn bg-warn-soft p-4"
         >
-          <span className="text-sm font-medium text-amber-900">
+          <span className="text-sm font-medium text-warn">
             {visitT(locale, "conflict")}
           </span>
           <div className="flex gap-2">
@@ -1133,49 +1162,20 @@ function FullVisitForm({
         </div>
       )}
 
-      <div className="grid gap-4">
-        {TEXT_FIELDS.map((field) => (
-          <label key={field} className="grid gap-1">
-            <span className="text-sm font-medium text-slate-900">
-              {visitT(locale, field)}
-            </span>
-            <textarea
-              className="min-h-24 w-full rounded-md border border-slate-300 bg-white p-3 text-sm text-slate-900 disabled:bg-slate-100"
-              disabled={!editable}
-              value={snap.draft[field]}
-              onChange={(event) => {
-                const value = event.currentTarget.value
-                controller.updateDraft((d) => ({ ...d, [field]: value }))
-              }}
-              onBlur={() => controller.blurField(field)}
-            />
-          </label>
-        ))}
+      {textField("complaint")}
 
-        <Input
-          label={visitT(locale, "nextVisitDate")}
-          type="date"
-          dir="ltr"
-          disabled={!editable}
-          value={snap.draft.nextVisitDate}
-          onChange={(event) => {
-            const value = event.currentTarget.value
-            controller.updateDraft((d) => ({ ...d, nextVisitDate: value }))
-          }}
-          onBlur={() => controller.blurField("nextVisitDate")}
-        />
-      </div>
-
-      <fieldset className="grid gap-3 rounded-md border border-slate-200 p-4">
-        <legend className="px-1 text-sm font-semibold text-slate-900">
+      <fieldset className="m-0 border-0 p-0">
+        <legend className="mb-1 font-semibold">
           {visitT(locale, "vitals")}
         </legend>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-3 items-end gap-2 wide:grid-cols-7">
           {VITAL_KEYS.map((key) => (
             <Input
               key={key}
               label={visitT(locale, key)}
               dir="ltr"
+              inputMode="decimal"
+              autoComplete="off"
               disabled={!editable}
               value={snap.draft.vitals[key]}
               onChange={(event) => {
@@ -1191,13 +1191,13 @@ function FullVisitForm({
         </div>
       </fieldset>
 
-      <section className="grid gap-3 rounded-md border border-slate-200 p-4">
-        <h2 className="text-sm font-semibold text-slate-900">
-          {visitT(locale, "diagnoses")}
-        </h2>
+      {textField("history")}
+      {textField("exam")}
+      <section className="grid gap-3">
+        <h3 className="font-semibold">{visitT(locale, "diagnoses")}</h3>
 
         {editable && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3">
             <form className="flex items-end gap-2" onSubmit={handleIcdSearch}>
               <Input
                 label={visitT(locale, "icdSearch")}
@@ -1234,7 +1234,7 @@ function FullVisitForm({
         )}
 
         {icdError && (
-          <p role="status" className="text-sm text-red-700">
+          <p role="status" className="text-sm text-danger">
             {translate(locale, icdError)}
           </p>
         )}
@@ -1244,7 +1244,7 @@ function FullVisitForm({
             {icdResults.map((item) => (
               <li
                 key={item.code}
-                className="flex items-center justify-between gap-2 rounded border border-slate-200 p-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-lg border border-line p-2"
               >
                 <span>
                   <span dir="ltr" className="font-mono font-medium">
@@ -1276,15 +1276,13 @@ function FullVisitForm({
         )}
 
         {snap.draft.diagnoses.length === 0 ? (
-          <p className="text-sm text-slate-600">
-            {translate(locale, "ui.noRows")}
-          </p>
+          <p className="text-sm text-muted">{translate(locale, "ui.noRows")}</p>
         ) : (
           <ul className="grid gap-2">
             {snap.draft.diagnoses.map((diag, index) => (
               <li
                 key={`${diag.icd10Code ?? "free"}-${diag.text}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-pri-soft px-3 py-2"
               >
                 <span>
                   {diag.icd10Code !== null && (
@@ -1296,7 +1294,7 @@ function FullVisitForm({
                 </span>
                 {editable && (
                   <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-1 text-xs">
+                    <label className="flex min-h-11 items-center gap-2 text-sm">
                       <input
                         type="checkbox"
                         checked={diag.isPrimary}
@@ -1330,8 +1328,38 @@ function FullVisitForm({
           </ul>
         )}
       </section>
+
+      {textField("plan")}
+      <Input
+        label={visitT(locale, "nextVisitDate")}
+        type="date"
+        dir="ltr"
+        disabled={!editable}
+        value={snap.draft.nextVisitDate}
+        onChange={(event) => {
+          const value = event.currentTarget.value
+          controller.updateDraft((d) => ({ ...d, nextVisitDate: value }))
+        }}
+        onBlur={() => controller.blurField("nextVisitDate")}
+      />
     </section>
   )
+
+  function textField(field: (typeof TEXT_FIELDS)[number]) {
+    return (
+      <TextArea
+        label={visitT(locale, field)}
+        rows={2}
+        disabled={!editable}
+        value={snap.draft[field]}
+        onChange={(event) => {
+          const value = event.currentTarget.value
+          controller.updateDraft((d) => ({ ...d, [field]: value }))
+        }}
+        onBlur={() => controller.blurField(field)}
+      />
+    )
+  }
 }
 
 export type VisitsPageProps = {
@@ -1435,13 +1463,13 @@ export function VisitsPage({
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-slate-900">
+        <h2 className="text-xl font-semibold text-ink">
           {visitT(locale, "title")}
         </h2>
         {canStart && (
           <div className="flex flex-wrap items-end gap-2">
             {appointment !== null && page === 1 && (
-              <p className="self-center text-sm text-slate-600">
+              <p className="self-center text-sm text-muted">
                 {visitT(locale, "appointment")}{" "}
                 <span dir="auto">
                   {formatCairoTime(appointment.startsAt, locale)}
@@ -1472,7 +1500,7 @@ export function VisitsPage({
       </header>
 
       {startMutation.isError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {translate(
             locale,
             startMutation.error instanceof ApiError
@@ -1485,7 +1513,7 @@ export function VisitsPage({
       {visitsQuery.isLoading ? (
         <p role="status">{translate(locale, "services.loading")}</p>
       ) : visitsQuery.isError ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {translate(
             locale,
             visitsQuery.error instanceof ApiError
@@ -1494,25 +1522,23 @@ export function VisitsPage({
           )}
         </p>
       ) : visits.length === 0 ? (
-        <p className="text-sm text-slate-600">
-          {translate(locale, "ui.noRows")}
-        </p>
+        <p className="text-sm text-muted">{translate(locale, "ui.noRows")}</p>
       ) : (
         <ul className="grid gap-3">
           {visits.map((visit) => (
             <li
               key={visit.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 p-4"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-surface p-4"
             >
               <div className="grid gap-1">
-                <span className="font-medium text-slate-900">
+                <span className="font-medium text-ink">
                   {visit.providerName}
                 </span>
-                <span className="text-sm text-slate-600" dir="auto">
+                <span className="text-sm text-muted" dir="auto">
                   {formatCairoDateTime(visit.createdAt, locale)}
                 </span>
                 {visit.view === "full" && visit.nextVisitDate !== null && (
-                  <span className="text-xs text-slate-600">
+                  <span className="text-xs text-muted">
                     {visitT(locale, "nextVisitDate")}:{" "}
                     <span dir="auto">
                       {formatCalendarDate(visit.nextVisitDate, locale)}
@@ -1523,7 +1549,7 @@ export function VisitsPage({
               {renderVisitLink ? (
                 renderVisitLink(visit)
               ) : (
-                <span className="text-xs text-slate-500" dir="ltr">
+                <span className="text-xs text-muted" dir="ltr">
                   {visit.id}
                 </span>
               )}

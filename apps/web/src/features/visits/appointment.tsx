@@ -116,7 +116,7 @@ export function VisitAppointment({
     <div
       lang={locale}
       dir={direction(locale)}
-      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 p-3 text-sm"
+      className="flex flex-wrap items-center justify-between gap-3"
     >
       {appointment === undefined ? null : (
         <span>
@@ -128,7 +128,7 @@ export function VisitAppointment({
         </span>
       )}
       {error === null ? null : (
-        <span role="alert" className="text-red-700">
+        <span role="alert" className="text-danger">
           {translate(
             locale,
             error instanceof ApiError ? error.messageKey : "errors.internal",
@@ -137,7 +137,7 @@ export function VisitAppointment({
       )}
       {editable && appointment?.status === "in_room" ? (
         <Button
-          variant="secondary"
+          size="big"
           disabled={finish.isPending}
           onClick={() => finish.mutate()}
         >

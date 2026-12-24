@@ -38,7 +38,9 @@ function seededClient() {
 describe("visit to prescription to print", () => {
   it("links each step to the next one", async () => {
     const fromVisit = hrefsOf(await renderApp(visit, seededClient()))
-    expect(fromVisit).toContain(`${visit}/prescription`)
+    // The prescription is written on the visit page itself, so the visit links
+    // straight to its print page.
+    expect(fromVisit).toContain(`${visit}/prescription/print`)
     const editor = await renderApp(`${visit}/prescription`, seededClient())
     expect(hrefsOf(editor)).toContain(`${visit}/prescription/print`)
     expect(routeExists(`${visit}/prescription/print`)).toBe(true)

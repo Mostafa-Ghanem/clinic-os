@@ -20,15 +20,13 @@ import {
   patientSectionHref,
 } from "../features/patients/file.tsx"
 import rxAr from "../features/prescriptions/ar.json" with { type: "json" }
-import {
-  canAccessPrescription,
-  PrescriptionEditor,
-} from "../features/prescriptions/editor.tsx"
+import { PrescriptionEditor } from "../features/prescriptions/editor.tsx"
 import rxEn from "../features/prescriptions/en.json" with { type: "json" }
 import { PrescriptionPrintView } from "../features/prescriptions/print.tsx"
 import visitAr from "../features/visits/ar.json" with { type: "json" }
 import visitEn from "../features/visits/en.json" with { type: "json" }
-import { VisitEditor, VisitsPage } from "../features/visits/page.tsx"
+import { VisitsPage } from "../features/visits/page.tsx"
+import { VisitWorkspace } from "../features/visits/workspace.tsx"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
@@ -146,23 +144,14 @@ function VisitEditorPage({ shell }: { readonly shell: PatientShell }) {
       shell={shell}
       section="visits"
       render={({ locale, clinicId, patientId, visitId, membership }) => (
-        <>
-          {canAccessPrescription(membership, clinicId) && (
-            <a
-              className="inline-flex min-h-11 items-center font-medium underline"
-              href={visitHref(shell, patientId, visitId, "/prescription")}
-            >
-              {rxT(locale, "open")}
-            </a>
-          )}
-          <VisitEditor
-            locale={locale}
-            clinicId={clinicId}
-            patientId={patientId}
-            visitId={visitId}
-            membership={membership}
-          />
-        </>
+        <VisitWorkspace
+          locale={locale}
+          shell={shell}
+          clinicId={clinicId}
+          patientId={patientId}
+          visitId={visitId}
+          membership={membership}
+        />
       )}
     />
   )
