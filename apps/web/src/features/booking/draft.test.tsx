@@ -20,11 +20,12 @@ import {
 import {
   checkDraft,
   freshSlots,
+  isFresh,
   restoreSlotsOptions,
   restoreTime,
   startNewBooking,
 } from "./page.tsx"
-import { BookingPicker, pickerCatalogKey } from "./picker.tsx"
+import { BookingPicker, getPublicClinic, pickerCatalogKey } from "./picker.tsx"
 
 const SLUG = "clinic-demo"
 const id = (tail: string) => `0195f2a0-6c1d-7a00-8000-0000000000${tail}`
@@ -260,6 +261,34 @@ describe("restore and new booking flows", () => {
       expect(observer.getCurrentResult().isError).toBe(true),
     )
     expect(freshSlots(observer.getCurrentResult())).toBeUndefined()
+    stop()
+  })
+
+  it("does not restore from a cached catalog whose refetch failed", async () => {
+    let status = 500
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response(JSON.stringify({ data: CLINIC }), { status }),
+    )
+    const client = new QueryClient()
+    client.setQueryData(pickerCatalogKey(SLUG), CLINIC)
+    const observer = new QueryObserver(client, {
+      queryKey: pickerCatalogKey(SLUG),
+      queryFn: () => getPublicClinic(SLUG),
+      retry: false,
+      refetchOnMount: "always",
+    })
+    const stop = observer.subscribe(() => {})
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().isError).toBe(true),
+    )
+    const failed = observer.getCurrentResult()
+    expect(failed.data).toEqual(CLINIC)
+    expect(failed.isFetchedAfterMount).toBe(true)
+    expect(isFresh(failed)).toBe(false)
+    status = 200
+    await observer.refetch()
+    expect(isFresh(observer.getCurrentResult())).toBe(true)
     stop()
   })
 

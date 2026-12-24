@@ -113,11 +113,13 @@ export function checkDraft(
 }
 
 // A restore is judged only on answers fetched after the page asked for them;
-// a cached one may still offer a time that has since been taken.
+// a cached one may still offer a taken time or quote old prices. A failed
+// request counts as fetched, so success is required as well.
 export const isFresh = (query: {
   readonly isFetchedAfterMount: boolean
   readonly isFetching: boolean
-}) => query.isFetchedAfterMount && !query.isFetching
+  readonly isSuccess: boolean
+}) => query.isSuccess && query.isFetchedAfterMount && !query.isFetching
 
 export const restoreSlotsOptions = (
   slug: string,
@@ -135,7 +137,7 @@ export const freshSlots = (query: {
   readonly isFetching: boolean
   readonly isSuccess: boolean
   readonly data: booking.PublicSlotsResponse | undefined
-}) => (query.isSuccess && isFresh(query) ? query.data?.available : undefined)
+}) => (isFresh(query) ? query.data?.available : undefined)
 
 export function startNewBooking(slug: string) {
   clearDraft(slug)
@@ -199,57 +201,65 @@ function BookingFlow({ locale, slug }: BookingPageProps) {
     setSaved(null)
   }, [checked, clinic, wanted, available, locale, slug])
 
-  const step =
-    saved && wanted && slots.isError ? (
-      <div className="mx-auto w-full max-w-xl space-y-3">
-        <p role="alert">{translate(locale, "errors.internal")}</p>
-        <Button onClick={() => void slots.refetch()}>
-          {t(locale, "retry")}
-        </Button>
-      </div>
-    ) : saved && clinic ? (
-      <p role="status" className="mx-auto w-full max-w-xl">
-        {translate(locale, "services.loading")}
-      </p>
-    ) : receipt && summary ? (
-      <BookingManage
-        locale={locale}
-        slug={slug}
-        receipt={receipt}
-        summary={summary}
-        onReceipt={setReceipt}
-        onNewBooking={() => {
-          startNewBooking(slug)
-          setReceipt(null)
-          setSummary(null)
-          setResume(undefined)
-        }}
-      />
-    ) : summary ? (
-      <BookingConfirmation
-        locale={locale}
-        slug={slug}
-        summary={summary}
-        onReceipt={setReceipt}
-        onReselect={(reason) => {
-          saveDraft(slug, { startsAt: "" })
-          setNotice(reason)
-          setResume(summary)
-          setSummary(null)
-        }}
-      />
-    ) : (
-      <BookingPicker
-        locale={locale}
-        slug={slug}
-        resume={resume}
-        notice={notice}
-        onSelectSlot={(next) => {
-          setNotice(undefined)
-          setSummary(next)
-        }}
-      />
-    )
+  // The request a restore is stuck on, if one failed. With nothing cached the
+  // picker reports the catalog failure itself.
+  const failed =
+    saved && clinic && catalog.isError && !catalog.isFetching
+      ? catalog
+      : saved && wanted && slots.isError
+        ? slots
+        : undefined
+
+  const step = failed ? (
+    <div className="mx-auto w-full max-w-xl space-y-3">
+      <p role="alert">{translate(locale, "errors.internal")}</p>
+      <Button onClick={() => void failed.refetch()}>
+        {t(locale, "retry")}
+      </Button>
+    </div>
+  ) : saved && clinic ? (
+    <p role="status" className="mx-auto w-full max-w-xl">
+      {translate(locale, "services.loading")}
+    </p>
+  ) : receipt && summary ? (
+    <BookingManage
+      locale={locale}
+      slug={slug}
+      receipt={receipt}
+      summary={summary}
+      onReceipt={setReceipt}
+      onNewBooking={() => {
+        startNewBooking(slug)
+        setReceipt(null)
+        setSummary(null)
+        setResume(undefined)
+      }}
+    />
+  ) : summary ? (
+    <BookingConfirmation
+      locale={locale}
+      slug={slug}
+      summary={summary}
+      onReceipt={setReceipt}
+      onReselect={(reason) => {
+        saveDraft(slug, { startsAt: "" })
+        setNotice(reason)
+        setResume(summary)
+        setSummary(null)
+      }}
+    />
+  ) : (
+    <BookingPicker
+      locale={locale}
+      slug={slug}
+      resume={resume}
+      notice={notice}
+      onSelectSlot={(next) => {
+        setNotice(undefined)
+        setSummary(next)
+      }}
+    />
+  )
 
   return (
     <>
