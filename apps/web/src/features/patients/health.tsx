@@ -17,6 +17,7 @@ import {
 } from "@clinic-os/shared/patient-records"
 import { hasPermission } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { AllergyAlert, type AllergyAlertProps } from "@clinic-os/ui/tag"
 import {
   type QueryClient,
   useMutation,
@@ -242,94 +243,44 @@ export function AllergyBanner({
     enabled: allowed,
   })
 
-  // Silence could be read as "no allergies", so a role without access is told so.
-  if (!allowed) {
-    return (
-      <p
-        role="note"
-        lang={locale}
-        dir={direction(locale)}
-        className="rounded-md border border-slate-300 bg-slate-50 p-3 text-start text-sm text-slate-900"
-      >
-        {t("restricted")}
-      </p>
-    )
-  }
-
-  if (query.isPending) {
-    return (
-      <div
-        role="status"
-        lang={locale}
-        dir={direction(locale)}
-        className="rounded-md border border-slate-300 bg-slate-50 p-3 text-start text-sm text-slate-900"
-      >
-        {base("services.loading")}
-      </div>
-    )
-  }
-
-  if (query.isError) {
-    return (
-      <div
-        role="alert"
-        lang={locale}
-        dir={direction(locale)}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-300 bg-red-50 p-3 text-start text-sm text-red-900"
-      >
-        <span>{t("loadFailed")}</span>
-        <Button variant="secondary" onClick={() => void query.refetch()}>
-          {t("retry")}
-        </Button>
-      </div>
-    )
-  }
-
-  const health = query.data
-  if (health.allergyStatus === "none_known") {
-    return (
-      <div
-        role="status"
-        lang={locale}
-        dir={direction(locale)}
-        className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-start text-sm font-medium text-emerald-950"
-      >
-        {t("none")}
-      </div>
-    )
-  }
-
-  if (health.allergyStatus === "unknown") {
-    return (
-      <div
-        role="status"
-        lang={locale}
-        dir={direction(locale)}
-        className="rounded-md border border-amber-300 bg-amber-50 p-3 text-start text-sm font-medium text-amber-950"
-      >
-        {t("notAsked")}
-      </div>
-    )
-  }
-
-  const sorted = sortAllergiesSevereFirst(health.allergies)
   return (
-    <div
-      role="alert"
-      lang={locale}
-      dir={direction(locale)}
-      className="space-y-1 rounded-md border border-red-400 bg-red-50 p-3 text-start text-sm text-red-950"
-    >
-      <p className="font-semibold">{t("allergies")}</p>
-      <ul className="list-disc ps-5">
-        {sorted.map((item) => (
-          <li key={item.id}>
-            {item.substanceText} ({t(severityLabelKey(item.severity))})
-          </li>
-        ))}
-      </ul>
+    <div lang={locale} dir={direction(locale)}>
+      <AllergyAlert {...alertProps()} />
     </div>
   )
+
+  function alertProps(): AllergyAlertProps {
+    // Silence could be read as "no allergies", so a role without access is
+    // told so.
+    if (!allowed) return { state: "restricted", text: t("restricted") }
+    if (query.isPending) {
+      return { state: "loading", text: base("services.loading") }
+    }
+    if (query.isError) {
+      return {
+        state: "failed",
+        text: t("loadFailed"),
+        retryLabel: t("retry"),
+        onRetry: () => void query.refetch(),
+      }
+    }
+    const health = query.data
+    if (health.allergyStatus === "none_known") {
+      return { state: "none", text: t("none") }
+    }
+    if (health.allergyStatus === "unknown") {
+      return { state: "unknown", text: t("notAsked") }
+    }
+    return {
+      state: "recorded",
+      title: t("allergies"),
+      items: sortAllergiesSevereFirst(health.allergies).map((item) => ({
+        id: item.id,
+        name: item.substanceText,
+        severity: t(severityLabelKey(item.severity)),
+      })),
+    }
+  }
 }
 
 export type PatientHealthProps = {

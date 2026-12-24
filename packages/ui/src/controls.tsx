@@ -4,13 +4,21 @@ import {
   useId,
 } from "react"
 
-export type ButtonVariant = "default" | "secondary" | "danger"
+export type ButtonVariant = "default" | "secondary" | "danger" | "ghost"
+export type ButtonSize = "md" | "big" | "icon"
 
 export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   variant?: ButtonVariant | undefined
+  // "icon" is a square: give it an aria-label.
+  size?: ButtonSize | undefined
 }
 
 export interface InputProps extends ComponentPropsWithRef<"input"> {
+  label: string
+  error?: string | undefined
+}
+
+export interface TextAreaProps extends ComponentPropsWithRef<"textarea"> {
   label: string
   error?: string | undefined
 }
@@ -35,25 +43,35 @@ export interface SelectProps
 }
 
 const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+  "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-pri"
 
-const BUTTON_BASE = `inline-flex items-center justify-center rounded-md border ps-4 pe-4 py-2 text-sm font-medium ${FOCUS_RING} disabled:cursor-not-allowed disabled:opacity-50`
+const BUTTON_BASE = `inline-flex items-center justify-center gap-2 rounded-lg border text-center font-semibold ${FOCUS_RING} motion-safe:transition-colors disabled:cursor-not-allowed disabled:opacity-50`
 
-const BUTTON_VARIANTS: Readonly<Record<ButtonVariant, string>> = {
-  default: "border-transparent bg-sky-700 text-white hover:bg-sky-800",
-  secondary: "border-slate-300 bg-white text-slate-900 hover:bg-slate-50",
-  danger: "border-transparent bg-red-700 text-white hover:bg-red-800",
+const BUTTON_SIZES: Readonly<Record<ButtonSize, string>> = {
+  md: "min-h-11 px-4 py-2 text-base",
+  big: "min-h-13 px-7 py-2 text-lg",
+  icon: "size-11 flex-none p-0",
 }
 
-const LABEL_BASE = "block text-start text-sm font-medium text-slate-900"
+const BUTTON_VARIANTS: Readonly<Record<ButtonVariant, string>> = {
+  default: "border-pri bg-pri text-on-pri enabled:hover:opacity-90",
+  secondary: "border-field bg-surface text-ink enabled:hover:bg-pri-soft",
+  danger:
+    "border-danger-solid bg-danger-solid text-on-danger enabled:hover:opacity-90",
+  ghost: "border-transparent bg-transparent text-ink enabled:hover:bg-pri-soft",
+}
 
-const FIELD_BASE = `block w-full rounded-md border bg-white ps-3 pe-3 py-2 text-start text-sm text-slate-900 ${FOCUS_RING} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60`
+export const LABEL_CLASS =
+  "block text-start text-[0.9375rem] font-semibold text-ink"
 
-const FIELD_BORDER_NORMAL = "border-slate-300"
-const FIELD_BORDER_ERROR = "border-red-600"
-const ERROR_TEXT = "text-start text-sm text-red-700"
+// 16px text: smaller text makes phones zoom into the field.
+export const FIELD_CLASS = `block min-h-11 w-full rounded-lg border bg-surface px-3 py-2 text-start text-base text-ink ${FOCUS_RING} disabled:cursor-not-allowed disabled:bg-sunken disabled:opacity-60`
 
-function joinClasses(...parts: ReadonlyArray<string | undefined>): string {
+const FIELD_BORDER_NORMAL = "border-field"
+const FIELD_BORDER_ERROR = "border-danger"
+const ERROR_TEXT = "text-start text-sm text-danger"
+
+export function cx(...parts: ReadonlyArray<string | undefined>): string {
   return parts
     .filter((part): part is string => part !== undefined && part.length > 0)
     .join(" ")
@@ -61,6 +79,7 @@ function joinClasses(...parts: ReadonlyArray<string | undefined>): string {
 
 export function Button({
   variant = "default",
+  size = "md",
   type = "button",
   className,
   disabled,
@@ -73,7 +92,12 @@ export function Button({
       ref={ref}
       type={type}
       disabled={disabled}
-      className={joinClasses(BUTTON_BASE, BUTTON_VARIANTS[variant], className)}
+      className={cx(
+        BUTTON_BASE,
+        BUTTON_SIZES[size],
+        BUTTON_VARIANTS[variant],
+        className,
+      )}
     />
   )
 }
@@ -93,14 +117,11 @@ export function Input({
   const inputId = id ?? generatedId
   const errorId = `${inputId}-error`
   const hasError = error !== undefined && error.length > 0
-  const describedBy = joinClasses(
-    ariaDescribedBy,
-    hasError ? errorId : undefined,
-  )
+  const describedBy = cx(ariaDescribedBy, hasError ? errorId : undefined)
 
   return (
     <div className="space-y-1">
-      <label htmlFor={inputId} className={LABEL_BASE}>
+      <label htmlFor={inputId} className={LABEL_CLASS}>
         {label}
       </label>
       <input
@@ -110,8 +131,53 @@ export function Input({
         disabled={disabled}
         aria-invalid={hasError ? true : ariaInvalid}
         aria-describedby={describedBy.length > 0 ? describedBy : undefined}
-        className={joinClasses(
-          FIELD_BASE,
+        className={cx(
+          FIELD_CLASS,
+          hasError ? FIELD_BORDER_ERROR : FIELD_BORDER_NORMAL,
+          className,
+        )}
+      />
+      {hasError ? (
+        <p id={errorId} role="alert" className={ERROR_TEXT}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+export function TextArea({
+  id,
+  label,
+  error,
+  className,
+  disabled,
+  ref,
+  "aria-describedby": ariaDescribedBy,
+  "aria-invalid": ariaInvalid,
+  ...props
+}: TextAreaProps) {
+  const generatedId = useId()
+  const areaId = id ?? generatedId
+  const errorId = `${areaId}-error`
+  const hasError = error !== undefined && error.length > 0
+  const describedBy = cx(ariaDescribedBy, hasError ? errorId : undefined)
+
+  return (
+    <div className="space-y-1">
+      <label htmlFor={areaId} className={LABEL_CLASS}>
+        {label}
+      </label>
+      <textarea
+        {...props}
+        ref={ref}
+        id={areaId}
+        disabled={disabled}
+        aria-invalid={hasError ? true : ariaInvalid}
+        aria-describedby={describedBy.length > 0 ? describedBy : undefined}
+        className={cx(
+          FIELD_CLASS,
+          "min-h-18 resize-y field-sizing-content",
           hasError ? FIELD_BORDER_ERROR : FIELD_BORDER_NORMAL,
           className,
         )}
@@ -144,14 +210,11 @@ export function Select({
   const selectId = id ?? generatedId
   const errorId = `${selectId}-error`
   const hasError = error !== undefined && error.length > 0
-  const describedBy = joinClasses(
-    ariaDescribedBy,
-    hasError ? errorId : undefined,
-  )
+  const describedBy = cx(ariaDescribedBy, hasError ? errorId : undefined)
 
   return (
     <div className="space-y-1">
-      <label htmlFor={selectId} className={LABEL_BASE}>
+      <label htmlFor={selectId} className={LABEL_CLASS}>
         {label}
       </label>
       <select
@@ -163,8 +226,8 @@ export function Select({
         disabled={disabled}
         aria-invalid={hasError ? true : ariaInvalid}
         aria-describedby={describedBy.length > 0 ? describedBy : undefined}
-        className={joinClasses(
-          FIELD_BASE,
+        className={cx(
+          FIELD_CLASS,
           hasError ? FIELD_BORDER_ERROR : FIELD_BORDER_NORMAL,
           className,
         )}

@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useState } from "react"
-import { Select } from "./controls.tsx"
+import { LABEL_CLASS, Select } from "./controls.tsx"
 
 export type UiLocale = "ar" | "en"
 
@@ -197,9 +197,7 @@ export function DatePicker({
       className="m-0 space-y-2 border-0 p-0"
     >
       {legend !== undefined ? (
-        <legend className="text-start text-sm font-medium text-slate-900">
-          {legend}
-        </legend>
+        <legend className={LABEL_CLASS}>{legend}</legend>
       ) : null}
       <div className="grid grid-cols-3 gap-2">
         <Select
@@ -231,11 +229,7 @@ export function DatePicker({
         />
       </div>
       {hasError ? (
-        <p
-          id={errorId}
-          role="alert"
-          className="text-start text-sm text-red-700"
-        >
+        <p id={errorId} role="alert" className="text-start text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -252,17 +246,17 @@ export function DataTable<Row>({
 }: DataTableProps<Row>) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-start text-sm">
-        <caption className="mb-2 text-start text-sm font-medium text-slate-700">
+      <table className="w-full border-collapse text-start">
+        <caption className="mb-2 text-start text-sm font-medium text-muted">
           {caption}
         </caption>
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50">
+          <tr className="border-b border-line bg-sunken">
             {columns.map((column) => (
               <th
                 key={column.key}
                 scope="col"
-                className="ps-3 pe-3 py-2 text-start font-medium text-slate-900"
+                className="ps-3 pe-3 py-2 text-start font-medium text-ink"
               >
                 {column.label}
               </th>
@@ -274,18 +268,18 @@ export function DataTable<Row>({
             <tr>
               <td
                 colSpan={Math.max(columns.length, 1)}
-                className="ps-3 pe-3 py-6 text-center text-slate-600"
+                className="ps-3 pe-3 py-6 text-center text-muted"
               >
                 {emptyLabel}
               </td>
             </tr>
           ) : (
             rows.map((row) => (
-              <tr key={getRowKey(row)} className="border-b border-slate-200">
+              <tr key={getRowKey(row)} className="border-b border-line">
                 {columns.map((column) => (
                   <td
                     key={column.key}
-                    className="ps-3 pe-3 py-2 text-start text-slate-900"
+                    className="ps-3 pe-3 py-2 text-start text-ink"
                   >
                     {column.cell(row)}
                   </td>

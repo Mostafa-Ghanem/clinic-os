@@ -1,6 +1,10 @@
-import { Dialog as RadixDialog, Toast as RadixToast } from "radix-ui"
+import {
+  DropdownMenu,
+  Dialog as RadixDialog,
+  Toast as RadixToast,
+} from "radix-ui"
 import type { ReactElement, ReactNode } from "react"
-import { Button } from "./controls.tsx"
+import { Button, cx } from "./controls.tsx"
 
 export type OverlayDirection = "rtl" | "ltr"
 
@@ -9,9 +13,15 @@ export interface DialogProps {
   readonly onOpenChange: (open: boolean) => void
   readonly title: string
   readonly description: string
-  readonly trigger: ReactElement
+  // Leave out when something else opens the dialog, such as a dropped card.
+  readonly trigger?: ReactElement | undefined
   readonly closeLabel: string
   readonly children: ReactNode
+}
+
+export interface ToastAction {
+  readonly label: string
+  readonly onAction: () => void
 }
 
 export interface ToastProps {
@@ -21,6 +31,25 @@ export interface ToastProps {
   readonly description?: string | undefined
   readonly closeLabel: string
   readonly viewportLabel: string
+  readonly direction: OverlayDirection
+  // For example "undo". It must also be reachable some other way, because a
+  // toast leaves on its own.
+  readonly action?: ToastAction | undefined
+  readonly durationMs?: number | undefined
+}
+
+export interface MenuItem {
+  readonly key: string
+  readonly label: string
+  readonly onSelect: () => void
+  readonly danger?: boolean | undefined
+  readonly disabled?: boolean | undefined
+}
+
+export interface MenuProps {
+  readonly trigger: ReactElement
+  readonly heading?: ReactNode
+  readonly items: readonly MenuItem[]
   readonly direction: OverlayDirection
 }
 
@@ -35,18 +64,20 @@ export function Dialog({
 }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
-      <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>
+      {trigger === undefined ? null : (
+        <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>
+      )}
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-slate-900/50" />
-        <RadixDialog.Content className="fixed inset-x-4 top-1/2 z-50 mx-auto max-w-md -translate-y-1/2 rounded-lg border border-slate-200 bg-white ps-6 pe-6 py-6 text-start shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700">
-          <RadixDialog.Title className="text-start text-lg font-semibold text-slate-900">
+        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <RadixDialog.Content className="fixed inset-0 z-50 m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[min(35rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl bg-surface px-6 py-5 text-start text-ink shadow-lift focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-pri">
+          <RadixDialog.Title className="text-start text-xl font-semibold">
             {title}
           </RadixDialog.Title>
-          <RadixDialog.Description className="mt-1 text-start text-sm text-slate-600">
+          <RadixDialog.Description className="mt-1 text-start text-muted">
             {description}
           </RadixDialog.Description>
           <div className="mt-4 text-start">{children}</div>
-          <div className="mt-6 flex justify-end">
+          <div className="mt-5 flex justify-end border-t border-line pt-4">
             <RadixDialog.Close asChild>
               <Button variant="secondary">{closeLabel}</Button>
             </RadixDialog.Close>
@@ -57,6 +88,9 @@ export function Dialog({
   )
 }
 
+const TOAST_BUTTON =
+  "inline-flex min-h-11 flex-none items-center rounded-lg border border-current px-3.5 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-current"
+
 export function Toast({
   open,
   onOpenChange,
@@ -65,10 +99,12 @@ export function Toast({
   closeLabel,
   viewportLabel,
   direction,
+  action,
+  durationMs = 5000,
 }: ToastProps) {
   return (
     <RadixToast.Provider
-      duration={5000}
+      duration={durationMs}
       label={viewportLabel}
       swipeDirection={direction === "rtl" ? "left" : "right"}
     >
@@ -76,27 +112,78 @@ export function Toast({
         open={open}
         onOpenChange={onOpenChange}
         dir={direction}
-        className="flex items-start justify-between gap-3 rounded-md border border-slate-200 bg-white ps-4 pe-4 py-3 text-start shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+        className="flex items-center justify-between gap-3 rounded-xl bg-ink py-2 ps-4 pe-2.5 text-start text-page shadow-lift focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-pri"
       >
-        <div className="space-y-1">
-          <RadixToast.Title className="text-sm font-semibold text-slate-900">
-            {title}
-          </RadixToast.Title>
+        <div>
+          <RadixToast.Title className="font-semibold">{title}</RadixToast.Title>
           {description !== undefined && description.length > 0 ? (
-            <RadixToast.Description className="text-sm text-slate-600">
+            <RadixToast.Description className="text-sm">
               {description}
             </RadixToast.Description>
           ) : null}
         </div>
-        <RadixToast.Close asChild>
-          <Button variant="secondary">{closeLabel}</Button>
-        </RadixToast.Close>
+        <div className="flex gap-2">
+          {action === undefined ? null : (
+            <RadixToast.Action
+              altText={action.label}
+              className={TOAST_BUTTON}
+              onClick={action.onAction}
+            >
+              {action.label}
+            </RadixToast.Action>
+          )}
+          <RadixToast.Close
+            className={cx(
+              TOAST_BUTTON,
+              action === undefined ? undefined : "border-transparent",
+            )}
+          >
+            {closeLabel}
+          </RadixToast.Close>
+        </div>
       </RadixToast.Root>
       <RadixToast.Viewport
         dir={direction}
         label={viewportLabel}
-        className="fixed bottom-4 end-4 z-50 flex w-full max-w-sm flex-col gap-2"
+        className="fixed end-4 bottom-20 z-50 flex w-[calc(100vw-2rem)] max-w-md flex-col gap-2 wide:bottom-4"
       />
     </RadixToast.Provider>
+  )
+}
+
+export function Menu({ trigger, heading, items, direction }: MenuProps) {
+  return (
+    <DropdownMenu.Root dir={direction}>
+      <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          className="z-50 max-w-80 min-w-56 rounded-xl border border-field bg-surface p-1.5 text-start text-ink shadow-lift"
+        >
+          {heading === undefined ? null : (
+            <DropdownMenu.Label className="mb-1.5 border-b border-line px-3 pt-1.5 pb-2.5">
+              {heading}
+            </DropdownMenu.Label>
+          )}
+          {items.map((item) => (
+            <DropdownMenu.Item
+              key={item.key}
+              disabled={item.disabled === true}
+              onSelect={item.onSelect}
+              className={cx(
+                "flex min-h-11 cursor-pointer items-center rounded-lg px-3 py-2 font-semibold data-disabled:cursor-default data-disabled:text-muted data-highlighted:bg-pri-soft data-highlighted:outline-2 data-highlighted:-outline-offset-2 data-highlighted:outline-pri",
+                item.danger === true
+                  ? "text-danger data-highlighted:text-ink"
+                  : undefined,
+              )}
+            >
+              {item.label}
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }

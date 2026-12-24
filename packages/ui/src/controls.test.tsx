@@ -14,7 +14,7 @@ describe("accessible input primitives (SSR)", () => {
 
     expect(saveMarkup).toContain('type="button"')
     expect(saveMarkup).toContain("disabled")
-    expect(saveMarkup).toContain("focus-visible:outline-2")
+    expect(saveMarkup).toContain("focus-visible:outline-3")
     expect(saveMarkup).toContain("ms-2")
     expect(saveMarkup).toContain(">حفظ</button>")
 
@@ -24,14 +24,14 @@ describe("accessible input primitives (SSR)", () => {
       </Button>,
     )
     expect(submitMarkup).toContain('type="submit"')
-    expect(submitMarkup).toContain("bg-red-700")
+    expect(submitMarkup).toContain("bg-danger-solid")
     expect(submitMarkup).toContain(">حذف</button>")
 
     const secondaryMarkup = renderToStaticMarkup(
       <Button variant="secondary">إلغاء</Button>,
     )
     expect(secondaryMarkup).toContain('type="button"')
-    expect(secondaryMarkup).toContain("bg-white")
+    expect(secondaryMarkup).toContain("bg-surface")
   })
 
   it("renders Input linked by for/id, aria-invalid, aria-describedby, error text, disabled, and fallback useId", () => {
@@ -54,7 +54,7 @@ describe("accessible input primitives (SSR)", () => {
     expect(markup).toContain('id="patient-error"')
     expect(markup).toContain("راجع البيانات المدخلة")
     expect(markup).toContain("disabled")
-    expect(markup).toContain("focus-visible:outline-2")
+    expect(markup).toContain("focus-visible:outline-3")
 
     const autoIdMarkup = renderToStaticMarkup(<Input label="الاسم" />)
     const forMatch = /for="([^"]+)"/.exec(autoIdMarkup)
@@ -86,7 +86,7 @@ describe("accessible input primitives (SSR)", () => {
     expect(markup).toContain("<select")
     expect(markup).toContain('id="kind"')
     expect(markup).toContain("disabled")
-    expect(markup).toContain("focus-visible:outline-2")
+    expect(markup).toContain("focus-visible:outline-3")
     expect(markup).toContain('<option value="">اختر نوع الخدمة</option>')
     expect(markup).toContain('<option value="consult">كشف</option>')
     expect(markup).toContain(
