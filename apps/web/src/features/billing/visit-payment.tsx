@@ -1,8 +1,7 @@
 import type { Locale, TranslationKey } from "@clinic-os/i18n"
 import { featureTranslator, translate } from "@clinic-os/i18n"
 import type { Appointment } from "@clinic-os/shared/appointments"
-import type { Ledger } from "@clinic-os/shared/billing"
-import { cairoDate } from "@clinic-os/shared/free-slots"
+import type { ChargeDto, Ledger } from "@clinic-os/shared/billing"
 import type { Role } from "@clinic-os/shared/permissions"
 import { Button } from "@clinic-os/ui/controls"
 import { Dialog } from "@clinic-os/ui/overlays"
@@ -15,13 +14,16 @@ import { focusCard } from "../scheduling/reception/focus.ts"
 import { createPayment, getLedger } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
+import { checkFee, visitTarget } from "./fee-rule.ts"
 import {
   billingErrorKey,
   ChargeForm,
   canReadBilling,
   canWriteBilling,
   defaultMintKey,
+  FeeList,
   piastresToInput,
+  useServiceNames,
 } from "./page.tsx"
 import {
   createQuickPayController,
@@ -64,27 +66,20 @@ export type VisitDue =
   | { readonly state: "paid" }
   // No fee recorded for this visit, or not on the newest page of the ledger.
   // "unlinked": a fee was recorded that day without naming a visit.
-  | { readonly state: "noCharge" | "unknown" | "unlinked" }
+  | { readonly state: "noCharge" | "unknown" }
+  // Fees with no visit link that may already cover this one.
+  | { readonly state: "unlinked"; readonly charges: readonly ChargeDto[] }
 
-type DueVisit = Pick<Appointment, "id" | "startsAt">
+type DueVisit = Pick<Appointment, "id" | "serviceId" | "startsAt">
 
 export function visitDue(ledger: Ledger, visit: DueVisit): VisitDue {
-  const charges = ledger.charges.filter(
-    (charge) => charge.appointmentId === visit.id && !charge.voided,
-  )
-  if (charges.length === 0) {
-    const day = cairoDate(visit.startsAt)
-    const unlinked = ledger.charges.some(
-      (charge) =>
-        charge.appointmentId === null &&
-        !charge.voided &&
-        cairoDate(charge.createdAt) === day,
-    )
-    if (unlinked) return { state: "unlinked" }
-    return ledger.charges.length >= ledger.pageSize
-      ? { state: "unknown" }
-      : { state: "noCharge" }
+  const check = checkFee(ledger, visitTarget(visit))
+  if (check.state === "none") return { state: "noCharge" }
+  if (check.state === "unknown") return { state: "unknown" }
+  if (check.state === "unlinked") {
+    return { state: "unlinked", charges: check.charges }
   }
+  const { charges } = check
   const unpaid = charges.find((charge) => charge.outstandingPiastres > 0)
   const outstanding = charges.reduce(
     (sum, charge) => sum + charge.outstandingPiastres,
@@ -171,7 +166,7 @@ function VisitDueAction({
     )
   }
   const { state } = visitDue(ledger.data, appointment)
-  if (state === "unlinked") {
+  if (state === "unlinked" || state === "unknown") {
     return <AccountLink locale={locale} patientId={appointment.patientId} />
   }
   return state === "due" || state === "noCharge" ? (
@@ -189,6 +184,7 @@ function VisitPayment({
   const t = (key: Key) => billingT(locale, key)
   const base = (key: TranslationKey) => translate(locale, key)
   const ledger = useLedger(clinicId, appointment.patientId)
+  const services = useServiceNames(clinicId)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const filled = useRef(false)
   const due =
@@ -222,7 +218,12 @@ function VisitPayment({
   if (due?.state === "unlinked") {
     return (
       <div role="status" className="space-y-2">
-        <p>{t("unlinkedFee")}</p>
+        <p>{t("unlinkedCheck")}</p>
+        <FeeList
+          locale={locale}
+          charges={due.charges}
+          services={services.data?.data ?? []}
+        />
         <AccountLink locale={locale} patientId={appointment.patientId} />
       </div>
     )
@@ -236,6 +237,7 @@ function VisitPayment({
           patientId={appointment.patientId}
           mintKey={defaultMintKey}
           appointmentId={appointment.id}
+          ledger={ledger.data}
           initialServiceId={appointment.serviceId}
           onSaved={() => undefined}
         />

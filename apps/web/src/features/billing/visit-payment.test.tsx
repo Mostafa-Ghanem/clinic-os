@@ -9,7 +9,11 @@ const CLINIC = "0195f2a0-6c1d-7a00-8000-0000000000c1"
 const VISIT = "0195f2a0-6c1d-7a00-8000-0000000000f1"
 const PATIENT = "0195f2a0-6c1d-7a00-8000-0000000000e1"
 // The visit starts at 01:00 on 8 January in Cairo, which is 7 January in UTC.
-const DAY = { id: VISIT, startsAt: "2026-01-07T23:00:00.000Z" }
+const DAY = {
+  id: VISIT,
+  serviceId: "service",
+  startsAt: "2026-01-07T23:00:00.000Z",
+}
 
 function ledger(
   balancePiastres: number,
@@ -62,29 +66,16 @@ describe("what a finished visit still owes", () => {
     expect(visitDue(ledger(0, null, 0), DAY)).toEqual({ state: "unknown" })
   })
 
-  it("does not claim a missing fee when an unlinked one was recorded that day", () => {
-    const unlinked = (createdAt: string, voided = false): Ledger => {
-      const base = ledger(15000, 15000)
-      return {
-        ...base,
-        charges: base.charges.map((charge) => ({
-          ...charge,
-          appointmentId: null,
-          createdAt,
-          voided,
-        })),
-      }
+  it("asks for a check when a fee has no visit link", () => {
+    const base = ledger(15000, 15000)
+    const unlinked = {
+      ...base,
+      charges: base.charges.map((charge) => ({
+        ...charge,
+        appointmentId: null,
+      })),
     }
-    expect(visitDue(unlinked("2026-01-07T22:30:00.000Z"), DAY)).toEqual({
-      state: "unlinked",
-    })
-    // Another Cairo day, or a voided charge, is no fee for this visit.
-    expect(visitDue(unlinked("2026-01-07T21:00:00.000Z"), DAY)).toEqual({
-      state: "noCharge",
-    })
-    expect(visitDue(unlinked("2026-01-07T22:30:00.000Z", true), DAY)).toEqual({
-      state: "noCharge",
-    })
+    expect(visitDue(unlinked, DAY)).toMatchObject({ state: "unlinked" })
   })
 
   it("says it is loading before the ledger answers", () => {

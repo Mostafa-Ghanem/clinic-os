@@ -9,6 +9,7 @@ import type {
   PaymentDto,
   Receipt as ReceiptDto,
 } from "@clinic-os/shared/billing"
+import { cairoDate } from "@clinic-os/shared/free-slots"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { Dialog } from "@clinic-os/ui/overlays"
@@ -49,7 +50,15 @@ import {
   voidCharge,
 } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
+import { comingVisitsKey, getComingVisits } from "./coming-visits.ts"
 import enMessages from "./en.json" with { type: "json" }
+import {
+  checkFee,
+  defaultVisit,
+  type FeeLedger,
+  NO_VISIT,
+  visitTarget,
+} from "./fee-rule.ts"
 
 const billingT = featureTranslator(arMessages, enMessages)
 export type BillingKey = keyof typeof arMessages
@@ -216,7 +225,7 @@ export function CorrectionFacts({
   )
 }
 
-function useServiceNames(clinicId: string, enabled = true) {
+export function useServiceNames(clinicId: string, enabled = true) {
   return useQuery({
     queryKey: ["billing", clinicId, "services"],
     queryFn: ({ signal }) => getChargeServices(clinicId, signal),
@@ -387,6 +396,27 @@ function FailureNotice({
   )
 }
 
+// The fees staff are asked to look at.
+export function FeeList({
+  locale,
+  charges,
+  services,
+}: {
+  readonly locale: Locale
+  readonly charges: readonly ChargeDto[]
+  readonly services: readonly NamedService[]
+}) {
+  return (
+    <ul className="space-y-1">
+      {charges.map((charge) => (
+        <li key={charge.id}>
+          <bdi>{chargeTitle(charge, services, locale)}</bdi>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 // The button says what it will record, and how much once that is known.
 export function ChargeLabel({
   locale,
@@ -413,26 +443,15 @@ export function chargeableVisits(today: readonly Appointment[]): Appointment[] {
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
 }
 
-// The earliest of them that has no fee yet.
-export function defaultVisitId(
-  visits: readonly Appointment[],
-  charges: readonly ChargeDto[],
-): string | null {
-  const charged = new Set(
-    charges.filter((c) => !c.voided).map((c) => c.appointmentId),
-  )
-  return visits.find((visit) => !charged.has(visit.id))?.id ?? null
-}
-
 export type VisitChoices =
   | { readonly state: "loading" | "failed" }
   | {
       readonly state: "ready"
+      // Today's visits, then any still to come.
       readonly rows: readonly Appointment[]
-      readonly charges: readonly ChargeDto[]
+      readonly coming: readonly Appointment[]
+      readonly comingFailed?: boolean | undefined
     }
-
-const NO_VISIT = "none"
 
 export function ChargeForm({
   locale,
@@ -443,6 +462,7 @@ export function ChargeForm({
   appointmentId = null,
   initialServiceId = "",
   visits,
+  ledger,
 }: FormCommon & {
   readonly onSaved: () => void
   // Set when the fee belongs to one visit.
@@ -450,6 +470,8 @@ export function ChargeForm({
   readonly initialServiceId?: string | undefined
   // Set on the billing tab, where staff choose the visit.
   readonly visits?: VisitChoices | undefined
+  // The newest ledger page; nothing is recorded until it has been read.
+  readonly ledger: FeeLedger | undefined
 }) {
   const queryClient = useQueryClient()
   const t = (key: BillingKey) => billingT(locale, key)
@@ -457,17 +479,34 @@ export function ChargeForm({
   const [typedServiceId, setServiceId] = useState(initialServiceId)
   // Null follows the default until staff choose.
   const [chosenVisit, setVisit] = useState<string | null>(null)
-  const rows = visits?.state === "ready" ? chargeableVisits(visits.rows) : []
+  const ready = visits?.state === "ready" ? visits : null
+  const today = ready === null ? [] : chargeableVisits(ready.rows)
+  const coming = ready === null ? [] : chargeableVisits(ready.coming)
+  const rows = [...today, ...coming]
   const visitValue =
-    chosenVisit ??
-    (visits?.state === "ready"
-      ? (defaultVisitId(rows, visits.charges) ?? NO_VISIT)
-      : NO_VISIT)
+    rows.length === 0
+      ? NO_VISIT
+      : (chosenVisit ??
+        (ledger === undefined ? "" : defaultVisit(today, coming, ledger)))
   const visit = rows.find((row) => row.id === visitValue)
   const serviceId = typedServiceId || (visit?.serviceId ?? "")
   // The server only links a charge for the service the visit was booked for.
   const linkedVisitId = visit?.serviceId === serviceId ? visit.id : null
   const chargeAppointmentId = appointmentId ?? linkedVisitId
+  const day = cairoDate(visit?.startsAt ?? new Date().toISOString())
+  const target = { appointmentId: chargeAppointmentId, serviceId, day }
+  const check =
+    ledger === undefined || serviceId === "" ? null : checkFee(ledger, target)
+  // Where a fee may exist already, staff say this is a new one, for this choice.
+  const signature = `${chargeAppointmentId ?? ""}|${serviceId}`
+  const [confirmedNew, setConfirmedNew] = useState<string | null>(null)
+  const doubtful = check?.state === "unlinked" || check?.state === "unknown"
+  const blocked =
+    ledger === undefined ||
+    visits?.state === "loading" ||
+    visitValue === "" ||
+    check?.state === "recorded" ||
+    (doubtful && confirmedNew !== signature)
   const [discount, setDiscount] = useState("")
   const intent = useRef<IntentKey | null>(null)
   const inFlight = useRef(false)
@@ -497,6 +536,7 @@ export function ChargeForm({
       intent.current = null
       setServiceId("")
       setVisit(null)
+      setConfirmedNew(null)
       setDiscount("")
       invalidateBilling(queryClient, clinicId)
       onSaved()
@@ -513,7 +553,7 @@ export function ChargeForm({
     event.preventDefault()
     if (
       inFlight.current ||
-      visits?.state === "loading" ||
+      blocked ||
       service === undefined ||
       discountPiastres === null ||
       !discountOk
@@ -541,14 +581,22 @@ export function ChargeForm({
         <div className="sm:col-span-2">
           <Select
             label={t("visit")}
+            chooseLabel={t("chooseVisit")}
             options={[
               ...rows.map((row) => ({
                 value: row.id,
                 label: [
-                  formatCairoTime(row.startsAt, locale),
+                  cairoDate(row.startsAt) ===
+                  cairoDate(new Date().toISOString())
+                    ? formatCairoTime(row.startsAt, locale)
+                    : formatCairoDateTime(row.startsAt, locale),
                   servicesQuery.data?.data.find((s) => s.id === row.serviceId)
                     ?.nameAr,
                   calendarT(locale, row.status),
+                  ledger !== undefined &&
+                  checkFee(ledger, visitTarget(row)).state === "recorded"
+                    ? t("feeRecorded")
+                    : undefined,
                 ]
                   .filter(Boolean)
                   .join(" · "),
@@ -563,6 +611,11 @@ export function ChargeForm({
           />
         </div>
       )}
+      {ready?.comingFailed ? (
+        <p role="alert" className="text-sm text-warn sm:col-span-2">
+          {t("comingFailed")}
+        </p>
+      ) : null}
       {visits?.state === "failed" ? (
         <p role="alert" className="text-sm text-warn sm:col-span-2">
           {t("visitsFailed")}
@@ -606,6 +659,41 @@ export function ChargeForm({
             : t("invalidAmount")}
         </p>
       ) : null}
+      {check?.state === "recorded" ? (
+        <div role="status" className="space-y-1 text-warn sm:col-span-2">
+          <p>{t("visitRecorded")}</p>
+          <FeeList
+            locale={locale}
+            charges={check.charges}
+            services={servicesQuery.data?.data ?? []}
+          />
+        </div>
+      ) : null}
+      {doubtful ? (
+        <div className="space-y-2 rounded-lg border border-warn bg-warn-soft p-3 text-warn sm:col-span-2">
+          <p role="alert">
+            {t(check.state === "unlinked" ? "unlinkedCheck" : "olderUnknown")}
+          </p>
+          {check.state === "unlinked" ? (
+            <FeeList
+              locale={locale}
+              charges={check.charges}
+              services={servicesQuery.data?.data ?? []}
+            />
+          ) : null}
+          <label className="flex min-h-11 items-center gap-2 font-semibold">
+            <input
+              type="checkbox"
+              className="size-6 shrink-0"
+              checked={confirmedNew === signature}
+              onChange={(event) =>
+                setConfirmedNew(event.target.checked ? signature : null)
+              }
+            />
+            {t("newFeeConfirm")}
+          </label>
+        </div>
+      ) : null}
       {save.isError ? (
         <div className="sm:col-span-2">
           <FailureNotice locale={locale} error={save.error} />
@@ -614,9 +702,7 @@ export function ChargeForm({
       <div className="sm:col-span-2">
         <Button
           type="submit"
-          disabled={
-            save.isPending || net === null || visits?.state === "loading"
-          }
+          disabled={save.isPending || net === null || blocked}
         >
           <ChargeLabel locale={locale} piastres={net} />
         </Button>
@@ -1099,19 +1185,26 @@ function PatientBillingScreen({
     queryFn: ({ signal }) => getPatientToday(clinicId, patientId, signal),
     enabled: canReadVisits,
   })
-  // Today's charges are on the newest page, whichever page is shown.
+  const comingQuery = useQuery({
+    queryKey: comingVisitsKey(clinicId, patientId),
+    queryFn: ({ signal }) => getComingVisits(clinicId, patientId, signal),
+    enabled: canReadVisits,
+    staleTime: 60_000,
+  })
+  // The fee rule reads the newest page, whichever page is shown.
   const newestQuery = useQuery({
     queryKey: ["billing", clinicId, "ledger", patientId, 1],
     queryFn: ({ signal }) => getLedger(clinicId, patientId, 1, signal),
-    enabled: canReadVisits,
+    enabled: canWrite,
   })
   const visits: VisitChoices | undefined = !canReadVisits
     ? undefined
-    : todayQuery.data !== undefined && newestQuery.data !== undefined
+    : todayQuery.data !== undefined && !comingQuery.isPending
       ? {
           state: "ready",
           rows: todayQuery.data,
-          charges: newestQuery.data.charges,
+          coming: comingQuery.data ?? [],
+          comingFailed: comingQuery.isError,
         }
       : { state: todayQuery.isError ? "failed" : "loading" }
 
@@ -1376,6 +1469,7 @@ function PatientBillingScreen({
             patientId={patientId}
             mintKey={mint}
             visits={visits}
+            ledger={newestQuery.data}
             onSaved={() => undefined}
           />
           <PaymentForm
