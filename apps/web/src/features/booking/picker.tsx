@@ -15,6 +15,7 @@ import {
 } from "../../lib/client.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import type { BookingSummary } from "./confirm.tsx"
+import { loadDraft, saveDraft } from "./draft.ts"
 import enMessages from "./en.json" with { type: "json" }
 
 const t = featureTranslator(arMessages, enMessages)
@@ -35,9 +36,11 @@ type Props = {
   readonly onSelectSlot?: (summary: BookingSummary) => void
   // Set when the patient comes back to pick another time.
   readonly resume?: BookingSummary | undefined
-  // The chosen time was taken while the patient was typing.
-  readonly notice?: "slotTaken" | undefined
+  // slotTaken: the time went while the patient was typing. The others explain
+  // why a refreshed page came back to an earlier question.
+  readonly notice?: PickerNotice | undefined
 }
+export type PickerNotice = "slotTaken" | "restoreSlot" | "restoreChanged"
 
 export const pickerCatalogKey = (slug: string) =>
   ["public-booking", slug, "catalog"] as const
@@ -66,6 +69,41 @@ export const noSlots = (
 // The start is what a patient comes for; the service already says how long.
 export const slotLabel = (startsAt: string, locale: Locale) =>
   formatCairoTime12(startsAt, locale)
+
+// A question with one possible answer is not asked.
+export const onlyId = (rows: readonly { readonly id: string }[]) =>
+  rows.length === 1 ? (rows[0]?.id ?? "") : ""
+const localName = (
+  row: booking.PublicClinic["services"][number],
+  locale: Locale,
+) => (locale === "en" ? (row.nameEn ?? row.nameAr) : row.nameAr)
+
+// Undefined when the clinic no longer offers one of the choices.
+export function bookingSummary(
+  clinic: booking.PublicClinic,
+  ids: Pick<Selection, "branchId" | "serviceId" | "providerId" | "startsAt">,
+  locale: Locale,
+): BookingSummary | undefined {
+  const branch = clinic.branches.find((row) => row.id === ids.branchId)
+  const service = clinic.services.find((row) => row.id === ids.serviceId)
+  const provider = eligibleProviders(clinic, ids.serviceId).find(
+    (row) => row.id === ids.providerId,
+  )
+  if (!branch || !service || !provider) return undefined
+  return {
+    clinicName: clinic.name,
+    branchId: branch.id,
+    branchName: branch.name,
+    providerId: provider.id,
+    providerName: provider.name,
+    serviceId: service.id,
+    serviceName: localName(service, locale),
+    durationMin: service.durationMin,
+    pricePiastres: service.pricePiastres,
+    depositPiastres: clinic.depositPiastres,
+    startsAt: ids.startsAt,
+  }
+}
 
 // The questions this clinic asks, then the patient's own details.
 export function bookingSteps(clinic: booking.PublicClinic) {
@@ -181,9 +219,23 @@ export function BookingPicker({
   resume,
   notice,
 }: Props) {
+  const fromDraft = (): Selection => {
+    const empty = emptyPickerSelection(slug)
+    const saved = loadDraft(slug)
+    return saved === null
+      ? empty
+      : {
+          slug,
+          date: saved.date || empty.date,
+          branchId: saved.branchId,
+          serviceId: saved.serviceId,
+          providerId: saved.providerId,
+          startsAt: "",
+        }
+  }
   const [stored, setStored] = useState<Selection>(() =>
     resume === undefined
-      ? emptyPickerSelection(slug)
+      ? fromDraft()
       : {
           slug,
           date: cairoDate(resume.startsAt),
@@ -193,8 +245,8 @@ export function BookingPicker({
           startsAt: "",
         },
   )
-  if (stored.slug !== slug) setStored(emptyPickerSelection(slug))
-  const current = stored.slug === slug ? stored : emptyPickerSelection(slug)
+  if (stored.slug !== slug) setStored(fromDraft())
+  const current = stored.slug === slug ? stored : fromDraft()
   const catalog = useQuery({
     queryKey: pickerCatalogKey(slug),
     queryFn: ({ signal }) => getPublicClinic(slug, signal),
@@ -203,15 +255,12 @@ export function BookingPicker({
   const clinic = catalog.data
   const service = clinic?.services.find((row) => row.id === current.serviceId)
   const providers = clinic ? eligibleProviders(clinic, current.serviceId) : []
-  // A question with one possible answer is not asked.
-  const only = (rows: readonly { readonly id: string }[]) =>
-    rows.length === 1 ? (rows[0]?.id ?? "") : ""
   const branchId = clinic?.branches.some((row) => row.id === current.branchId)
     ? current.branchId
-    : only(clinic?.branches ?? [])
+    : onlyId(clinic?.branches ?? [])
   const providerId = providers.some((row) => row.id === current.providerId)
     ? current.providerId
-    : only(providers)
+    : onlyId(providers)
   const selection = { ...current, branchId, providerId }
   const ready = Boolean(branchId && service && providerId)
   const step: Step = !branchId
@@ -231,8 +280,12 @@ export function BookingPicker({
   const loading = ready && query.isPending
   const failed = ready && query.isError
   const empty = noSlots(ready, query.isPending, query.isError, slots.length)
-  const set = (patch: Partial<Selection>) =>
-    setStored({ ...selection, ...patch, startsAt: "" })
+  const set = (patch: Partial<Selection>) => {
+    const next = { ...selection, ...patch, startsAt: "" }
+    setStored(next)
+    const { slug: _, ...fields } = next
+    saveDraft(slug, fields)
+  }
   // Focus follows the next question, but the page does not steal it on load.
   const question = useRef<HTMLHeadingElement>(null)
   const answered = useRef(false)
@@ -263,7 +316,7 @@ export function BookingPicker({
       </Frame>
     )
   const serviceName = (row: booking.PublicClinic["services"][number]) =>
-    locale === "en" ? (row.nameEn ?? row.nameAr) : row.nameAr
+    localName(row, locale)
   const price = (piastres: number) => (
     <bdi dir="ltr">{formatEgp(piastres, locale)}</bdi>
   )
@@ -306,20 +359,17 @@ export function BookingPicker({
   }
 
   const pickTime = (startsAt: string) => {
-    if (!branch || !provider || !service) return
-    onSelectSlot?.({
-      clinicName: clinic.name,
-      branchId: branch.id,
-      branchName: branch.name,
-      providerId: provider.id,
-      providerName: provider.name,
-      serviceId: service.id,
-      serviceName: serviceName(service),
-      durationMin: service.durationMin,
-      pricePiastres: service.pricePiastres,
-      depositPiastres: clinic.depositPiastres,
+    const summary = bookingSummary(clinic, { ...selection, startsAt }, locale)
+    if (!summary) return
+    const { date } = selection
+    saveDraft(slug, {
+      date,
+      branchId,
+      providerId,
       startsAt,
+      serviceId: summary.serviceId,
     })
+    onSelectSlot?.(summary)
   }
 
   const steps = bookingSteps(clinic)
@@ -338,8 +388,12 @@ export function BookingPicker({
       )}
       {notice === undefined ? null : (
         <p
-          role="alert"
-          className="rounded-lg bg-warn-soft px-4 py-3 font-semibold text-warn"
+          role={notice === "slotTaken" ? "alert" : "status"}
+          className={
+            notice === "slotTaken"
+              ? "rounded-lg bg-warn-soft px-4 py-3 font-semibold text-warn"
+              : "text-sm text-muted"
+          }
         >
           {t(locale, notice)}
         </p>

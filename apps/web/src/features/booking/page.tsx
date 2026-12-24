@@ -1,16 +1,25 @@
-import { featureTranslator, type Locale } from "@clinic-os/i18n"
-import type { PublicBookingReceipt } from "@clinic-os/shared/booking"
+import { featureTranslator, type Locale, translate } from "@clinic-os/i18n"
+import type * as booking from "@clinic-os/shared/booking"
+import { cairoDate } from "@clinic-os/shared/free-slots"
+import { Button } from "@clinic-os/ui/controls"
 import { useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import arMessages from "./ar.json" with { type: "json" }
 import { BookingConfirmation, type BookingSummary } from "./confirm.tsx"
+import { clearDraft, loadDraft, type SavedBooking, saveDraft } from "./draft.ts"
 import enMessages from "./en.json" with { type: "json" }
 import { BookingManage } from "./manage.tsx"
 import {
   BookingPicker,
   bookingSteps,
+  bookingSummary,
+  eligibleProviders,
   getPublicClinic,
+  getPublicSlots,
+  onlyId,
+  type PickerNotice,
   pickerCatalogKey,
+  pickerSlotsKey,
   StepProgress,
 } from "./picker.tsx"
 
@@ -45,6 +54,14 @@ export function BookingBrand({
   )
 }
 
+const noIds = {
+  date: "",
+  branchId: "",
+  serviceId: "",
+  providerId: "",
+  startsAt: "",
+}
+
 // The task is the one main heading, on every step.
 function BookingHeading({ locale, slug }: BookingPageProps) {
   const clinic = useClinic(slug)
@@ -58,16 +75,112 @@ function BookingHeading({ locale, slug }: BookingPageProps) {
   )
 }
 
-export function BookingPage({ locale, slug }: BookingPageProps) {
+// Checks a saved draft against what the clinic offers now. Choices that are
+// gone are dropped, so the picker asks that question again.
+export function checkDraft(
+  saved: SavedBooking,
+  clinic: booking.PublicClinic,
+  today: string,
+) {
+  const next = { ...saved }
+  const has = (rows: readonly { readonly id: string }[], id: string) =>
+    rows.some((row) => row.id === id)
+  if (next.branchId && !has(clinic.branches, next.branchId)) next.branchId = ""
+  if (next.serviceId && !has(clinic.services, next.serviceId))
+    next.serviceId = next.providerId = ""
+  if (
+    next.providerId &&
+    !has(eligibleProviders(clinic, next.serviceId), next.providerId)
+  )
+    next.providerId = ""
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(next.date) || next.date < today)
+    next.date = today
+  const changed =
+    next.branchId !== saved.branchId ||
+    next.serviceId !== saved.serviceId ||
+    next.providerId !== saved.providerId ||
+    (saved.date !== "" && next.date !== saved.date)
+  next.branchId ||= onlyId(clinic.branches)
+  next.providerId ||= onlyId(eligibleProviders(clinic, next.serviceId))
+  const complete = next.branchId && next.serviceId && next.providerId
+  if (changed || !complete) next.startsAt = ""
+  const dropped = changed || (saved.startsAt !== "" && next.startsAt === "")
+  const notice: PickerNotice | undefined = dropped
+    ? "restoreChanged"
+    : undefined
+  return { draft: next, notice }
+}
+
+// The last check: the chosen time must still be free.
+export function restoreTime(
+  draft: SavedBooking,
+  clinic: booking.PublicClinic,
+  available: booking.PublicSlotsResponse["available"],
+  locale: Locale,
+) {
+  return available.some((row) => row.startsAt === draft.startsAt)
+    ? bookingSummary(clinic, draft, locale)
+    : undefined
+}
+
+export function BookingPage(props: BookingPageProps) {
+  return <BookingFlow key={props.slug} {...props} />
+}
+
+function BookingFlow({ locale, slug }: BookingPageProps) {
+  // Read once: non-null until the saved booking has been checked.
+  const [saved, setSaved] = useState(() => loadDraft(slug))
+  const [notice, setNotice] = useState<PickerNotice | undefined>(undefined)
   const [summary, setSummary] = useState<BookingSummary | null>(null)
   const [resume, setResume] = useState<BookingSummary | undefined>(undefined)
-  const [taken, setTaken] = useState(false)
-  const [receipt, setReceipt] = useState<PublicBookingReceipt | null>(null)
+  const [receipt, setReceipt] = useState<booking.PublicBookingReceipt | null>(
+    null,
+  )
   const clinic = useClinic(slug)
   const total = clinic === undefined ? 0 : bookingSteps(clinic).length
 
+  const checked =
+    saved && clinic
+      ? checkDraft(saved, clinic, cairoDate(new Date().toISOString()))
+      : undefined
+  const wanted = checked?.draft.startsAt ? checked.draft : undefined
+  const slotQuery = { ...noIds, ...wanted, slug }
+  const slots = useQuery({
+    queryKey: pickerSlotsKey(slug, slotQuery),
+    queryFn: ({ signal }) => getPublicSlots(slug, slotQuery, signal),
+    enabled: wanted !== undefined,
+    retry: false,
+  })
+  const available = slots.data?.available
+
+  useEffect(() => {
+    if (!checked || !clinic || (wanted && !available)) return
+    const restored =
+      wanted && available
+        ? restoreTime(wanted, clinic, available, locale)
+        : undefined
+    saveDraft(slug, {
+      ...checked.draft,
+      startsAt: restored?.startsAt ?? "",
+    })
+    setSummary(restored ?? null)
+    setNotice(wanted && !restored ? "restoreSlot" : checked.notice)
+    setSaved(null)
+  }, [checked, clinic, wanted, available, locale, slug])
+
   const step =
-    receipt && summary ? (
+    saved && wanted && slots.isError ? (
+      <div className="mx-auto w-full max-w-xl space-y-3">
+        <p role="alert">{translate(locale, "errors.internal")}</p>
+        <Button onClick={() => void slots.refetch()}>
+          {t(locale, "retry")}
+        </Button>
+      </div>
+    ) : saved && clinic ? (
+      <p role="status" className="mx-auto w-full max-w-xl">
+        {translate(locale, "services.loading")}
+      </p>
+    ) : receipt && summary ? (
       <BookingManage
         locale={locale}
         slug={slug}
@@ -75,6 +188,7 @@ export function BookingPage({ locale, slug }: BookingPageProps) {
         summary={summary}
         onReceipt={setReceipt}
         onNewBooking={() => {
+          clearDraft(slug)
           setReceipt(null)
           setSummary(null)
           setResume(undefined)
@@ -87,7 +201,8 @@ export function BookingPage({ locale, slug }: BookingPageProps) {
         summary={summary}
         onReceipt={setReceipt}
         onReselect={(reason) => {
-          setTaken(reason === "slotTaken")
+          saveDraft(slug, { startsAt: "" })
+          setNotice(reason)
           setResume(summary)
           setSummary(null)
         }}
@@ -97,9 +212,9 @@ export function BookingPage({ locale, slug }: BookingPageProps) {
         locale={locale}
         slug={slug}
         resume={resume}
-        notice={taken ? "slotTaken" : undefined}
+        notice={notice}
         onSelectSlot={(next) => {
-          setTaken(false)
+          setNotice(undefined)
           setSummary(next)
         }}
       />

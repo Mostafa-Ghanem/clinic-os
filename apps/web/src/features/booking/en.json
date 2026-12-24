@@ -18,5 +18,7 @@
   "change": "Change",
   "minutes": "min",
   "noDoctor": "No doctor takes this service now. Choose another service.",
-  "slotTaken": "This time is no longer available. Choose another time."
+  "slotTaken": "This time is no longer available. Choose another time.",
+  "restoreSlot": "The time you chose is no longer available. Choose another time.",
+  "restoreChanged": "Some of your earlier choices are no longer available. Please choose again."
 }

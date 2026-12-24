@@ -15,6 +15,7 @@ import { Code } from "../../lib/text.tsx"
 import { normalizeMobile } from "../patients/form.tsx"
 import arMessages from "./confirm/ar.json" with { type: "json" }
 import enMessages from "./confirm/en.json" with { type: "json" }
+import { clearDraft, loadDraft, saveDraft } from "./draft.ts"
 
 const t = featureTranslator(arMessages, enMessages)
 type Key = keyof typeof arMessages
@@ -75,15 +76,19 @@ export const requestChallenge = async (
       }),
     },
   )
-export const submitOnlineBooking = (
+export const submitOnlineBooking = async (
   slug: string,
   input: booking.PublicBookingRequest,
-) =>
-  apiRequest(
+) => {
+  const receipt = await apiRequest(
     `${path(slug)}/bookings`,
     envelope(booking.publicBookingReceiptSchema),
     { method: "POST", body: booking.publicBookingRequestSchema.parse(input) },
   )
+  // Booked: the saved draft must not offer to book it again.
+  clearDraft(slug)
+  return receipt
+}
 // Patients type 010…; the server takes +2010….
 export const patientPhone = (text: string) =>
   booking.bookingChallengeRequestSchema.safeParse({
@@ -125,11 +130,14 @@ export function BookingConfirmation({
   onReselect,
   botToken,
 }: Props) {
-  const [draft, setDraft] = useState<Draft>({
-    fullName: "",
-    phoneE164: "",
-    code: "",
-    reminderOptIn: false,
+  const [draft, setDraft] = useState<Draft>(() => {
+    const saved = loadDraft(slug)
+    return {
+      fullName: saved?.fullName ?? "",
+      phoneE164: saved?.phoneE164 ?? "",
+      code: "",
+      reminderOptIn: saved?.reminderOptIn ?? false,
+    }
   })
   const [challenge, setChallenge] =
     useState<booking.BookingChallengeResponse | null>(null)
@@ -143,8 +151,11 @@ export function BookingConfirmation({
   const locked = useRef(false)
   const requestVersion = useRef(0)
   const errorRef = useRef<HTMLParagraphElement>(null)
-  const update = (patch: Partial<Draft>) =>
+  const update = (patch: Partial<Draft>) => {
     setDraft((value) => ({ ...value, ...patch }))
+    const { code: _, ...details } = patch
+    if (Object.keys(details).length > 0) saveDraft(slug, details)
+  }
   useEffect(() => {
     if (challenge) {
       const id = window.setInterval(() => setNow(Date.now()), 1000)
