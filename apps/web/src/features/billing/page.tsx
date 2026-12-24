@@ -20,7 +20,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { type FormEvent, type ReactNode, useRef, useState } from "react"
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import {
   ApiError,
   formatCairoDateTime,
@@ -942,23 +948,51 @@ export function CorrectionPanel({
   const queryClient = useQueryClient()
   const t = (key: BillingKey) => billingT(locale, key)
   const [reason, setReason] = useState("")
+  // Part of it refunded already: the next amount is typed, never offered.
   const [amount, setAmount] = useState(
-    target.kind === "refund"
-      ? piastresToInput(
-          target.payment.amountPiastres - target.payment.refundedPiastres,
-        )
+    target.kind === "refund" && target.payment.refundedPiastres === 0
+      ? piastresToInput(target.payment.amountPiastres)
       : "",
   )
   const [reviewing, setReviewing] = useState(false)
   const intent = useRef<IntentKey | null>(null)
   const inFlight = useRef(false)
   const refundAmount = target.kind === "refund" ? parseAmount(amount) : null
-  const remaining =
+  // Asked of the server each time: an earlier refund may have gone through
+  // although its answer never arrived.
+  const paymentId = target.kind === "refund" ? target.payment.id : ""
+  const latest = useQuery({
+    queryKey: ["billing", clinicId, "refund-check", patientId, paymentId],
+    queryFn: ({ signal }) => getReceipt(clinicId, patientId, paymentId, signal),
+    enabled: target.kind === "refund",
+    staleTime: 0,
+    gcTime: 0,
+  })
+  const known =
+    target.kind !== "refund" ||
+    (latest.data !== undefined && !latest.isFetching && !latest.isError)
+  const refunded =
     target.kind === "refund"
-      ? target.payment.amountPiastres - target.payment.refundedPiastres
+      ? (latest.data?.payment.refundedPiastres ??
+        target.payment.refundedPiastres)
       : 0
+  const remaining =
+    target.kind === "refund" ? target.payment.amountPiastres - refunded : 0
+  const [unanswered, setUnanswered] = useState(false)
+  const shownRefunded = useRef(
+    target.kind === "refund" ? target.payment.refundedPiastres : 0,
+  )
+  useEffect(() => {
+    if (refunded === shownRefunded.current) return
+    shownRefunded.current = refunded
+    setAmount("")
+    setReviewing(false)
+  }, [refunded])
   const refundValid =
-    refundAmount !== null && refundAmount > 0 && refundAmount <= remaining
+    known &&
+    refundAmount !== null &&
+    refundAmount > 0 &&
+    refundAmount <= remaining
   const reasonText = reason.trim()
 
   // A cash refund needs the actor's open drawer in the original branch.
@@ -1001,6 +1035,11 @@ export function CorrectionPanel({
     },
     onError: () => {
       invalidateBilling(queryClient, clinicId)
+      if (target.kind !== "refund") return
+      // Back to the start: the refunded amount is read again and looked at.
+      setUnanswered(true)
+      setReviewing(false)
+      setAmount("")
     },
     onSettled: () => {
       inFlight.current = false
@@ -1032,6 +1071,34 @@ export function CorrectionPanel({
   return (
     <form ref={focusFirstField} onSubmit={confirm} className="mt-4 space-y-3">
       {facts}
+      {target.kind !== "refund" ? null : latest.isError ? (
+        <div role="alert" className="space-y-2 text-danger">
+          <p>{t("refundCheckFailed")}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void latest.refetch()}
+          >
+            {t("retry")}
+          </Button>
+        </div>
+      ) : !known ? (
+        <p role="status">{t("refundChecking")}</p>
+      ) : null}
+      {target.kind === "refund" && refunded > 0 ? (
+        <p role="status" className="font-semibold text-warn">
+          {t("alreadyRefunded")}{" "}
+          <bdi dir="ltr">{formatEgp(refunded, locale)}</bdi>
+          {" · "}
+          {t("leftToRefund")}{" "}
+          <bdi dir="ltr">{formatEgp(remaining, locale)}</bdi>
+        </p>
+      ) : null}
+      {unanswered ? (
+        <p role="alert" className="text-warn">
+          {t("refundUnanswered")}
+        </p>
+      ) : null}
       {target.kind === "refund" ? (
         <Input
           label={t("amount")}

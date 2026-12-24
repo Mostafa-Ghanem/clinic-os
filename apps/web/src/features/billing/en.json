@@ -70,5 +70,10 @@
   "newFeeConfirm": "I checked: this is a new fee, not one already recorded",
   "visitRecorded": "The fee for this visit is already recorded",
   "comingFailed": "Coming visits could not be read, so the fee cannot be linked to one now",
-  "chargeDone": "Recorded a charge of"
+  "chargeDone": "Recorded a charge of",
+  "alreadyRefunded": "Already refunded from this payment:",
+  "leftToRefund": "Left:",
+  "refundChecking": "Checking what was already refunded",
+  "refundCheckFailed": "The refunded amount could not be checked, so nothing can be refunded now",
+  "refundUnanswered": "The refund was not confirmed. Check the refunded amount before trying again."
 }
