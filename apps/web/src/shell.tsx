@@ -5,7 +5,12 @@ import { Icon } from "@clinic-os/ui/icons"
 import type { ReactNode } from "react"
 import { useEffect, useState } from "react"
 import { saveLocale } from "./locale.ts"
-import { AccountMenu, StaffTabs, useSelectedMembership } from "./staff-bar.tsx"
+import {
+  AccountMenu,
+  StaffSearch,
+  StaffTabs,
+  useSelectedMembership,
+} from "./staff-bar.tsx"
 import { toggleTheme } from "./theme.ts"
 
 export type Section = "doctor" | "reception" | "booking" | "account"
@@ -104,10 +109,11 @@ export function Shell({
             <span className="brand">{translate(activeLocale, "app.name")}</span>
           )}
           {staff ? <StaffTabs locale={activeLocale} /> : null}
+          {staff ? <StaffSearch locale={activeLocale} /> : null}
           <Button
             variant="ghost"
             lang={other}
-            className="flex-none wide:ms-auto"
+            className={staff ? "flex-none" : "flex-none wide:ms-auto"}
             onClick={() => {
               if (onLocale === undefined) {
                 changeLocale(other, setActiveLocale)

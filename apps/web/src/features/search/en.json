@@ -1,0 +1,17 @@
+{
+  "open": "Search",
+  "title": "Quick search",
+  "close": "Close",
+  "label": "Type what you are looking for",
+  "hintSections": "Find a section",
+  "hintPatients": "Find a section, or a patient by name or phone number",
+  "hintMedical": "Find a section, a patient or a medicine",
+  "sections": "Sections",
+  "patients": "Patients",
+  "drugs": "Medicines (sample list)",
+  "drugNote": "Medicines come from a sample list. To add one, search inside the prescription.",
+  "searching": "Searching",
+  "none": "No results",
+  "patientsFailed": "Could not search patients.",
+  "drugsFailed": "Could not search medicines."
+}

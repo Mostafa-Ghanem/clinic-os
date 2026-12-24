@@ -16,6 +16,7 @@ import {
   signOutStaff,
   useStaffSession,
 } from "./clinic-session.tsx"
+import { Search } from "./features/search/dialog.tsx"
 import { ApiError } from "./lib/client.ts"
 import {
   isCurrent,
@@ -75,6 +76,13 @@ export function StaffTabs({ locale }: { readonly locale: Locale }) {
         {translate(locale, "nav.more")}
       </a>
     </nav>
+  )
+}
+
+export function StaffSearch({ locale }: { readonly locale: Locale }) {
+  const membership = useSelectedMembership()
+  return membership === null ? null : (
+    <Search locale={locale} membership={membership} />
   )
 }
 
