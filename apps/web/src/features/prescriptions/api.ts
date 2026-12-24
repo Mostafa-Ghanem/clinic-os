@@ -75,22 +75,6 @@ export function putPrescription(
   )
 }
 
-// The server also sends form, strength and registration number, which the
-// strict shared schema rejects. Only the fields this screen shows are checked.
-const drugSearchResponse: ResponseSchema<DrugList> = {
-  parse(input: unknown): DrugList {
-    const body = input as { readonly data?: readonly Partial<DrugOption>[] }
-    return drugListSchema.parse({
-      ...body,
-      data: body.data?.map(({ id, nameAr, nameEn }) => ({
-        id,
-        nameAr,
-        nameEn,
-      })),
-    })
-  },
-}
-
 export function searchDrugs(
   clinicId: string,
   query: { readonly q: string; readonly page?: number },
@@ -103,7 +87,7 @@ export function searchDrugs(
   })
   return apiRequest(
     `/v1/clinics/${encodeURIComponent(clinicId)}/drugs?${params.toString()}`,
-    drugSearchResponse,
+    drugListSchema,
     { signal },
   )
 }
