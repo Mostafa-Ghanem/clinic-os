@@ -766,8 +766,8 @@ function Figure({
   return (
     <div>
       <dt className="text-sm text-muted">{label}</dt>
-      <dd dir="ltr" className="text-start font-semibold">
-        {children}
+      <dd className="font-semibold">
+        <bdi dir="ltr">{children}</bdi>
       </dd>
     </div>
   )

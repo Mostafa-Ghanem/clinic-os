@@ -591,15 +591,25 @@ function CashboxScreen({
                 </div>
                 <div>
                   <dt className="text-sm text-muted">{t("opening")}</dt>
-                  <dd dir="ltr">{signed(openBox.openingPiastres, locale)}</dd>
+                  <dd>
+                    <bdi dir="ltr">
+                      {signed(openBox.openingPiastres, locale)}
+                    </bdi>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted">{t("expected")}</dt>
-                  <dd dir="ltr">{signed(openBox.expectedPiastres, locale)}</dd>
+                  <dd>
+                    <bdi dir="ltr">
+                      {signed(openBox.expectedPiastres, locale)}
+                    </bdi>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted">{t("counted")}</dt>
-                  <dd dir="ltr">—</dd>
+                  <dd>
+                    <bdi dir="ltr">—</bdi>
+                  </dd>
                 </div>
               </dl>
             )}
@@ -729,24 +739,30 @@ function CashboxScreen({
                 <dl className="grid gap-4 sm:grid-cols-4">
                   <div>
                     <dt className="text-sm text-muted">{t("expected")}</dt>
-                    <dd dir="ltr">
-                      {signed(closedNow.expectedPiastres, locale)}
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(closedNow.expectedPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("counted")}</dt>
-                    <dd dir="ltr">
-                      {closedNow.countedPiastres === null
-                        ? "—"
-                        : signed(closedNow.countedPiastres, locale)}
+                    <dd>
+                      <bdi dir="ltr">
+                        {closedNow.countedPiastres === null
+                          ? "—"
+                          : signed(closedNow.countedPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("difference")}</dt>
-                    <dd dir="ltr">
-                      {closedNow.differencePiastres === null
-                        ? "—"
-                        : signed(closedNow.differencePiastres, locale)}
+                    <dd>
+                      <bdi dir="ltr">
+                        {closedNow.differencePiastres === null
+                          ? "—"
+                          : signed(closedNow.differencePiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                 </dl>
@@ -780,38 +796,54 @@ function CashboxScreen({
                 <dl className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <dt className="text-sm text-muted">{t("cashPayments")}</dt>
-                    <dd dir="ltr">
-                      {signed(report.cashPaymentPiastres, locale)}
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.cashPaymentPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("cashRefunds")}</dt>
-                    <dd dir="ltr">
-                      {signed(report.cashRefundPiastres, locale)}
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.cashRefundPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("expenses")}</dt>
-                    <dd dir="ltr">{signed(report.expensePiastres, locale)}</dd>
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.expensePiastres, locale)}
+                      </bdi>
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("net")}</dt>
-                    <dd dir="ltr">
-                      {signed(report.netCashMovementPiastres, locale)}
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.netCashMovementPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("opened")}</dt>
-                    <dd dir="ltr">{report.openedCount}</dd>
+                    <dd>
+                      <bdi dir="ltr">{report.openedCount}</bdi>
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("closed")}</dt>
-                    <dd dir="ltr">{report.closedCount}</dd>
+                    <dd>
+                      <bdi dir="ltr">{report.closedCount}</bdi>
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted">{t("difference")}</dt>
-                    <dd dir="ltr">
-                      {signed(report.closedDifferencePiastres, locale)}
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.closedDifferencePiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                 </dl>
@@ -872,26 +904,32 @@ function CashboxScreen({
                           <dt className="text-sm text-muted">
                             {t("expected")}
                           </dt>
-                          <dd dir="ltr">
-                            {signed(drawer.expectedPiastres, locale)}
+                          <dd>
+                            <bdi dir="ltr">
+                              {signed(drawer.expectedPiastres, locale)}
+                            </bdi>
                           </dd>
                         </div>
                         <div>
                           <dt className="text-sm text-muted">{t("counted")}</dt>
-                          <dd dir="ltr">
-                            {drawer.countedPiastres === null
-                              ? "—"
-                              : signed(drawer.countedPiastres, locale)}
+                          <dd>
+                            <bdi dir="ltr">
+                              {drawer.countedPiastres === null
+                                ? "—"
+                                : signed(drawer.countedPiastres, locale)}
+                            </bdi>
                           </dd>
                         </div>
                         <div>
                           <dt className="text-sm text-muted">
                             {t("difference")}
                           </dt>
-                          <dd dir="ltr">
-                            {drawer.differencePiastres === null
-                              ? "—"
-                              : signed(drawer.differencePiastres, locale)}
+                          <dd>
+                            <bdi dir="ltr">
+                              {drawer.differencePiastres === null
+                                ? "—"
+                                : signed(drawer.differencePiastres, locale)}
+                            </bdi>
                           </dd>
                         </div>
                       </dl>
