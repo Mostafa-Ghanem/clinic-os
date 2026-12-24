@@ -1,7 +1,7 @@
 import type { Locale } from "@clinic-os/i18n"
 import { featureTranslator } from "@clinic-os/i18n"
 import { Button, cx } from "@clinic-os/ui/controls"
-import { useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { PatientHistory } from "../history/history.tsx"
 import type { PatientShell } from "../patients/file.tsx"
@@ -31,6 +31,11 @@ export function VisitWorkspace(props: WorkspaceProps) {
   const { locale, shell, clinicId, patientId, visitId, membership } = props
   const [pane, setPane] = useState<"visit" | "history">("visit")
   const [rxUnsaved, setRxUnsaved] = useState(false)
+  const rxSave = useRef<() => Promise<boolean>>(async () => false)
+  const takeSave = useCallback((save: () => Promise<boolean>) => {
+    rxSave.current = save
+  }, [])
+  const savePrescription = useCallback(() => rxSave.current(), [])
   const base = patientSectionHref(
     shell,
     patientId,
@@ -88,6 +93,7 @@ export function VisitWorkspace(props: WorkspaceProps) {
             visitId={visitId}
             membership={membership}
             prescriptionUnsaved={rxUnsaved}
+            savePrescription={savePrescription}
           >
             {canAccessPrescription(membership, clinicId) ? (
               <div className="border-t border-line pt-4">
@@ -100,6 +106,7 @@ export function VisitWorkspace(props: WorkspaceProps) {
                   printHref={`${base}/prescription/print`}
                   onUnsavedChange={setRxUnsaved}
                   warnOnLeave={false}
+                  onSaveReady={takeSave}
                 />
               </div>
             ) : null}

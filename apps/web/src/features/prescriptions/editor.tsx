@@ -409,6 +409,17 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
   }
 }
 
+// True when nothing on screen is left out of the saved prescription.
+export async function savePrescriptionNow(
+  controller: Pick<
+    ReturnType<typeof createPrescriptionController>,
+    "save" | "getSnapshot"
+  >,
+): Promise<boolean> {
+  await controller.save()
+  return !hasUnsavedPrescription(controller.getSnapshot())
+}
+
 export type PrescriptionEditorProps = {
   readonly locale: Locale
   readonly clinicId: string
@@ -421,6 +432,8 @@ export type PrescriptionEditorProps = {
   readonly onUnsavedChange?: ((unsaved: boolean) => void) | undefined
   // Off where the page around it already asks before leaving.
   readonly warnOnLeave?: boolean | undefined
+  // Hands the page a way to save, for ending the visit.
+  readonly onSaveReady?: ((save: () => Promise<boolean>) => void) | undefined
 }
 
 function itemDrugDisplay(
@@ -444,6 +457,7 @@ export function PrescriptionEditor({
   printHref,
   onUnsavedChange,
   warnOnLeave = true,
+  onSaveReady,
 }: PrescriptionEditorProps) {
   const queryClient = useQueryClient()
   const allowed = canAccessPrescription(membership, clinicId)
@@ -504,6 +518,7 @@ export function PrescriptionEditor({
         printHref={printHref}
         onUnsavedChange={onUnsavedChange}
         warnOnLeave={warnOnLeave}
+        onSaveReady={onSaveReady}
       />
     </>
   )
@@ -542,7 +557,9 @@ function PrescriptionForm({
   printHref,
   onUnsavedChange,
   warnOnLeave,
+  onSaveReady,
 }: {
+  readonly onSaveReady: PrescriptionEditorProps["onSaveReady"]
   readonly warnOnLeave: boolean
   readonly onUnsavedChange: ((unsaved: boolean) => void) | undefined
   readonly printHref: string | undefined
@@ -587,6 +604,10 @@ function PrescriptionForm({
 
   const unsaved = hasUnsavedPrescription(snap)
   useEffect(() => onUnsavedChange?.(unsaved), [unsaved, onUnsavedChange])
+  useEffect(
+    () => onSaveReady?.(() => savePrescriptionNow(controller)),
+    [controller, onSaveReady],
+  )
   useEffect(
     () =>
       registerUnsaved(() => hasUnsavedPrescription(controller.getSnapshot())),

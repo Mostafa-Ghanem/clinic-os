@@ -36,5 +36,11 @@
   "prescriptionUnsaved": "الروشتة لم تُحفظ بعد",
   "paneVisit": "الزيارة الحالية",
   "paneHistory": "السجل",
-  "panes": "الزيارة أو السجل"
+  "panes": "الزيارة أو السجل",
+  "endUnsavedTitle": "الروشتة لم تُحفظ",
+  "endUnsavedText": "إذا أنهيت الكشف الآن خرج المريض بدون ما كتبته في الروشتة",
+  "saveAndEnd": "احفظ وأنهِ الكشف",
+  "endWithoutSaving": "أنهِ بدون حفظ",
+  "keepEditing": "تابع التعديل",
+  "endSaveFailed": "لم تُحفظ الروشتة، فلم ينتهِ الكشف"
 }

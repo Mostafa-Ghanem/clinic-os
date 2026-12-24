@@ -4,7 +4,9 @@ import type { Appointment } from "@clinic-os/shared/appointments"
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import type { Visit } from "@clinic-os/shared/visits"
 import { Button } from "@clinic-os/ui/controls"
+import { Dialog } from "@clinic-os/ui/overlays"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 import { ApiError, formatCairoTime } from "../../lib/client.ts"
 import {
   getAppointment,
@@ -83,6 +85,15 @@ export async function startVisit(
   })
 }
 
+export async function saveThenEnd(
+  save: () => Promise<boolean>,
+  end: () => void,
+): Promise<boolean> {
+  const saved = await save()
+  if (saved) end()
+  return saved
+}
+
 const takeFocus = (node: HTMLElement | null) => node?.focus()
 
 // States the visit's appointment and ends it, which takes the patient off the
@@ -92,7 +103,12 @@ export function VisitAppointment({
   clinicId,
   appointmentId,
   editable,
+  unsavedPrescription,
 }: {
+  // Set while the prescription holds something unsaved.
+  readonly unsavedPrescription?:
+    | { readonly save: () => Promise<boolean> }
+    | undefined
   readonly locale: Locale
   readonly clinicId: string
   readonly appointmentId: string
@@ -112,6 +128,8 @@ export function VisitAppointment({
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["appointments", clinicId] }),
   })
+  const [asking, setAsking] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const error = finish.error ?? query.error
   const appointment = query.data
   return (
@@ -138,15 +156,55 @@ export function VisitAppointment({
           )}
         </span>
       )}
+      {saveFailed && unsavedPrescription !== undefined ? (
+        <span role="alert" className="text-danger">
+          {visitT(locale, "endSaveFailed")}
+        </span>
+      ) : null}
       {editable && appointment?.status === "in_room" ? (
         <Button
           size="big"
           disabled={finish.isPending}
-          onClick={() => finish.mutate()}
+          onClick={() => {
+            setSaveFailed(false)
+            if (unsavedPrescription === undefined) finish.mutate()
+            else setAsking(true)
+          }}
         >
           {calendarT(locale, "finish")}
         </Button>
       ) : null}
+      <Dialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={visitT(locale, "endUnsavedTitle")}
+        description={visitT(locale, "endUnsavedText")}
+        closeLabel={visitT(locale, "keepEditing")}
+        focusClose
+      >
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={() => {
+              setAsking(false)
+              if (unsavedPrescription === undefined) return
+              void saveThenEnd(unsavedPrescription.save, () =>
+                finish.mutate(),
+              ).then((saved) => setSaveFailed(!saved))
+            }}
+          >
+            {visitT(locale, "saveAndEnd")}
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setAsking(false)
+              finish.mutate()
+            }}
+          >
+            {visitT(locale, "endWithoutSaving")}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   )
 }

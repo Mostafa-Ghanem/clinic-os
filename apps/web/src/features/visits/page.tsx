@@ -742,6 +742,7 @@ export type VisitEditorProps = {
   // Drawn under the notes and above "end visit": the prescription.
   readonly children?: ReactNode
   readonly prescriptionUnsaved?: boolean
+  readonly savePrescription?: (() => Promise<boolean>) | undefined
 }
 
 function RouterNavigationBlocker({
@@ -794,6 +795,7 @@ export function VisitEditor({
   onSwitchClinic,
   children,
   prescriptionUnsaved = false,
+  savePrescription,
 }: VisitEditorProps) {
   const queryClient: QueryClient = useQueryClient()
   const view = visitViewForMembership(membership, clinicId)
@@ -911,6 +913,11 @@ export function VisitEditor({
             clinicId={clinicId}
             appointmentId={visit.appointmentId}
             editable={editable}
+            unsavedPrescription={
+              prescriptionUnsaved && savePrescription !== undefined
+                ? { save: savePrescription }
+                : undefined
+            }
           />
         </div>
       )}

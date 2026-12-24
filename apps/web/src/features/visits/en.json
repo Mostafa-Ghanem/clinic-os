@@ -36,5 +36,11 @@
   "prescriptionUnsaved": "The prescription is not saved yet",
   "paneVisit": "Current visit",
   "paneHistory": "History",
-  "panes": "Visit or history"
+  "panes": "Visit or history",
+  "endUnsavedTitle": "The prescription is not saved",
+  "endUnsavedText": "If you finish now, the patient leaves without what you typed in the prescription",
+  "saveAndEnd": "Save and finish visit",
+  "endWithoutSaving": "Finish without saving",
+  "keepEditing": "Keep editing",
+  "endSaveFailed": "The prescription was not saved, so the visit is still open"
 }
