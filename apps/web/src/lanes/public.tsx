@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { useState } from "react"
 import { BookingPage } from "../features/booking/page.tsx"
 import { PrevisitFormPage } from "../features/previsit-form/page.tsx"
+import { WaitlistOfferPage } from "../features/waitlist-offer/page.tsx"
 import { type Section, Shell } from "../shell.tsx"
 
 // A patient's page changes language where it stands: a reload would lose a
@@ -57,6 +58,17 @@ export function buildPublicRoutes(
           locale={locale}
           section="account"
           render={(active) => <PrevisitFormPage locale={active} />}
+        />
+      ),
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/waitlist",
+      component: () => (
+        <PublicRoute
+          locale={locale}
+          section="account"
+          render={(active) => <WaitlistOfferPage locale={active} />}
         />
       ),
     }),
