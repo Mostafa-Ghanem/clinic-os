@@ -110,6 +110,11 @@ export const drugListSchema = z.strictObject({
       id: idSchema,
       nameAr: z.string().nullable(),
       nameEn: z.string().nullable(),
+      // The search also describes the pack. Leaving these out of the contract
+      // made the browser refuse every real answer.
+      form: z.string().optional(),
+      strength: z.string().optional(),
+      edaRegNo: z.string().optional(),
     }),
   ),
   page: z.int().min(1),

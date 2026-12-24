@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  drugListSchema,
   drugSearchQuerySchema,
   evaluatePrescriptionChecks,
   prescriptionItemSchema,
@@ -262,5 +263,20 @@ describe("synthetic safety helper", () => {
         pairs: [],
       }),
     ).toEqual([])
+  })
+})
+
+describe("drug search results", () => {
+  it("accepts an answer exactly as the API sends it", () => {
+    const row = {
+      id: "018f0f0f-0000-7000-8000-000000000001",
+      nameAr: "دواء تجريبي أ",
+      nameEn: "Synthetic Drug A",
+      form: "synthetic tablet",
+      strength: "synthetic",
+      edaRegNo: "SYN-01",
+    }
+    const answer = { data: [row], page: 1, pageSize: 10, total: 1 }
+    expect(drugListSchema.parse(answer)).toEqual(answer)
   })
 })
