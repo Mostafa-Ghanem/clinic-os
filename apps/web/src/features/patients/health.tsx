@@ -34,7 +34,7 @@ import {
   type ResponseSchema,
 } from "../../lib/client.ts"
 import { ReviewGuard } from "../../lib/review-guard.tsx"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import { FailureNotice } from "./form.tsx"
 import arMessages from "./health/ar.json" with { type: "json" }
 import enMessages from "./health/en.json" with { type: "json" }
@@ -402,7 +402,7 @@ export function PatientHealth({
     )
   }
 
-  if (query.isError && query.data === undefined) {
+  if (query.isError && (query.data === undefined || accessLost(query.error))) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
         <FailureNotice

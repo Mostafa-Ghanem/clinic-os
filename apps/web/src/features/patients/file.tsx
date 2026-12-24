@@ -15,7 +15,7 @@ import type { ReactNode } from "react"
 import { useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCalendarDate } from "../../lib/client.ts"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import { Code } from "../../lib/text.tsx"
 import { getPatient, patchPatient } from "./api.ts"
 import patientAr from "./ar.json" with { type: "json" }
@@ -230,7 +230,10 @@ export function PatientFileLayout({
     )
   }
 
-  if (detailQuery.isError && detailQuery.data === undefined) {
+  if (
+    detailQuery.isError &&
+    (detailQuery.data === undefined || accessLost(detailQuery.error))
+  ) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
         <FailureNotice
@@ -419,7 +422,10 @@ export function PatientSummary({
     return <Loading label={base("services.loading")} />
   }
 
-  if (detailQuery.isError && detailQuery.data === undefined) {
+  if (
+    detailQuery.isError &&
+    (detailQuery.data === undefined || accessLost(detailQuery.error))
+  ) {
     return (
       <FailureNotice
         locale={locale}

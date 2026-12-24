@@ -107,7 +107,8 @@ function SignedInMenu({
   const signOut = useMutation({
     mutationFn: () => signOutStaff(queryClient),
   })
-  const [unsent, setUnsent] = useState(false)
+  const [unsent, setUnsent] = useState<"refused" | "silent" | null>(null)
+  const [sending, setSending] = useState(false)
   const askToDiscard = () => window.confirm(noticeT(locale, "discard"))
   const others =
     selected === null
@@ -133,12 +134,13 @@ function SignedInMenu({
     {
       key: "sign-out",
       label: translate(locale, "app.signOut"),
-      disabled: signOut.isPending,
+      disabled: signOut.isPending || sending,
       onSelect: () => {
-        setUnsent(false)
+        setUnsent(null)
         void signOutIfSafe({
           confirm: askToDiscard,
-          sendFailed: () => setUnsent(true),
+          sending: setSending,
+          sendFailed: setUnsent,
           signOut: () => signOut.mutate(),
         })
       },
@@ -169,20 +171,42 @@ function SignedInMenu({
         }
         items={items}
       />
-      {signOut.isError || unsent ? (
+      {sending ? (
         <p
-          role="alert"
-          className="fixed inset-x-3 top-16 z-30 mx-auto max-w-md rounded-lg border border-danger bg-danger-soft px-4 py-3 text-danger shadow-lift"
+          role="status"
+          className="fixed inset-x-3 top-16 z-30 mx-auto max-w-md rounded-lg border border-line bg-surface px-4 py-3 shadow-lift"
         >
-          {unsent
-            ? noticeT(locale, "sendFailed")
-            : translate(
-                locale,
-                signOut.error instanceof ApiError
-                  ? signOut.error.messageKey
-                  : "errors.internal",
-              )}
+          {noticeT(locale, "sendingChanges")}
         </p>
+      ) : null}
+      {signOut.isError || unsent !== null ? (
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-16 z-30 mx-auto flex max-w-md flex-wrap items-center justify-between gap-2 rounded-lg border border-danger bg-danger-soft px-4 py-3 text-danger shadow-lift"
+        >
+          <p>
+            {unsent !== null
+              ? noticeT(
+                  locale,
+                  unsent === "silent" ? "sendSilent" : "sendFailed",
+                )
+              : translate(
+                  locale,
+                  signOut.error instanceof ApiError
+                    ? signOut.error.messageKey
+                    : "errors.internal",
+                )}
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setUnsent(null)
+              signOut.reset()
+            }}
+          >
+            {translate(locale, "ui.close")}
+          </Button>
+        </div>
       ) : null}
     </>
   )

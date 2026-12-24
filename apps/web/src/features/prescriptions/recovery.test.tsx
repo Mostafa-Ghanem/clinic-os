@@ -7,6 +7,7 @@ import {
   hasUnsavedPrescription,
   PrescriptionEditor,
   prescriptionKey,
+  savePrescriptionNow,
 } from "./editor.tsx"
 
 const CLINIC = "0195f2a0-6c1d-7a00-8000-0000000000c1"
@@ -83,5 +84,55 @@ describe("an unsaved prescription", () => {
     expect(snapshot.draft.advice).toBe("first and more")
     expect(hasUnsavedPrescription(snapshot)).toBe(true)
     expect(snapshot.savedSuccess).toBe(false)
+  })
+
+  it("waits for a save already running before ending the visit", async () => {
+    let finish: (saved: PrescriptionDto) => void = () => undefined
+    const saved = {
+      advice: "first",
+      nextVisitDate: null,
+      items: [
+        {
+          drugId: null,
+          drugLabel: null,
+          freeText: "medicine",
+          dose: "1",
+          frequency: "daily",
+          duration: "5",
+          route: null,
+        },
+      ],
+      checks: [],
+      updatedAt: "2026-01-07T07:00:00.000Z",
+    } as unknown as PrescriptionDto
+    const controller = createPrescriptionController({
+      initialPrescription: null,
+      onSave: () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+      onFetchLatest: async () => null,
+    })
+    controller.updateDraft((draft) => ({
+      ...draft,
+      advice: "first",
+      items: [
+        {
+          key: "one",
+          drugId: null,
+          drugLabel: null,
+          freeText: "medicine",
+          dose: "1",
+          frequency: "daily",
+          duration: "5",
+          route: "",
+        },
+      ],
+    }))
+    const saving = controller.save()
+    const ending = savePrescriptionNow(controller)
+    finish(saved)
+    await saving
+    expect(await ending).toBe(true)
   })
 })

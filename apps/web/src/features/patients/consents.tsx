@@ -30,7 +30,7 @@ import {
   formatCairoDateTime,
   type ResponseSchema,
 } from "../../lib/client.ts"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import { getPatient } from "./api.ts"
 import arMessages from "./consents/ar.json" with { type: "json" }
 import enMessages from "./consents/en.json" with { type: "json" }
@@ -374,7 +374,10 @@ export function ConsentPage({
     )
   }
 
-  if (patientQuery.isError && patientQuery.data === undefined) {
+  if (
+    patientQuery.isError &&
+    (patientQuery.data === undefined || accessLost(patientQuery.error))
+  ) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
         <FailureNotice
@@ -386,7 +389,10 @@ export function ConsentPage({
     )
   }
 
-  if (listQuery.isError && listQuery.data === undefined) {
+  if (
+    listQuery.isError &&
+    (listQuery.data === undefined || accessLost(listQuery.error))
+  ) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
         <FailureNotice

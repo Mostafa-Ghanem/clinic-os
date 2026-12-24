@@ -33,7 +33,7 @@ import {
   type ResponseSchema,
 } from "../../lib/client.ts"
 import { ReviewGuard } from "../../lib/review-guard.tsx"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import { focusAfterClose, focusHere } from "../scheduling/reception/focus.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
@@ -557,7 +557,7 @@ function CashboxScreen({
 
       {profileQuery.isPending ? (
         <p role="status">{base("services.loading")}</p>
-      ) : profileQuery.data === undefined ? (
+      ) : profileQuery.data === undefined || accessLost(profileQuery.error) ? (
         <div role="alert" className="space-y-2">
           <p>{base(cashboxErrorKey(profileQuery.error))}</p>
           <Button
@@ -607,7 +607,8 @@ function CashboxScreen({
             ) : null}
             {openQuery.isPending ? (
               <p role="status">{base("services.loading")}</p>
-            ) : openQuery.isError && openQuery.data === undefined ? (
+            ) : openQuery.isError &&
+              (openQuery.data === undefined || accessLost(openQuery.error)) ? (
               <div role="alert" className="space-y-2">
                 <p>{base(cashboxErrorKey(openQuery.error))}</p>
                 <Button

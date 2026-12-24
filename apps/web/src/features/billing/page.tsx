@@ -1338,6 +1338,7 @@ function PatientBillingScreen({
                   {canCorrect && !charge.voided ? (
                     <Button
                       variant="secondary"
+                      data-row={`void-${charge.id}`}
                       onClick={() => {
                         setDone(null)
                         setCorrection({ kind: "void", chargeId: charge.id })
@@ -1378,6 +1379,7 @@ function PatientBillingScreen({
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant="secondary"
+                      data-row={`receipt-${payment.id}`}
                       onClick={() => setReceiptFor(payment.id)}
                     >
                       {t("receipt")}
@@ -1386,6 +1388,7 @@ function PatientBillingScreen({
                     payment.amountPiastres > payment.refundedPiastres ? (
                       <Button
                         variant="secondary"
+                        data-row={`refund-${payment.id}`}
                         onClick={() => {
                           setDone(null)
                           setCorrection({
@@ -1476,7 +1479,11 @@ function PatientBillingScreen({
       {receiptFor === null ? null : (
         <Dialog
           open
-          onOpenChange={() => setReceiptFor(null)}
+          // Escape and close give the keyboard back to the row it came from.
+          onOpenChange={() => {
+            setReceiptFor(null)
+            focusAfterClose(`[data-row="receipt-${receiptFor}"]`)
+          }}
           title={t("receipt")}
           description={t("receiptHint")}
           closeLabel={base("ui.close")}
@@ -1496,7 +1503,14 @@ function PatientBillingScreen({
       correction === null ? null : (
         <Dialog
           open
-          onOpenChange={() => setCorrection(null)}
+          onOpenChange={() => {
+            setCorrection(null)
+            focusAfterClose(
+              correction.kind === "refund"
+                ? `[data-row="refund-${correction.paymentId}"]`
+                : `[data-row="void-${correction.chargeId}"]`,
+            )
+          }}
           title={t(correction.kind === "refund" ? "refund" : "void")}
           description={t("checkFirst")}
           closeLabel={base("ui.close")}

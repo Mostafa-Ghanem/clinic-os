@@ -53,4 +53,25 @@ describe("signing out", () => {
     expect(failed.signOut).not.toHaveBeenCalled()
     releaseFailing()
   })
+
+  it("says so and stays when the server never answers", async () => {
+    vi.useFakeTimers()
+    const release = registerPendingSend(() => new Promise<boolean>(() => {}))
+    const sending: boolean[] = []
+    const hung = attempt(true)
+    const run = signOutIfSafe({
+      confirm: hung.confirm,
+      signOut: hung.signOut,
+      sendFailed: hung.sendFailed,
+      sending: (on) => sending.push(on),
+      timeoutMs: 1000,
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    await run
+    expect(sending).toEqual([true, false])
+    expect(hung.sendFailed).toHaveBeenCalledWith("silent")
+    expect(hung.signOut).not.toHaveBeenCalled()
+    release()
+    vi.useRealTimers()
+  })
 })

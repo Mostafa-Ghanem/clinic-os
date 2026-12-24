@@ -25,7 +25,7 @@ import {
 import type { FormEvent, ReactNode } from "react"
 import { useState } from "react"
 import { ApiError, apiRequest, type ResponseSchema } from "../../lib/client.ts"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import { createService, updateService } from "../services/api.ts"
 import { ServiceForm } from "../services/form.tsx"
 import ar from "./ar.json" with { type: "json" }
@@ -1104,7 +1104,7 @@ export function AdministrationSettings({
   if (query.isPending) {
     return frame(<p role="status">{t(locale, "settings.loading")}</p>)
   }
-  if (query.isError && query.data === undefined) {
+  if (query.isError && (query.data === undefined || accessLost(query.error))) {
     const messageKey = loadErrorKey(query.error)
     return frame(
       <>

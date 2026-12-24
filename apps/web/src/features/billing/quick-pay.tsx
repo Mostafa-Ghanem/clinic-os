@@ -11,7 +11,7 @@ import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useEffect, useReducer, useState } from "react"
 import { formatEgp } from "../../lib/client.ts"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import {
   createPayment,
   getChargeServices,
@@ -379,7 +379,12 @@ export function QuickPayPatient({
   if (ledgerQuery.isPending || profileQuery.isPending) {
     return <p role="status">{base("services.loading")}</p>
   }
-  if (ledgerQuery.data === undefined || profileQuery.data === undefined) {
+  if (
+    ledgerQuery.data === undefined ||
+    profileQuery.data === undefined ||
+    accessLost(ledgerQuery.error) ||
+    accessLost(profileQuery.error)
+  ) {
     return (
       <p role="alert">
         {base(billingErrorKey(ledgerQuery.error ?? profileQuery.error))}

@@ -19,7 +19,7 @@ import { useBlocker, useRouter } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCairoDateTime } from "../../lib/client.ts"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import { isLeaving, registerUnsaved } from "../../lib/unsaved.ts"
 import {
   type DrugOption,
@@ -399,9 +399,13 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
     }
   }
 
+  let running: Promise<void> = Promise.resolve()
+
+  // A press while a save is running joins it.
   function save(): Promise<void> {
     if (inConflict) return Promise.resolve()
-    return saveWithStamp(savedStamp)
+    if (!saving) running = saveWithStamp(savedStamp)
+    return running
   }
 
   async function reloadFromServer(): Promise<void> {
@@ -425,7 +429,8 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
     const nextStamp = latest?.updatedAt ?? null
     inConflict = false
     conflictLatest = null
-    await saveWithStamp(nextStamp)
+    running = saveWithStamp(nextStamp)
+    await running
   }
 
   return {
@@ -434,6 +439,7 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
     addItem,
     removeItem,
     save,
+    settled: () => running,
     reloadFromServer,
     reapplyLocalEdits,
   }
@@ -443,10 +449,12 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
 export async function savePrescriptionNow(
   controller: Pick<
     ReturnType<typeof createPrescriptionController>,
-    "save" | "getSnapshot"
+    "save" | "settled" | "getSnapshot"
   >,
 ): Promise<boolean> {
-  await controller.save()
+  // A save already on its way may be all that is needed.
+  await controller.settled()
+  if (hasUnsavedPrescription(controller.getSnapshot())) await controller.save()
   return !hasUnsavedPrescription(controller.getSnapshot())
 }
 
@@ -520,7 +528,10 @@ export function PrescriptionEditor({
     )
   }
 
-  if (rxQuery.isError && rxQuery.data === undefined) {
+  if (
+    rxQuery.isError &&
+    (rxQuery.data === undefined || accessLost(rxQuery.error))
+  ) {
     const key: TranslationKey =
       rxQuery.error instanceof ApiError
         ? rxQuery.error.messageKey

@@ -1,7 +1,13 @@
 import { featureTranslator, type Locale } from "@clinic-os/i18n"
 import { Button } from "@clinic-os/ui/controls"
+import { ApiError } from "./client.ts"
 import ar from "./notices/ar.json" with { type: "json" }
 import en from "./notices/en.json" with { type: "json" }
+
+// A refused read is not a stale one: the screen must be taken away.
+export function accessLost(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403
+}
 
 export const noticeT = featureTranslator(ar, en)
 

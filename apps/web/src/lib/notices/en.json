@@ -4,5 +4,7 @@
   "discard": "You have unsaved changes that will be lost. Continue?",
   "sendFailed": "The last change could not be sent, so you are still signed in",
   "newDay": "A new day has started. This is still yesterday's list",
-  "showToday": "Show today"
+  "showToday": "Show today",
+  "sendingChanges": "Sending changes before signing out",
+  "sendSilent": "The server did not answer, so you are still signed in. Check the board before trying again."
 }

@@ -27,7 +27,7 @@ import {
   formatCalendarDate,
   toAsciiDigits,
 } from "../../lib/client.ts"
-import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { accessLost, StaleNotice } from "../../lib/stale-notice.tsx"
 import { isLeaving, registerUnsaved } from "../../lib/unsaved.ts"
 import { PrevisitAnswers } from "../patients/previsit.tsx"
 import {
@@ -837,7 +837,10 @@ export function VisitEditor({
     )
   }
 
-  if (visitQuery.isError && visitQuery.data === undefined) {
+  if (
+    visitQuery.isError &&
+    (visitQuery.data === undefined || accessLost(visitQuery.error))
+  ) {
     const key: TranslationKey =
       visitQuery.error instanceof ApiError
         ? visitQuery.error.messageKey

@@ -33,17 +33,34 @@ export function confirmLeaving(confirm: () => boolean): boolean {
   return leaving
 }
 
+export const SEND_TIMEOUT_MS = 10_000
+
 export async function signOutIfSafe({
   confirm,
   sendFailed,
   signOut,
+  sending,
+  timeoutMs = SEND_TIMEOUT_MS,
 }: {
   readonly confirm: () => boolean
-  readonly sendFailed: () => void
+  // "silent": no answer came, so the change may or may not have arrived.
+  readonly sendFailed: (why: "refused" | "silent") => void
   readonly signOut: () => void
+  readonly sending?: ((on: boolean) => void) | undefined
+  readonly timeoutMs?: number | undefined
 }): Promise<void> {
   if (!mayDiscard(confirm)) return
-  const sent = await Promise.all([...pending].map((send) => send()))
-  if (sent.includes(false)) sendFailed()
+  sending?.(true)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const sent = await Promise.race([
+    Promise.all([...pending].map((send) => send())),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs)
+    }),
+  ])
+  clearTimeout(timer)
+  sending?.(false)
+  if (sent === null) sendFailed("silent")
+  else if (sent.includes(false)) sendFailed("refused")
   else signOut()
 }
