@@ -377,6 +377,10 @@ describe("prescription controller state & conflicts", () => {
             id: DRUG_A,
             nameAr: "دواء تجريبي أ",
             nameEn: "Synthetic Drug A",
+            // The server sends these too.
+            form: "synthetic tablet",
+            strength: "synthetic",
+            edaRegNo: "SYN-01",
           },
         ],
         page: 1,
