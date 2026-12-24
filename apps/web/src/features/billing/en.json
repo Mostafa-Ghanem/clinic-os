@@ -69,5 +69,6 @@
   "olderUnknown": "Not all earlier fees are shown here. Check the ledger before recording.",
   "newFeeConfirm": "I checked: this is a new fee, not one already recorded",
   "visitRecorded": "The fee for this visit is already recorded",
-  "comingFailed": "Coming visits could not be read, so the fee cannot be linked to one now"
+  "comingFailed": "Coming visits could not be read, so the fee cannot be linked to one now",
+  "chargeDone": "Recorded a charge of"
 }

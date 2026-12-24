@@ -509,6 +509,8 @@ export function ChargeForm({
     check?.state === "recorded" ||
     (doubtful && confirmedNew !== signature)
   const [discount, setDiscount] = useState("")
+  // What was just recorded, until staff start the next one.
+  const [recorded, setRecorded] = useState<number | null>(null)
   const intent = useRef<IntentKey | null>(null)
   const inFlight = useRef(false)
 
@@ -533,10 +535,12 @@ export function ChargeForm({
       discountPiastres: number
       requestKey: string
     }) => createCharge(clinicId, patientId, body),
-    onSuccess: () => {
+    onSuccess: (charge) => {
       intent.current = null
+      setRecorded(charge.netPiastres)
       setServiceId("")
-      setVisit(null)
+      // The next visit is chosen by hand, so a second press records nothing.
+      setVisit("")
       setConfirmedNew(null)
       setDiscount("")
       invalidateBilling(queryClient, clinicId)
@@ -606,6 +610,7 @@ export function ChargeForm({
             ]}
             value={visitValue}
             onChange={(event) => {
+              setRecorded(null)
               setVisit(event.target.value)
               setServiceId("")
             }}
@@ -635,7 +640,10 @@ export function ChargeForm({
           label: s.nameAr,
         }))}
         value={serviceId}
-        onChange={(event) => setServiceId(event.target.value)}
+        onChange={(event) => {
+          setRecorded(null)
+          setServiceId(event.target.value)
+        }}
       />
       <Input
         label={t("discount")}
@@ -660,6 +668,14 @@ export function ChargeForm({
             : t("invalidAmount")}
         </p>
       ) : null}
+      {recorded === null ? null : (
+        <p
+          role="status"
+          className="rounded-lg bg-ok-soft px-3 py-2 text-ok sm:col-span-2"
+        >
+          {t("chargeDone")} <bdi dir="ltr">{formatEgp(recorded, locale)}</bdi>
+        </p>
+      )}
       {check?.state === "recorded" ? (
         <div role="status" className="space-y-1 text-warn sm:col-span-2">
           <p>{t("visitRecorded")}</p>
