@@ -70,8 +70,10 @@ export function Shell({ locale, section, children }: ShellProps) {
         </div>
       </header>
       <main className="main-content" id="main-content" tabIndex={-1}>
-        <h1>{title}</h1>
-        {children}
+        <div className="old-layout">
+          <h1 className="text-2xl">{title}</h1>
+          {children}
+        </div>
       </main>
     </div>
   )

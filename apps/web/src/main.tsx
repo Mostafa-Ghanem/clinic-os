@@ -8,10 +8,12 @@ import { createRoot } from "react-dom/client"
 import { savedLocale } from "./locale.ts"
 import { makeRouter } from "./router.tsx"
 import "./styles.css"
+import { applySavedTheme } from "./theme.ts"
 
 const locale: Locale = savedLocale()
 document.documentElement.lang = locale
 document.documentElement.dir = direction(locale)
+applySavedTheme()
 
 const queryClient = new QueryClient({
   defaultOptions: {

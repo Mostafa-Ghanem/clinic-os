@@ -24,7 +24,7 @@ describe("route shells", () => {
         <Shell locale="ar" section={section} />,
       )
 
-      expect(markup).toContain(`<h1>${translate("ar", titleKey)}</h1>`)
+      expect(markup).toContain(`>${translate("ar", titleKey)}</h1>`)
       expect(markup).toContain('lang="ar" dir="rtl"')
       expect(markup).toContain(translate("ar", "app.skipToContent"))
     },
@@ -35,7 +35,7 @@ describe("route shells", () => {
       <Shell locale="en" section="reception" />,
     )
 
-    expect(markup).toContain("<h1>Reception</h1>")
+    expect(markup).toContain(">Reception</h1>")
     expect(markup).toContain('lang="en" dir="ltr"')
     expect(markup).toContain("Skip to content")
   })
