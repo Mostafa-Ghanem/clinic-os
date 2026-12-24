@@ -430,6 +430,8 @@ export type AdministrationSettingsProps = {
   readonly gateway: AdministrationGateway
 }
 
+type SectionKey = "clinic" | "branches" | "rooms" | "doctors" | "services"
+
 type Runner = (action: () => Promise<void>) => Promise<SaveOutcome>
 
 type Context = {
@@ -440,15 +442,16 @@ type Context = {
   readonly gateway: AdministrationGateway
 }
 
-const SECTION = "space-y-4 border-t border-slate-200 pt-6"
-const ROW = "space-y-3 rounded-md border border-slate-200 bg-white p-4"
+const SECTION = "space-y-4"
+const ROW = "space-y-3 rounded-xl border border-line bg-surface p-4"
+const CHOICE_ROW = "flex min-h-11 items-center gap-3"
 const ACTIONS = "flex flex-wrap items-center gap-3"
 const TEXT_FIELD = "text-start"
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={SECTION}>
-      <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+      <h2 className="text-xl font-semibold">{title}</h2>
       {children}
     </section>
   )
@@ -466,7 +469,7 @@ function SaveButton({ ctx }: { ctx: Context }) {
 
 function ValidationText({ ctx, show }: { ctx: Context; show: boolean }) {
   return show ? (
-    <p role="alert" className="text-start text-sm text-red-700">
+    <p role="alert" className="text-start text-sm text-danger">
       {translate(ctx.locale, "errors.validation")}
     </p>
   ) : null
@@ -672,7 +675,7 @@ function RoomRow({
         void ctx.run(() => ctx.gateway.patchRoom(ctx.clinicId, room.id, patch))
       }}
     >
-      <p className="text-sm text-slate-700">
+      <p className="text-sm text-muted">
         {t(ctx.locale, "settings.branch")}: {branchName}
       </p>
       <Input
@@ -907,17 +910,18 @@ function ServiceRow({
         )
       }}
     >
-      <p className="font-medium text-slate-900">{service.nameAr}</p>
+      <p className="text-lg font-semibold">{service.nameAr}</p>
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-slate-900">
+        <legend className="text-sm font-medium text-ink">
           {t(ctx.locale, "settings.serviceDoctors")}
         </legend>
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-muted">
           {t(ctx.locale, "settings.allDoctorsHint")}
         </p>
-        <label className="flex items-center gap-2 text-sm">
+        <label className={CHOICE_ROW}>
           <input
             type="radio"
+            className="size-5 flex-none"
             name={groupName}
             value="all"
             checked={mode === "all"}
@@ -926,9 +930,10 @@ function ServiceRow({
           />
           {t(ctx.locale, "settings.allDoctors")}
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className={CHOICE_ROW}>
           <input
             type="radio"
+            className="size-5 flex-none"
             name={groupName}
             value="named"
             checked={mode === "named"}
@@ -939,12 +944,10 @@ function ServiceRow({
         </label>
         {mode === "named"
           ? providers.map((provider) => (
-              <label
-                key={provider.id}
-                className="ms-6 flex items-center gap-2 text-sm"
-              >
+              <label key={provider.id} className={`ms-6 ${CHOICE_ROW}`}>
                 <input
                   type="checkbox"
+                  className="size-5 flex-none"
                   name={`service-${service.id}-provider`}
                   value={provider.id}
                   checked={selected.includes(provider.id)}
@@ -963,7 +966,7 @@ function ServiceRow({
           : null}
       </fieldset>
       {invalid ? (
-        <p role="alert" className="text-start text-sm text-red-700">
+        <p role="alert" className="text-start text-sm text-danger">
           {t(ctx.locale, "settings.pickDoctor")}
         </p>
       ) : null}
@@ -1061,6 +1064,7 @@ export function AdministrationSettings({
     readonly tone: "success" | "error"
     readonly text: string
   } | null>(null)
+  const [shown, setShown] = useState<SectionKey>("clinic")
   const query = useQuery({
     queryKey: settingsQueryKey(clinicId),
     queryFn: () => loadSnapshot(gateway, clinicId),
@@ -1084,7 +1088,11 @@ export function AdministrationSettings({
   }
 
   const frame = (children: ReactNode) => (
-    <div lang={locale} dir={direction(locale)} className="space-y-2 text-start">
+    <div
+      lang={locale}
+      dir={direction(locale)}
+      className="mx-auto max-w-4xl space-y-4 text-start"
+    >
       {children}
     </div>
   )
@@ -1112,27 +1120,94 @@ export function AdministrationSettings({
     return frame(<p role="status">{t(locale, "settings.loading")}</p>)
   }
   const ctx: Context = { locale, clinicId, busy, run, gateway }
+  const sections: readonly {
+    readonly key: SectionKey
+    readonly label: string
+    readonly content: ReactNode
+  }[] = [
+    {
+      key: "clinic",
+      label: t(locale, "settings.clinicSection"),
+      content: <ClinicSection ctx={ctx} name={snapshot.profile.clinic.name} />,
+    },
+    {
+      key: "branches",
+      label: t(locale, "settings.branchesSection"),
+      content: (
+        <BranchesSection ctx={ctx} branches={snapshot.profile.branches} />
+      ),
+    },
+    {
+      key: "rooms",
+      label: t(locale, "settings.roomsSection"),
+      content: (
+        <RoomsSection
+          ctx={ctx}
+          branches={snapshot.profile.branches}
+          rooms={snapshot.rooms}
+        />
+      ),
+    },
+    {
+      key: "doctors",
+      label: t(locale, "settings.doctors"),
+      content: (
+        <DoctorsSection ctx={ctx} providers={snapshot.profile.providers} />
+      ),
+    },
+    {
+      key: "services",
+      label: t(locale, "settings.servicesSection"),
+      content: (
+        <ServicesSection
+          ctx={ctx}
+          services={snapshot.services}
+          providers={snapshot.profile.providers}
+        />
+      ),
+    },
+  ]
   return frame(
     <>
-      <h1 className="text-xl font-semibold text-slate-900">
-        {t(locale, "settings.title")}
-      </h1>
+      <h1 className="text-2xl">{t(locale, "settings.title")}</h1>
       {notice === null ? null : (
-        <p role={notice.tone === "error" ? "alert" : "status"}>{notice.text}</p>
+        <p
+          role={notice.tone === "error" ? "alert" : "status"}
+          className={
+            notice.tone === "error"
+              ? "rounded-lg bg-danger-soft px-4 py-3 text-danger"
+              : "rounded-lg bg-ok-soft px-4 py-3 text-ok"
+          }
+        >
+          {notice.text}
+        </p>
       )}
-      <ClinicSection ctx={ctx} name={snapshot.profile.clinic.name} />
-      <BranchesSection ctx={ctx} branches={snapshot.profile.branches} />
-      <RoomsSection
-        ctx={ctx}
-        branches={snapshot.profile.branches}
-        rooms={snapshot.rooms}
-      />
-      <DoctorsSection ctx={ctx} providers={snapshot.profile.providers} />
-      <ServicesSection
-        ctx={ctx}
-        services={snapshot.services}
-        providers={snapshot.profile.providers}
-      />
+      <div className="grid gap-4 wide:grid-cols-[14rem_1fr] wide:items-start">
+        <nav
+          aria-label={t(locale, "settings.index")}
+          className="flex flex-wrap gap-2 wide:sticky wide:top-20 wide:flex-col"
+        >
+          {sections.map((section) => (
+            <Button
+              key={section.key}
+              variant="secondary"
+              aria-current={shown === section.key ? "true" : undefined}
+              className="aria-[current=true]:border-pri aria-[current=true]:bg-pri-soft aria-[current=true]:inset-ring aria-[current=true]:inset-ring-pri wide:justify-start"
+              onClick={() => setShown(section.key)}
+            >
+              {section.label}
+            </Button>
+          ))}
+        </nav>
+        <div>
+          {/* Hidden, not removed: half-typed changes stay while looking around. */}
+          {sections.map((section) => (
+            <div key={section.key} hidden={shown !== section.key}>
+              {section.content}
+            </div>
+          ))}
+        </div>
+      </div>
     </>,
   )
 }

@@ -5,7 +5,12 @@ import { Icon } from "@clinic-os/ui/icons"
 import type { ReactNode } from "react"
 import { useEffect, useState } from "react"
 import { saveLocale } from "./locale.ts"
-import { AccountMenu, StaffTabs, useSelectedMembership } from "./staff-bar.tsx"
+import {
+  AccountMenu,
+  StaffSearch,
+  StaffTabs,
+  useSelectedMembership,
+} from "./staff-bar.tsx"
 import { toggleTheme } from "./theme.ts"
 
 export type Section = "doctor" | "reception" | "booking" | "account"
@@ -16,6 +21,8 @@ type ShellProps = {
   // "panel" is the old layout: the whole screen on one white panel. A screen
   // moves to "page" when it is redesigned.
   layout?: "panel" | "page" | undefined
+  // For a page that can change language without reloading.
+  onLocale?: ((next: Locale) => void) | undefined
   children?: ReactNode
 }
 
@@ -70,6 +77,7 @@ export function Shell({
   locale,
   section,
   layout = "panel",
+  onLocale,
   children,
 }: ShellProps) {
   const [activeLocale, setActiveLocale] = useState(locale)
@@ -101,11 +109,20 @@ export function Shell({
             <span className="brand">{translate(activeLocale, "app.name")}</span>
           )}
           {staff ? <StaffTabs locale={activeLocale} /> : null}
+          {staff ? <StaffSearch locale={activeLocale} /> : null}
           <Button
             variant="ghost"
             lang={other}
-            className="flex-none wide:ms-auto"
-            onClick={() => changeLocale(other, setActiveLocale)}
+            className={staff ? "flex-none" : "flex-none wide:ms-auto"}
+            onClick={() => {
+              if (onLocale === undefined) {
+                changeLocale(other, setActiveLocale)
+                return
+              }
+              saveLocale(other)
+              setActiveLocale(other)
+              onLocale(other)
+            }}
           >
             {/* Each language is named in itself, for whoever needs it. */}
             {translate(other, other === "ar" ? "app.ar" : "app.en")}

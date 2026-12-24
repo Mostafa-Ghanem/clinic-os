@@ -1,0 +1,20 @@
+{
+  "title": "A time has opened for you",
+  "loading": "Opening the link",
+  "invalid": "This link does not work. It may have expired or been used already. Call the clinic if you need help.",
+  "rateLimited": "Too many attempts. Wait a little, then try again.",
+  "network": "Could not connect. Nothing was recorded; try again.",
+  "taken": "Sorry, this time was taken before your answer. Your request stays on the waiting list and we will message you if another time opens.",
+  "retry": "Try again",
+  "until": "The offer is open until",
+  "accept": "Take this time",
+  "decline": "It does not suit me",
+  "sending": "Saving",
+  "declined": "We noted that this time does not suit you.",
+  "booked": "The appointment is booked for you.",
+  "pending": "Your booking is waiting for clinic approval.",
+  "code": "Booking code",
+  "keepCode": "Keep your booking code.",
+  "depositDue": "This booking needs a deposit. The clinic will contact you.",
+  "noDeposit": "No deposit is due."
+}

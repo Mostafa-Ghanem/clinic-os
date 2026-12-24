@@ -344,23 +344,23 @@ export function ServiceForm({
             error={fieldError("price")}
           />
           {priceValue === null ? null : (
-            <p dir="ltr" className="text-sm text-slate-600">
+            <p dir="ltr" className="text-sm text-muted">
               {formatEgp(priceValue, locale)}
             </p>
           )}
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-900">
+        <label className="flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
             name="onlineVisible"
             checked={values.onlineVisible}
             onChange={(event) => update("onlineVisible", event.target.checked)}
-            className="size-4"
+            className="size-5 flex-none"
           />
           {translate(locale, "services.visible")}
         </label>
         {failure === null ? null : (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             {translate(locale, failure)}
           </p>
         )}

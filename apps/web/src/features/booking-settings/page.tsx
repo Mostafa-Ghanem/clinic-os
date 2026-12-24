@@ -7,7 +7,7 @@ import {
   bookingSettingsUpdateSchema,
   type MessageTemplate,
 } from "@clinic-os/shared/booking-settings"
-import { Button, Input } from "@clinic-os/ui/controls"
+import { Button, cx, FIELD_CLASS, Input } from "@clinic-os/ui/controls"
 import {
   type QueryClient,
   useMutation,
@@ -104,6 +104,7 @@ function Toggle({ name, label, checked, disabled }: ToggleProps) {
     <label className="flex min-h-11 items-center gap-3">
       <input
         type="checkbox"
+        className="size-5 flex-none"
         name={name}
         defaultChecked={checked}
         disabled={disabled}
@@ -131,7 +132,7 @@ function Choice({ name, label, value, disabled, options }: ChoiceProps) {
         name={name}
         defaultValue={value}
         disabled={disabled}
-        className="block min-h-11 w-full rounded-md border border-slate-300 bg-white p-2 focus-visible:outline-2"
+        className={cx(FIELD_CLASS, "border-field")}
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -198,16 +199,16 @@ export function BookingSettingsPage({
     : null
 
   return (
-    <main
+    <div
       dir={direction(locale)}
-      className="mx-auto max-w-3xl space-y-5 p-4 text-start"
+      className="mx-auto max-w-3xl space-y-5 text-start"
     >
       <header>
-        <h1 className="text-2xl font-semibold">{t(locale, "title")}</h1>
+        <h1 className="text-2xl">{t(locale, "title")}</h1>
         <p>{t(locale, "publicUrl")}</p>
         <a
           href={`/book/${encodeURIComponent(settings.slug)}`}
-          className="underline"
+          className="inline-flex min-h-11 items-center font-semibold underline"
         >
           <bdi dir="ltr">/book/{settings.slug}</bdi>
         </a>
@@ -218,7 +219,10 @@ export function BookingSettingsPage({
         className="space-y-4"
         onSubmit={submit}
       >
-        <fieldset disabled={save.isPending} className="space-y-4">
+        <fieldset
+          disabled={save.isPending}
+          className="m-0 space-y-4 rounded-xl border border-line bg-surface p-4"
+        >
           <Toggle
             name="published"
             label={t(locale, "published")}
@@ -231,7 +235,7 @@ export function BookingSettingsPage({
               name="publicBio"
               maxLength={500}
               defaultValue={settings.publicBio ?? ""}
-              className="min-h-24 w-full rounded-md border border-slate-300 p-3"
+              className={cx(FIELD_CLASS, "min-h-24 border-field")}
             />
           </label>
           <Choice
@@ -289,13 +293,19 @@ export function BookingSettingsPage({
           )}
         </fieldset>
         {invalid ? (
-          <p role="alert">{translate(locale, "errors.validation")}</p>
+          <p role="alert" className="text-danger">
+            {translate(locale, "errors.validation")}
+          </p>
         ) : null}
-        {saveError !== null ? <p role="alert">{saveError}</p> : null}
-        <Button type="submit" disabled={save.isPending}>
+        {saveError !== null ? (
+          <p role="alert" className="text-danger">
+            {saveError}
+          </p>
+        ) : null}
+        <Button type="submit" size="big" disabled={save.isPending}>
           {save.isPending ? t(locale, "saving") : t(locale, "save")}
         </Button>
       </form>
-    </main>
+    </div>
   )
 }

@@ -16,6 +16,7 @@ import {
   signOutStaff,
   useStaffSession,
 } from "./clinic-session.tsx"
+import { Search } from "./features/search/dialog.tsx"
 import { ApiError } from "./lib/client.ts"
 import {
   isCurrent,
@@ -34,7 +35,7 @@ export function useSelectedMembership(): StaffMembership | null {
 }
 
 const TAB =
-  "inline-flex min-h-11 flex-auto items-center justify-center gap-2 rounded-lg px-1.5 py-1 text-center font-semibold whitespace-nowrap text-muted hover:bg-sunken aria-[current=page]:bg-pri-soft aria-[current=page]:text-ink max-wide:min-h-13 max-wide:flex-1 max-wide:flex-col max-wide:gap-0 max-wide:text-sm wide:px-3"
+  "inline-flex min-h-11 flex-auto items-center justify-center gap-2 rounded-lg px-1.5 py-1 text-center font-semibold whitespace-nowrap text-muted hover:bg-sunken aria-[current=page]:bg-pri-soft aria-[current=page]:text-ink max-wide:min-h-13 max-wide:flex-1 max-wide:flex-col max-wide:gap-0 max-wide:text-sm lg:px-3"
 
 // One list of sections: tabs in the bar on a desk, a bottom bar on a phone.
 export function StaffTabs({ locale }: { readonly locale: Locale }) {
@@ -75,6 +76,13 @@ export function StaffTabs({ locale }: { readonly locale: Locale }) {
         {translate(locale, "nav.more")}
       </a>
     </nav>
+  )
+}
+
+export function StaffSearch({ locale }: { readonly locale: Locale }) {
+  const membership = useSelectedMembership()
+  return membership === null ? null : (
+    <Search locale={locale} membership={membership} />
   )
 }
 

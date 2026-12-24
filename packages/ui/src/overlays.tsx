@@ -17,6 +17,8 @@ export interface DialogProps {
   readonly trigger?: ReactElement | undefined
   readonly closeLabel: string
   readonly children: ReactNode
+  // For a destructive choice: focus starts on the button that changes nothing.
+  readonly focusClose?: boolean | undefined
 }
 
 export interface ToastAction {
@@ -61,6 +63,7 @@ export function Dialog({
   trigger,
   closeLabel,
   children,
+  focusClose = false,
 }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -79,7 +82,9 @@ export function Dialog({
           <div className="mt-4 text-start">{children}</div>
           <div className="mt-5 flex justify-end border-t border-line pt-4">
             <RadixDialog.Close asChild>
-              <Button variant="secondary">{closeLabel}</Button>
+              <Button variant="secondary" autoFocus={focusClose}>
+                {closeLabel}
+              </Button>
             </RadixDialog.Close>
           </div>
         </RadixDialog.Content>

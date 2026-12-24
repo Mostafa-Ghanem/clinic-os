@@ -5,6 +5,7 @@ import {
   clinicProfileSchema,
   roomKindSchema,
 } from "@clinic-os/shared/administration"
+import { hasPermission } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
@@ -64,11 +65,16 @@ import {
   BookingTemplateEditor,
   canEditBookingSettings,
 } from "../features/booking-settings/templates.tsx"
+import numbersAr from "../features/numbers/ar.json" with { type: "json" }
+import numbersEn from "../features/numbers/en.json" with { type: "json" }
+import { ClinicNumbersPage } from "../features/numbers/page.tsx"
+import { RegisterOwnerPage } from "../features/register/page.tsx"
 import { apiRequest, type ResponseSchema } from "../lib/client.ts"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
 
+const numbersT = featureTranslator(numbersAr, numbersEn)
 const settingsT = featureTranslator(settingsAr, settingsEn)
 const hoursT = featureTranslator(hoursAr, hoursEn)
 const staffT = featureTranslator(staffAr, staffEn)
@@ -222,6 +228,16 @@ export function laneNav(
       order: 2,
     })
   }
+  if (hasPermission(membership.role, "reports:read")) {
+    links.push({
+      shell: "app",
+      href: `${base}/numbers`,
+      label: numbersT(locale, "title"),
+      icon: "chart",
+      group: "manage",
+      order: 0,
+    })
+  }
   if (canWriteSchedule(membership.role)) {
     links.push({
       shell: "app",
@@ -266,7 +282,7 @@ function ClinicRoute({
   const params = useParams({ strict: false })
   const clinicId = params.clinicId
   return (
-    <Shell locale={documentLocale()} section="doctor">
+    <Shell locale={documentLocale()} section="doctor" layout="page">
       <ClinicSession
         locale={documentLocale()}
         renderSelectedClinic={(membership) =>
@@ -291,6 +307,26 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
               locale={documentLocale()}
               clinicId={membership.clinicId}
               templateEditor={BookingTemplateEditor}
+            />
+          ) : (
+            <p role="alert">
+              {translate(documentLocale(), "errors.forbidden")}
+            </p>
+          )
+        }
+      />
+    ),
+  })
+  const numbersRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/app/clinics/$clinicId/numbers",
+    component: () => (
+      <ClinicRoute
+        render={(membership) =>
+          hasPermission(membership.role, "reports:read") ? (
+            <ClinicNumbersPage
+              locale={documentLocale()}
+              clinicId={membership.clinicId}
             />
           ) : (
             <p role="alert">
@@ -350,6 +386,16 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
       />
     ),
   })
+  // Nothing public links here: the owner gets the address with the setup code.
+  const registerRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/staff/register",
+    component: () => (
+      <Shell locale={documentLocale()} section="account" layout="page">
+        <RegisterOwnerPage locale={documentLocale()} />
+      </Shell>
+    ),
+  })
   const acceptInviteRoute = createRoute({
     getParentRoute: () => root,
     path: "/staff/accept-invite",
@@ -379,10 +425,12 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
   })
   return [
     bookingSettingsRoute,
+    numbersRoute,
     settingsRoute,
     hoursRoute,
     staffRoute,
     auditRoute,
+    registerRoute,
     acceptInviteRoute,
     resetPasswordRoute,
     ownPasswordRoute,
