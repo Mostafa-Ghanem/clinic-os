@@ -2,5 +2,7 @@
   "stale": "Could not refresh, so what you see may be out of date",
   "retry": "Try again",
   "discard": "You have unsaved changes that will be lost. Continue?",
-  "sendFailed": "The last change could not be sent, so you are still signed in"
+  "sendFailed": "The last change could not be sent, so you are still signed in",
+  "newDay": "A new day has started. This is still yesterday's list",
+  "showToday": "Show today"
 }

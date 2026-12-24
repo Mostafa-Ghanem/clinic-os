@@ -13,6 +13,11 @@ import { ErrorState, Loading } from "@clinic-os/ui/states"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { Code, LocalDate } from "../../lib/text.tsx"
+import {
+  NewDayNotice,
+  useFollowToday,
+  useWorkDay,
+} from "../../lib/work-day.tsx"
 import { useVisitPayments } from "../billing/visit-payment.tsx"
 import {
   type DayChoice,
@@ -167,7 +172,11 @@ function ReceptionScreen({
   })
   const options = optionsQuery.data?.data
 
-  const listQuery = receptionDayQueryOf(listChoice, now)
+  const work = useWorkDay(now)
+  const listQuery = {
+    ...receptionDayQueryOf(listChoice, now),
+    date: listChoice.date ?? work.day,
+  }
   const listValid = isPlanningDate(listQuery.date)
   const dayQuery = useQuery({
     queryKey: receptionDayKey(clinicId, listQuery),
@@ -177,6 +186,14 @@ function ReceptionScreen({
     // The doctor ends visits elsewhere; the board follows.
     refetchInterval: 30_000,
   })
+
+  useFollowToday(
+    work,
+    now,
+    (dayQuery.data ?? []).some(
+      (row) => row.status === "arrived" || row.status === "in_room",
+    ),
+  )
 
   const rows = (dayQuery.data ?? [])
     .filter(
@@ -232,6 +249,10 @@ function ReceptionScreen({
           </Dialog>
         ) : null}
       </header>
+
+      {canRead && work.behind && listChoice.date === null ? (
+        <NewDayNotice locale={locale} onShow={work.moveOn} />
+      ) : null}
 
       {!canRead ? (
         <p role="status">{base("errors.forbidden")}</p>

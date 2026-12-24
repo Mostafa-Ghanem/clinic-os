@@ -1,7 +1,6 @@
 import type { Locale, TranslationKey } from "@clinic-os/i18n"
 import { direction, featureTranslator, translate } from "@clinic-os/i18n"
 import type { AppointmentBookingOptions } from "@clinic-os/shared/appointments"
-import { cairoDate } from "@clinic-os/shared/free-slots"
 import {
   type WaitingRow,
   waitingSnapshotSchema,
@@ -13,6 +12,11 @@ import { Tag } from "@clinic-os/ui/tag"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { ApiError } from "../../lib/client.ts"
+import {
+  NewDayNotice,
+  useFollowToday,
+  useWorkDay,
+} from "../../lib/work-day.tsx"
 import { getAppointmentOptions, getBranchDay, isPlanningDate } from "./api.ts"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
@@ -322,7 +326,8 @@ export function WaitingRoomPage({
   const options = optionsQuery.data?.data
   const branchId =
     options === undefined ? null : activeBranchId(options, chosenBranch)
-  const date = chosenDate ?? cairoDate(now)
+  const work = useWorkDay(now)
+  const date = chosenDate ?? work.day
   const scopeValid = branchId !== null && isPlanningDate(date)
   const scopeKey = `${clinicId}|${branchId ?? ""}|${date}|${attempt}`
 
@@ -365,6 +370,8 @@ export function WaitingRoomPage({
   const current = access && live !== null && live.key === scopeKey ? live : null
   const phase: WaitingPhase = current?.phase ?? "connecting"
   const rows = current === null ? [] : rowsWithNames(current.rows, names)
+  // An unheard list may still hold someone, so it counts as busy.
+  useFollowToday(work, now, phase !== "live" || rows.length > 0)
 
   if (!access) {
     return (
@@ -381,6 +388,11 @@ export function WaitingRoomPage({
   const controls =
     options === undefined ? null : (
       <div className="grid gap-4 sm:grid-cols-2">
+        {work.behind && chosenDate === null ? (
+          <div className="sm:col-span-2">
+            <NewDayNotice locale={locale} onShow={work.moveOn} />
+          </div>
+        ) : null}
         <Select
           label={calendarT(locale, "branch")}
           options={options.branches.map((b) => ({

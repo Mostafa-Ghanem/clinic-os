@@ -5,7 +5,6 @@ import type {
   AppointmentBookingOptions,
   AppointmentStatus,
 } from "@clinic-os/shared/appointments"
-import { cairoDate } from "@clinic-os/shared/free-slots"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import type { Visit } from "@clinic-os/shared/visits"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
@@ -14,6 +13,11 @@ import { Tag } from "@clinic-os/ui/tag"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
 import { Code, LocalDate } from "../../lib/text.tsx"
+import {
+  NewDayNotice,
+  useFollowToday,
+  useWorkDay,
+} from "../../lib/work-day.tsx"
 import { HeaderFacts } from "../patients/header-facts.tsx"
 import { AllergyBanner } from "../patients/health.tsx"
 import { createVisit, listVisits } from "../visits/api.ts"
@@ -357,7 +361,8 @@ export function DoctorHome({
     optionsQuery.data?.data
   const providerId =
     options === undefined ? null : activeProviderId(options, chosenProvider)
-  const date = chosenDate ?? cairoDate(now)
+  const work = useWorkDay(now)
+  const date = chosenDate ?? work.day
   const ready = access && providerId !== null && isPlanningDate(date)
 
   const dayQuery = useQuery({
@@ -370,6 +375,12 @@ export function DoctorHome({
     // Arrivals show without leaving the page.
     refetchInterval: 30_000,
   })
+
+  useFollowToday(
+    work,
+    now,
+    (dayQuery.data ?? []).some((row) => WAITING_STATUSES.includes(row.status)),
+  )
 
   const c = (key: CalendarKey) => calendarT(locale, key)
 
@@ -404,6 +415,11 @@ export function DoctorHome({
   const controls =
     options === undefined || !access ? null : (
       <div className="grid grid-cols-2 gap-3 wide:max-w-md">
+        {work.behind && chosenDate === null ? (
+          <div className="col-span-2">
+            <NewDayNotice locale={locale} onShow={work.moveOn} />
+          </div>
+        ) : null}
         <Select
           label={c("provider")}
           options={options.providers.map((p) => ({
