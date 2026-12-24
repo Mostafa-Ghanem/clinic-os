@@ -252,6 +252,7 @@ export function ReceiptPrint({
     <>
       <style>{`
         @media print {
+          body > :not(:has(.receipt)) { display: none !important; }
           body * { visibility: hidden !important; }
           .receipt, .receipt * { visibility: visible !important; }
           .receipt { position: fixed; inset: 0; margin: 0 auto; width: 100%; }
