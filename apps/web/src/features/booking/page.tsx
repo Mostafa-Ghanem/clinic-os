@@ -1,5 +1,5 @@
 import { featureTranslator, type Locale, translate } from "@clinic-os/i18n"
-import type * as booking from "@clinic-os/shared/booking"
+import * as booking from "@clinic-os/shared/booking"
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import { Button } from "@clinic-os/ui/controls"
 import { useQuery } from "@tanstack/react-query"
@@ -30,13 +30,13 @@ export interface BookingPageProps {
   readonly slug: string
 }
 
-function useClinic(slug: string) {
-  return useQuery({
-    queryKey: pickerCatalogKey(slug),
-    queryFn: ({ signal }) => getPublicClinic(slug, signal),
-    retry: false,
-  }).data
-}
+const clinicOptions = (slug: string) => ({
+  queryKey: pickerCatalogKey(slug),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    getPublicClinic(slug, signal),
+  retry: false,
+})
+const useClinic = (slug: string) => useQuery(clinicOptions(slug)).data
 
 // The clinic's name in the page header, once it is known.
 export function BookingBrand({
@@ -93,8 +93,9 @@ export function checkDraft(
     !has(eligibleProviders(clinic, next.serviceId), next.providerId)
   )
     next.providerId = ""
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(next.date) || next.date < today)
-    next.date = today
+  // A day the slots query would refuse could never be retried successfully.
+  const day = booking.publicSlotsQuerySchema.shape.date.safeParse(next.date)
+  if (!day.success || next.date < today) next.date = today
   const changed =
     next.branchId !== saved.branchId ||
     next.serviceId !== saved.serviceId ||
@@ -109,6 +110,35 @@ export function checkDraft(
     ? "restoreChanged"
     : undefined
   return { draft: next, notice }
+}
+
+// A restore is judged only on answers fetched after the page asked for them;
+// a cached one may still offer a time that has since been taken.
+export const isFresh = (query: {
+  readonly isFetchedAfterMount: boolean
+  readonly isFetching: boolean
+}) => query.isFetchedAfterMount && !query.isFetching
+
+export const restoreSlotsOptions = (
+  slug: string,
+  query: Parameters<typeof pickerSlotsKey>[1],
+) => ({
+  queryKey: pickerSlotsKey(slug, query),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    getPublicSlots(slug, query, signal),
+  retry: false,
+  refetchOnMount: "always" as const,
+})
+
+export const freshSlots = (query: {
+  readonly isFetchedAfterMount: boolean
+  readonly isFetching: boolean
+  readonly isSuccess: boolean
+  readonly data: booking.PublicSlotsResponse | undefined
+}) => (query.isSuccess && isFresh(query) ? query.data?.available : undefined)
+
+export function startNewBooking(slug: string) {
+  clearDraft(slug)
 }
 
 // The last check: the chosen time must still be free.
@@ -136,22 +166,23 @@ function BookingFlow({ locale, slug }: BookingPageProps) {
   const [receipt, setReceipt] = useState<booking.PublicBookingReceipt | null>(
     null,
   )
-  const clinic = useClinic(slug)
+  const catalog = useQuery({
+    ...clinicOptions(slug),
+    refetchOnMount: "always",
+  })
+  const clinic = catalog.data
   const total = clinic === undefined ? 0 : bookingSteps(clinic).length
 
   const checked =
-    saved && clinic
+    saved && clinic && isFresh(catalog)
       ? checkDraft(saved, clinic, cairoDate(new Date().toISOString()))
       : undefined
   const wanted = checked?.draft.startsAt ? checked.draft : undefined
-  const slotQuery = { ...noIds, ...wanted, slug }
   const slots = useQuery({
-    queryKey: pickerSlotsKey(slug, slotQuery),
-    queryFn: ({ signal }) => getPublicSlots(slug, slotQuery, signal),
+    ...restoreSlotsOptions(slug, { ...noIds, ...wanted, slug }),
     enabled: wanted !== undefined,
-    retry: false,
   })
-  const available = slots.data?.available
+  const available = freshSlots(slots)
 
   useEffect(() => {
     if (!checked || !clinic || (wanted && !available)) return
@@ -188,7 +219,7 @@ function BookingFlow({ locale, slug }: BookingPageProps) {
         summary={summary}
         onReceipt={setReceipt}
         onNewBooking={() => {
-          clearDraft(slug)
+          startNewBooking(slug)
           setReceipt(null)
           setSummary(null)
           setResume(undefined)

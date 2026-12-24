@@ -1,5 +1,12 @@
-import { publicClinicSchema } from "@clinic-os/shared/booking"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  publicClinicSchema,
+  publicSlotsQuerySchema,
+} from "@clinic-os/shared/booking"
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { BookingConfirmation, submitOnlineBooking } from "./confirm.tsx"
@@ -10,7 +17,13 @@ import {
   loadDraft,
   saveDraft,
 } from "./draft.ts"
-import { checkDraft, restoreTime } from "./page.tsx"
+import {
+  checkDraft,
+  freshSlots,
+  restoreSlotsOptions,
+  restoreTime,
+  startNewBooking,
+} from "./page.tsx"
 import { BookingPicker, pickerCatalogKey } from "./picker.tsx"
 
 const SLUG = "clinic-demo"
@@ -189,7 +202,80 @@ describe("stale draft fallback", () => {
     expect(result.notice).toBe("restoreChanged")
   })
 
+  it.each(["2100-01-01", "2026-02-30", "soon"])(
+    "replaces the unusable day %s with today and asks for the time again",
+    (date) => {
+      const result = check({ date })
+      expect(result.draft).toMatchObject({ date: "2026-01-07", startsAt: "" })
+      expect(result.draft.providerId).toBe(id("a2"))
+      expect(result.notice).toBe("restoreChanged")
+      expect(() =>
+        publicSlotsQuerySchema.shape.date.parse(result.draft.date),
+      ).not.toThrow()
+    },
+  )
+
   it("does not restore a time that has been taken", () => {
     expect(restoreTime(SAVED, CLINIC, [], "en")).toBeUndefined()
+  })
+})
+
+describe("restore and new booking flows", () => {
+  it("waits for a new answer instead of trusting cached free times", async () => {
+    let answer = (_: Response) => {}
+    vi.stubGlobal(
+      "fetch",
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    )
+    const client = new QueryClient()
+    const options = restoreSlotsOptions(SLUG, { ...SAVED, slug: SLUG })
+    client.setQueryData(options.queryKey, {
+      available: [{ startsAt: START, endsAt: START }],
+    })
+    // Even a cache still counted as fresh is asked again.
+    const observer = new QueryObserver(client, {
+      ...options,
+      staleTime: Number.POSITIVE_INFINITY,
+    })
+    const stop = observer.subscribe(() => {})
+    expect(observer.getCurrentResult().data?.available).toHaveLength(1)
+    expect(freshSlots(observer.getCurrentResult())).toBeUndefined()
+    answer(new Response(JSON.stringify({ data: { available: [] } })))
+    await vi.waitFor(() =>
+      expect(freshSlots(observer.getCurrentResult())).toEqual([]),
+    )
+    stop()
+  })
+
+  it("does not accept cached times when the new request fails", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 500 }))
+    const client = new QueryClient()
+    const options = restoreSlotsOptions(SLUG, { ...SAVED, slug: SLUG })
+    client.setQueryData(options.queryKey, {
+      available: [{ startsAt: START, endsAt: START }],
+    })
+    const observer = new QueryObserver(client, options)
+    const stop = observer.subscribe(() => {})
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().isError).toBe(true),
+    )
+    expect(freshSlots(observer.getCurrentResult())).toBeUndefined()
+    stop()
+  })
+
+  it("starts a new booking with nothing carried over", () => {
+    vi.stubGlobal("window", { sessionStorage: memory() })
+    saveDraft(SLUG, SAVED)
+    startNewBooking(SLUG)
+    expect(loadDraft(SLUG)).toBeNull()
+    const client = new QueryClient()
+    client.setQueryData(pickerCatalogKey(SLUG), CLINIC)
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <BookingPicker locale="en" slug={SLUG} />
+      </QueryClientProvider>,
+    )
+    expect(markup).toContain("Which branch?")
+    expect(markup).not.toContain("Synthetic Patient")
   })
 })
