@@ -2,6 +2,7 @@ import type { Locale, TranslationKey } from "@clinic-os/i18n"
 import { featureTranslator, translate } from "@clinic-os/i18n"
 import type { Appointment } from "@clinic-os/shared/appointments"
 import type { Ledger } from "@clinic-os/shared/billing"
+import { cairoDate } from "@clinic-os/shared/free-slots"
 import type { Role } from "@clinic-os/shared/permissions"
 import { Button } from "@clinic-os/ui/controls"
 import { Dialog } from "@clinic-os/ui/overlays"
@@ -62,13 +63,24 @@ export type VisitDue =
     }
   | { readonly state: "paid" }
   // No fee recorded for this visit, or not on the newest page of the ledger.
-  | { readonly state: "noCharge" | "unknown" }
+  // "unlinked": a fee was recorded that day without naming a visit.
+  | { readonly state: "noCharge" | "unknown" | "unlinked" }
 
-export function visitDue(ledger: Ledger, appointmentId: string): VisitDue {
+type DueVisit = Pick<Appointment, "id" | "startsAt">
+
+export function visitDue(ledger: Ledger, visit: DueVisit): VisitDue {
   const charges = ledger.charges.filter(
-    (charge) => charge.appointmentId === appointmentId && !charge.voided,
+    (charge) => charge.appointmentId === visit.id && !charge.voided,
   )
   if (charges.length === 0) {
+    const day = cairoDate(visit.startsAt)
+    const unlinked = ledger.charges.some(
+      (charge) =>
+        charge.appointmentId === null &&
+        !charge.voided &&
+        cairoDate(charge.createdAt) === day,
+    )
+    if (unlinked) return { state: "unlinked" }
     return ledger.charges.length >= ledger.pageSize
       ? { state: "unknown" }
       : { state: "noCharge" }
@@ -104,13 +116,30 @@ type CardProps = {
   readonly appointment: Appointment
 }
 
+function AccountLink({
+  locale,
+  patientId,
+}: {
+  readonly locale: Locale
+  readonly patientId: string
+}) {
+  return (
+    <a
+      className="inline-flex min-h-11 items-center underline"
+      href={`/reception/patients/${patientId}/billing`}
+    >
+      {billingT(locale, "openAccount")}
+    </a>
+  )
+}
+
 // Never says "paid" until the ledger has answered.
 export function VisitDueTag({ locale, clinicId, appointment }: CardProps) {
   const t = (key: Key) => billingT(locale, key)
   const ledger = useLedger(clinicId, appointment.patientId)
   if (ledger.isPending) return <Tag>{t("loadingDue")}</Tag>
   if (ledger.isError) return <Tag tone="danger">{t("dueFailed")}</Tag>
-  const due = visitDue(ledger.data, appointment.id)
+  const due = visitDue(ledger.data, appointment)
   if (due.state === "paid") return <Tag tone="good">{t("paid")}</Tag>
   if (due.state === "due") {
     return (
@@ -118,6 +147,9 @@ export function VisitDueTag({ locale, clinicId, appointment }: CardProps) {
         {t("due")} <bdi dir="ltr">{formatEgp(due.piastres, locale)}</bdi>
       </Tag>
     )
+  }
+  if (due.state === "unlinked") {
+    return <Tag tone="waiting">{t("unlinkedFee")}</Tag>
   }
   return <Tag>{t(due.state === "noCharge" ? "noFee" : "seeLedger")}</Tag>
 }
@@ -138,7 +170,10 @@ function VisitDueAction({
       </Button>
     )
   }
-  const { state } = visitDue(ledger.data, appointment.id)
+  const { state } = visitDue(ledger.data, appointment)
+  if (state === "unlinked") {
+    return <AccountLink locale={locale} patientId={appointment.patientId} />
+  }
   return state === "due" || state === "noCharge" ? (
     <Button onClick={onCollect}>{t("collect")}</Button>
   ) : null
@@ -157,9 +192,7 @@ function VisitPayment({
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const filled = useRef(false)
   const due =
-    ledger.data === undefined
-      ? undefined
-      : visitDue(ledger.data, appointment.id)
+    ledger.data === undefined ? undefined : visitDue(ledger.data, appointment)
   const chargeId = due?.state === "due" ? due.chargeId : null
   const amount = due?.state === "due" ? due.chargePiastres : 0
 
@@ -183,6 +216,15 @@ function VisitPayment({
         retryLabel={t("retry")}
         onRetry={() => void ledger.refetch()}
       />
+    )
+  }
+  // Charging here again could take the same fee twice.
+  if (due?.state === "unlinked") {
+    return (
+      <div role="status" className="space-y-2">
+        <p>{t("unlinkedFee")}</p>
+        <AccountLink locale={locale} patientId={appointment.patientId} />
+      </div>
     )
   }
   return (
