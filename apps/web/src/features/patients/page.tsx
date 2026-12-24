@@ -18,6 +18,7 @@ import type { FormEvent, ReactNode } from "react"
 import { useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCalendarDate } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import {
   createPatient,
   listPatients,
@@ -241,7 +242,7 @@ export function PatientList({
               label: t("phoneE164"),
               cell: (patient) =>
                 patient.phoneE164 === null ? null : (
-                  <span dir="ltr">{patient.phoneE164}</span>
+                  <Code>{patient.phoneE164}</Code>
                 ),
             },
             {

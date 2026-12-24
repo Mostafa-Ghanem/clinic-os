@@ -1,3 +1,4 @@
+import { translate } from "@clinic-os/i18n"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -48,12 +49,11 @@ function matchedRouteIds(path: string): string[] {
 describe("patient lane navigation", () => {
   it("links patients from both shells for roles that may read patients", () => {
     expect(laneNav("ar", { clinicId: "clinic-a", role: "secretary" })).toEqual([
-      { shell: "app", href: "/app/patients", label: expect.any(String) },
-      {
+      expect.objectContaining({ shell: "app", href: "/app/patients" }),
+      expect.objectContaining({
         shell: "reception",
         href: "/reception/patients",
-        label: expect.any(String),
-      },
+      }),
     ])
   })
 
@@ -109,17 +109,19 @@ describe("consent print page", () => {
         locale,
       )
       expect(markup).toContain(`lang="${locale}"`)
-      expect(markup).not.toContain('id="staff-clinic"')
-      expect(markup).not.toContain('id="language-select"')
+      expect(markup).not.toContain("staff-tabs")
+      expect(markup).not.toContain(translate(locale, "account.menu"))
+      expect(markup).not.toContain('id="main-content"')
       expect(markup).not.toContain("site-header")
       expect(markup).not.toContain("skip-link")
       expect(markup).not.toContain("Synthetic Clinic A")
     },
   )
 
-  it("keeps the picker and header on the normal consents page", async () => {
+  it("keeps the sections, account and header on the normal consents page", async () => {
     const markup = await renderPath(`/app/patients/${ID}/consents`, "en")
-    expect(markup).toContain('id="staff-clinic"')
+    expect(markup).toContain("staff-tabs")
+    expect(markup).toContain(translate("en", "account.menu"))
     expect(markup).toContain("site-header")
   })
 })

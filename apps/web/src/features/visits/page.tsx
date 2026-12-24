@@ -869,9 +869,9 @@ function NurseVitalsView({
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold text-slate-900">
+        <h2 className="text-lg font-semibold text-slate-900">
           {visitT(locale, "vitals")}
-        </h1>
+        </h2>
         <span className="text-sm text-slate-600" dir="auto">
           {formatCairoDateTime(visit.createdAt, locale)}
         </span>
@@ -1047,9 +1047,9 @@ function FullVisitForm({
       )}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">
+          <h2 className="text-xl font-semibold text-slate-900">
             {visitT(locale, "title")}
-          </h1>
+          </h2>
           <p className="text-sm text-slate-600">
             {snap.serverVisit.providerName} ·{" "}
             <span dir="auto">
@@ -1435,9 +1435,9 @@ export function VisitsPage({
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-slate-900">
+        <h2 className="text-xl font-semibold text-slate-900">
           {visitT(locale, "title")}
-        </h1>
+        </h2>
         {canStart && (
           <div className="flex flex-wrap items-end gap-2">
             {appointment !== null && page === 1 && (

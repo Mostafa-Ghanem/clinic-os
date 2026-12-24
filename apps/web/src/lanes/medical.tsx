@@ -4,7 +4,6 @@ import {
   type Locale,
   translate,
 } from "@clinic-os/i18n"
-import type { Role } from "@clinic-os/shared/permissions"
 import {
   type AnyRoute,
   createRoute,
@@ -32,18 +31,8 @@ import visitAr from "../features/visits/ar.json" with { type: "json" }
 import visitEn from "../features/visits/en.json" with { type: "json" }
 import { VisitEditor, VisitsPage } from "../features/visits/page.tsx"
 import { documentLocale } from "../locale.ts"
+import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
-
-export type LaneLink = {
-  shell: "app" | "reception"
-  href: string
-  label: string
-}
-
-export type LaneMembership = {
-  clinicId: string
-  role: Role
-}
 
 const SHELLS: readonly PatientShell[] = ["app", "reception"]
 const rxT = featureTranslator(rxAr, rxEn)

@@ -1,6 +1,5 @@
 import type { Locale } from "@clinic-os/i18n"
-import { featureTranslator } from "@clinic-os/i18n"
-import type { Role } from "@clinic-os/shared/permissions"
+import { featureTranslator, translate } from "@clinic-os/i18n"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
@@ -17,18 +16,8 @@ import cashboxEn from "../features/cashbox/en.json" with { type: "json" }
 import { CashboxPage, canReadCashbox } from "../features/cashbox/page.tsx"
 import { PatientFileLayout } from "../features/patients/file.tsx"
 import { documentLocale } from "../locale.ts"
+import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
-
-export type LaneLink = {
-  shell: "app" | "reception"
-  href: string
-  label: string
-}
-
-export type LaneMembership = {
-  clinicId: string
-  role: Role
-}
 
 const cashboxT = featureTranslator(cashboxAr, cashboxEn)
 const quickPayT = featureTranslator(quickPayAr, quickPayEn)
@@ -113,6 +102,7 @@ function PatientBillingTabRoute({ shell }: { shell: "app" | "reception" }) {
             membership={membership}
             clinicId={clinicId}
             patientId={patientId ?? ""}
+            inFile
           />
         </PatientFileLayout>
       )}
@@ -182,6 +172,10 @@ export function laneNav(
       shell: "reception",
       href: `${base}/cashbox`,
       label: cashboxT(locale, "title"),
+      tab: translate(locale, "nav.cashbox"),
+      icon: "cashbox",
+      group: "daily",
+      order: 5,
     })
   }
   if (quickPayAccess({ clinicId, role }, clinicId)) {
@@ -189,6 +183,10 @@ export function laneNav(
       shell: "reception",
       href: `${base}/quick-pay`,
       label: quickPayT(locale, "title"),
+      tab: translate(locale, "nav.quickPay"),
+      icon: "money",
+      group: "daily",
+      order: 6,
     })
   }
   return links

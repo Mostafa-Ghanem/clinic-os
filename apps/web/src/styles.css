@@ -228,27 +228,43 @@
 .brand {
   display: inline-flex;
   min-block-size: 44px;
+  flex: 0 1 auto;
   align-items: center;
   margin-inline-end: auto;
   font-size: 1.125rem;
   font-weight: 600;
+  line-height: 1.35;
   text-decoration: none;
 }
 
-.language-control {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 600;
+/* On a phone the sections move to the bottom edge, under the thumb. */
+@media (width < 56.25rem) {
+  .staff-tabs {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    padding: 0.25rem 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .page-shell:has(.staff-tabs) .main-content {
+    padding-block-end: 6.5rem;
+  }
+
+  html:has(.staff-tabs) {
+    scroll-padding-block-end: 5rem;
+  }
 }
 
-.language-control select {
-  min-block-size: 44px;
-  padding-inline: 0.75rem;
-  border: 1px solid var(--field);
-  border-radius: 0.5rem;
-  background: var(--surface);
+html:has(.site-header) {
+  scroll-padding-block-start: 4.5rem;
+}
+
+@media print {
+  .site-header {
+    display: none;
+  }
 }
 
 .main-content {
@@ -267,6 +283,57 @@
   min-block-size: 12rem;
   max-inline-size: 64rem;
   margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.old-rows :is(td, th) {
+  padding-inline: 0.375rem;
+}
+
+/* Appointment tables of the old layout read as rows of text on a phone. */
+@media (width < 56.25rem) {
+  .old-rows thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .old-rows :is(tbody, td) {
+    display: block;
+  }
+
+  .old-rows tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding-block: 0.5rem;
+  }
+
+  .old-rows td {
+    padding-block: 0.125rem;
+  }
+
+  .old-rows td:has(button) {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+
+/* Sign-in and choosing a clinic are one short column. */
+.old-layout:has([data-gate]) {
+  min-block-size: 0;
+  max-inline-size: 28rem;
+  margin-block-start: clamp(0rem, 6vh, 4rem);
+}
+
+.main-content > [data-gate] {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  margin-block-start: clamp(0rem, 6vh, 4rem);
   padding: clamp(1rem, 3vw, 2rem);
   border: 1px solid var(--line);
   border-radius: 0.75rem;
@@ -295,6 +362,10 @@
 @media (min-width: 56.25rem) {
   .site-header__inner {
     padding-inline: 1.25rem;
+  }
+
+  .brand {
+    margin-inline-end: 1rem;
   }
 
   .main-content {

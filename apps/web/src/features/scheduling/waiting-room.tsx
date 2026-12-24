@@ -309,7 +309,7 @@ export function WaitingRoomView({
           <p role="status">{base("ui.noRows")}</p>
         ) : null
       ) : (
-        <table className="w-full border-collapse text-sm">
+        <table className="old-rows w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-slate-200">
               <th scope="col" className="py-2 text-start font-medium">

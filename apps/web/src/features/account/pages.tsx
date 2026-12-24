@@ -10,7 +10,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query"
-import { type FormEvent, useState } from "react"
+import { type FormEvent, type ReactNode, useState } from "react"
 import {
   type SignInCredentials,
   STAFF_SESSION_QUERY_KEY,
@@ -160,6 +160,31 @@ function resetErrorMessage(locale: Locale, error: unknown): string {
   return translate(locale, "errors.internal")
 }
 
+const ALERT = "rounded-lg bg-danger-soft px-3.5 py-2.5 text-danger"
+const LINK = "inline-flex min-h-11 items-center font-semibold underline"
+
+function AccountPage({
+  locale,
+  title,
+  children,
+}: {
+  readonly locale: Locale
+  readonly title: string
+  readonly children: ReactNode
+}) {
+  return (
+    <section
+      data-gate=""
+      lang={locale}
+      dir={direction(locale)}
+      className="grid gap-5 text-start"
+    >
+      <h1 className="text-2xl">{title}</h1>
+      {children}
+    </section>
+  )
+}
+
 export type LinkPageProps = {
   readonly locale: Locale
   readonly initialLocation?: FragmentLocation | undefined
@@ -220,43 +245,35 @@ export function AcceptInvitePage({
 
   if (invite === null) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md p-6 text-start"
-      >
-        <p role="alert">{t("unavailable")}</p>
-      </div>
+      <AccountPage locale={locale} title={t("acceptTitle")}>
+        <p role="alert" className={ALERT}>
+          {t("unavailable")}
+        </p>
+      </AccountPage>
     )
   }
 
   if (sessionQuery.isPending) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md p-6 text-start"
-      >
+      <AccountPage locale={locale} title={t("acceptTitle")}>
         <p role="status">{base("services.loading")}</p>
-      </div>
+      </AccountPage>
     )
   }
 
   if (accepted) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md space-y-4 p-6 text-start"
-      >
-        <h1 className="text-xl font-semibold text-slate-900">
-          {t("acceptTitle")}
-        </h1>
-        <p role="status">{t("done")}</p>
-        <a className="underline" href="/app">
+      <AccountPage locale={locale} title={t("acceptTitle")}>
+        <p
+          role="status"
+          className="rounded-lg bg-ok-soft px-3.5 py-2.5 text-ok"
+        >
+          {t("done")}
+        </p>
+        <a className={LINK} href="/app">
           {base("app.signIn")}
         </a>
-      </div>
+      </AccountPage>
     )
   }
 
@@ -295,32 +312,24 @@ export function AcceptInvitePage({
   }
 
   return (
-    <div
-      dir={direction(locale)}
-      lang={locale}
-      className="mx-auto max-w-md space-y-6 p-6 text-start"
-    >
-      <h1 className="text-xl font-semibold text-slate-900">
-        {t("acceptTitle")}
-      </h1>
-
+    <AccountPage locale={locale} title={t("acceptTitle")}>
       {session !== null && (!signedInHere || wrongAccount) ? (
-        <div className="space-y-4">
-          <p className="text-sm text-slate-700">
+        <div className="grid gap-4">
+          <p>
             {session.memberships.length === 0
               ? t("signedInOther")
               : `${t("signedInAs")} ${session.memberships
                   .map((membership) => membership.clinicName)
                   .join(locale === "ar" ? "، " : ", ")}`}
           </p>
-          <p className="text-sm text-slate-700">{t("signOutFirst")}</p>
+          <p>{t("signOutFirst")}</p>
           {accept.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className={ALERT}>
               {inviteErrorMessage(locale, accept.error)}
             </p>
           ) : null}
           {signOut.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className={ALERT}>
               {base(
                 signOut.error instanceof ApiError
                   ? signOut.error.messageKey
@@ -333,9 +342,9 @@ export function AcceptInvitePage({
           </Button>
         </div>
       ) : session !== null ? (
-        <div className="space-y-4">
+        <div className="grid gap-4">
           {accept.isError ? (
-            <p role="alert" className="text-sm text-red-700">
+            <p role="alert" className={ALERT}>
               {inviteErrorMessage(locale, accept.error)}
             </p>
           ) : null}
@@ -349,7 +358,7 @@ export function AcceptInvitePage({
           </Button>
         </div>
       ) : showSignIn ? (
-        <div className="space-y-4">
+        <div className="grid gap-4">
           <StaffSignInForm
             locale={locale}
             busy={signIn.isPending}
@@ -368,8 +377,8 @@ export function AcceptInvitePage({
           </Button>
         </div>
       ) : (
-        <div className="space-y-4">
-          <form onSubmit={submitSignedOut} className="space-y-4">
+        <div className="grid gap-4">
+          <form onSubmit={submitSignedOut} className="grid gap-4">
             <Input
               name="name"
               label={t("name")}
@@ -395,18 +404,18 @@ export function AcceptInvitePage({
               onChange={(event) => setConfirm(event.target.value)}
             />
             {clientError !== null ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className={ALERT}>
                 {clientError === "name"
                   ? base("errors.validation")
                   : t(clientError)}
               </p>
             ) : null}
             {accept.isError ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className={ALERT}>
                 {inviteErrorMessage(locale, accept.error)}
               </p>
             ) : null}
-            <Button type="submit" disabled={accept.isPending}>
+            <Button type="submit" size="big" disabled={accept.isPending}>
               {t("acceptTitle")}
             </Button>
           </form>
@@ -415,7 +424,7 @@ export function AcceptInvitePage({
           </Button>
         </div>
       )}
-    </div>
+    </AccountPage>
   )
 }
 
@@ -449,31 +458,27 @@ export function StaffResetPage({
 
   if (reset === null) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md p-6 text-start"
-      >
-        <p role="alert">{t("unavailable")}</p>
-      </div>
+      <AccountPage locale={locale} title={t("resetTitle")}>
+        <p role="alert" className={ALERT}>
+          {t("unavailable")}
+        </p>
+      </AccountPage>
     )
   }
 
   if (done) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md space-y-4 p-6 text-start"
-      >
-        <h1 className="text-xl font-semibold text-slate-900">
-          {t("resetTitle")}
-        </h1>
-        <p role="status">{t("done")}</p>
-        <a className="underline" href="/app">
+      <AccountPage locale={locale} title={t("resetTitle")}>
+        <p
+          role="status"
+          className="rounded-lg bg-ok-soft px-3.5 py-2.5 text-ok"
+        >
+          {t("done")}
+        </p>
+        <a className={LINK} href="/app">
           {base("app.signIn")}
         </a>
-      </div>
+      </AccountPage>
     )
   }
 
@@ -495,15 +500,8 @@ export function StaffResetPage({
   }
 
   return (
-    <div
-      dir={direction(locale)}
-      lang={locale}
-      className="mx-auto max-w-md space-y-6 p-6 text-start"
-    >
-      <h1 className="text-xl font-semibold text-slate-900">
-        {t("resetTitle")}
-      </h1>
-      <form onSubmit={submit} className="space-y-4">
+    <AccountPage locale={locale} title={t("resetTitle")}>
+      <form onSubmit={submit} className="grid gap-4">
         <Input
           type="password"
           dir="ltr"
@@ -523,20 +521,20 @@ export function StaffResetPage({
           onChange={(event) => setConfirm(event.target.value)}
         />
         {clientError !== null ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className={ALERT}>
             {t(clientError)}
           </p>
         ) : null}
         {mutation.isError ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className={ALERT}>
             {resetErrorMessage(locale, mutation.error)}
           </p>
         ) : null}
-        <Button type="submit" disabled={mutation.isPending}>
+        <Button type="submit" size="big" disabled={mutation.isPending}>
           {base("services.save")}
         </Button>
       </form>
-    </div>
+    </AccountPage>
   )
 }
 
@@ -567,46 +565,38 @@ export function OwnPasswordPage({ locale }: { readonly locale: Locale }) {
 
   if (sessionQuery.isPending) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md p-6 text-start"
-      >
+      <AccountPage locale={locale} title={t("changeTitle")}>
         <p role="status">{base("services.loading")}</p>
-      </div>
+      </AccountPage>
     )
   }
 
   if (done) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md space-y-4 p-6 text-start"
-      >
-        <h1 className="text-xl font-semibold text-slate-900">
-          {t("changeTitle")}
-        </h1>
-        <p role="status">{t("done")}</p>
-        <a className="underline" href="/app">
+      <AccountPage locale={locale} title={t("changeTitle")}>
+        <p
+          role="status"
+          className="rounded-lg bg-ok-soft px-3.5 py-2.5 text-ok"
+        >
+          {t("done")}
+        </p>
+        <a className={LINK} href="/app">
           {base("app.signIn")}
         </a>
-      </div>
+      </AccountPage>
     )
   }
 
   if ((sessionQuery.data ?? null) === null) {
     return (
-      <div
-        dir={direction(locale)}
-        lang={locale}
-        className="mx-auto max-w-md space-y-4 p-6 text-start"
-      >
-        <p role="alert">{base("errors.unauthenticated")}</p>
-        <a className="underline" href="/app">
+      <AccountPage locale={locale} title={t("changeTitle")}>
+        <p role="alert" className={ALERT}>
+          {base("errors.unauthenticated")}
+        </p>
+        <a className={LINK} href="/app">
           {base("app.signIn")}
         </a>
-      </div>
+      </AccountPage>
     )
   }
 
@@ -637,15 +627,8 @@ export function OwnPasswordPage({ locale }: { readonly locale: Locale }) {
   }
 
   return (
-    <div
-      dir={direction(locale)}
-      lang={locale}
-      className="mx-auto max-w-md space-y-6 p-6 text-start"
-    >
-      <h1 className="text-xl font-semibold text-slate-900">
-        {t("changeTitle")}
-      </h1>
-      <form onSubmit={submit} className="space-y-4">
+    <AccountPage locale={locale} title={t("changeTitle")}>
+      <form onSubmit={submit} className="grid gap-4">
         <Input
           type="password"
           dir="ltr"
@@ -674,14 +657,14 @@ export function OwnPasswordPage({ locale }: { readonly locale: Locale }) {
           onChange={(event) => setConfirm(event.target.value)}
         />
         {clientError !== null ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className={ALERT}>
             {clientError === "required"
               ? base("errors.validation")
               : t(clientError)}
           </p>
         ) : null}
         {mutation.isError ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className={ALERT}>
             {base(
               mutation.error instanceof ApiError
                 ? mutation.error.messageKey
@@ -689,10 +672,10 @@ export function OwnPasswordPage({ locale }: { readonly locale: Locale }) {
             )}
           </p>
         ) : null}
-        <Button type="submit" disabled={mutation.isPending}>
+        <Button type="submit" size="big" disabled={mutation.isPending}>
           {base("services.save")}
         </Button>
       </form>
-    </div>
+    </AccountPage>
   )
 }

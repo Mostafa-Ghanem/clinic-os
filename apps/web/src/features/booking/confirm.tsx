@@ -11,6 +11,7 @@ import {
   formatEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import { normalizeMobile } from "../patients/form.tsx"
 import arMessages from "./confirm/ar.json" with { type: "json" }
 import enMessages from "./confirm/en.json" with { type: "json" }
@@ -243,7 +244,7 @@ export function BookingConfirmation({
           <p>{t(locale, "depositPaid")}</p>
         ) : null}
         <p>
-          {t(locale, "bookingCode")}: <bdi dir="ltr">{receipt.bookingCode}</bdi>
+          {t(locale, "bookingCode")}: <Code>{receipt.bookingCode}</Code>
         </p>
         <p>
           {t(locale, "date")}: {time(receipt.startsAt)}

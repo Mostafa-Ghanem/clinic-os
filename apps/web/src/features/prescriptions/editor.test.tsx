@@ -127,7 +127,7 @@ describe("prescription editor SSR & guards", () => {
       </QueryClientProvider>,
     )
     expect(enMarkup).toContain('lang="en" dir="ltr"')
-    expect(enMarkup).toContain(`>${enMessages.title}</h1>`)
+    expect(enMarkup).toContain(`>${enMessages.title}</h2>`)
     expect(enMarkup).toContain(enMessages.synthetic)
   })
 

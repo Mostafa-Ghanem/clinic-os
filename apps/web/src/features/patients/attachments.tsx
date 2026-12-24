@@ -266,9 +266,9 @@ export function PatientAttachments({
 
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-6">
-      <h1 className="text-xl font-semibold text-slate-900">
+      <h2 className="text-xl font-semibold text-slate-900">
         {attachmentsT(locale, "title")}
-      </h1>
+      </h2>
 
       {canWrite && (
         <form

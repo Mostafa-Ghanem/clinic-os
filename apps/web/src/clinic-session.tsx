@@ -1,10 +1,18 @@
 import type { Locale, TranslationKey } from "@clinic-os/i18n"
 import { translate } from "@clinic-os/i18n"
+import { Button, Input } from "@clinic-os/ui/controls"
+import { ErrorState, Loading } from "@clinic-os/ui/states"
 import type { QueryClient } from "@tanstack/react-query"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { FormEvent, ReactNode } from "react"
-import { useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
+import {
+  chooseClinic,
+  selectedMembership,
+  useChosenClinic,
+} from "./clinic-choice.ts"
 import { ApiError, apiRequest } from "./lib/client.ts"
+import { clinicInPath, NavigationContext } from "./navigation.ts"
 
 export const STAFF_SESSION_QUERY_KEY = ["staff-session"] as const
 const UUID_V7 =
@@ -17,8 +25,6 @@ const ROLES = [
   "accountant",
   "branch_manager",
 ] as const
-const CONTROL =
-  "min-h-11 w-full min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
 const SIGN_IN_FIELDS = [
   ["email", "email", "username", "app.email"],
   ["password", "password", "current-password", "app.password"],
@@ -46,8 +52,7 @@ type FormProps = {
 type ClinicSessionProps = {
   locale: Locale
   renderSelectedClinic?: (membership: StaffMembership) => ReactNode
-  // Print pages render only the selected clinic's content, with no picker,
-  // sign-out or header, so the printed sheet carries no app chrome.
+  // Print pages have no frame, so the printed sheet carries no app chrome.
   printView?: boolean
 }
 
@@ -147,6 +152,7 @@ export function signInStaff(credentials: SignInCredentials) {
 
 export async function signOutStaff(queryClient: QueryClient): Promise<void> {
   await apiRequest("/v1/auth/sign-out", null, { method: "POST" })
+  chooseClinic(null)
   queryClient.clear()
   queryClient.setQueryData<StaffSession | null>(STAFF_SESSION_QUERY_KEY, null)
 }
@@ -185,40 +191,64 @@ export function StaffSignInForm({
     event.preventDefault()
     if (busy) return
     const submitted = { ...credentials, email: credentials.email.trim() }
-    setCredentials({ email: "", password: "" })
+    // The email stays, so a wrong password costs one field, not two.
+    setCredentials({ ...credentials, password: "" })
     onSubmit(submitted)
   }
 
   return (
     <form className="grid gap-4" onSubmit={submit}>
-      {statusKey && (
-        <p role="status" aria-live="polite">
+      {statusKey === undefined ? null : statusKey === "services.loading" ? (
+        <p role="status" className="text-muted">
+          {translate(locale, statusKey)}
+        </p>
+      ) : (
+        <p
+          role="alert"
+          className="rounded-lg bg-danger-soft px-3.5 py-2.5 text-danger"
+        >
           {translate(locale, statusKey)}
         </p>
       )}
       {SIGN_IN_FIELDS.map(([name, type, autoComplete, labelKey]) => (
-        <label className="grid gap-1" key={name}>
-          {translate(locale, labelKey)}
-          <input
-            className={CONTROL}
-            type={type}
-            autoComplete={autoComplete}
-            required
-            value={credentials[name]}
-            disabled={busy}
-            onChange={(event) =>
-              setCredentials({
-                ...credentials,
-                [name]: event.currentTarget.value,
-              })
-            }
-          />
-        </label>
+        <Input
+          key={name}
+          name={name}
+          label={translate(locale, labelKey)}
+          type={type}
+          dir="ltr"
+          autoComplete={autoComplete}
+          required
+          value={credentials[name]}
+          readOnly={busy}
+          onChange={(event) =>
+            setCredentials({
+              ...credentials,
+              [name]: event.currentTarget.value,
+            })
+          }
+        />
       ))}
-      <button className={CONTROL} type="submit" disabled={busy}>
+      <Button type="submit" size="big" disabled={busy}>
         {translate(locale, "app.signIn")}
-      </button>
+      </Button>
     </form>
+  )
+}
+
+// A page of its own while there is no clinic to show: the frame narrows to it.
+function Gate({
+  title,
+  children,
+}: {
+  readonly title: string
+  readonly children: ReactNode
+}) {
+  return (
+    <section data-gate="" className="grid gap-5 text-start">
+      <h1 className="text-2xl">{title}</h1>
+      {children}
+    </section>
   )
 }
 
@@ -229,7 +259,8 @@ export function ClinicSession({
 }: ClinicSessionProps) {
   const queryClient = useQueryClient()
   const sessionQuery = useStaffSession()
-  const [selectedClinicId, setSelectedClinicId] = useState<string | null>(null)
+  const { pathname } = useContext(NavigationContext)
+  const chosen = useChosenClinic()
   const credentials = useRef<SignInCredentials | null>(null)
   const signIn = useMutation({
     mutationFn: async () => {
@@ -239,108 +270,102 @@ export function ClinicSession({
       await signInStaff(value)
     },
     onSuccess: () => {
-      setSelectedClinicId(null)
+      chooseClinic(null)
       return queryClient.invalidateQueries({
         queryKey: STAFF_SESSION_QUERY_KEY,
       })
     },
   })
-  const signOut = useMutation({
-    mutationFn: () => signOutStaff(queryClient),
-    onSuccess: () => setSelectedClinicId(null),
-  })
-  const submitCredentials = (value: SignInCredentials) => {
-    credentials.current = value
-    signIn.mutate()
-  }
-  const busy = sessionQuery.isFetching || signIn.isPending
-  const statusKey = signIn.isError
-    ? messageKey(signIn.error)
-    : sessionQuery.isError
-      ? messageKey(sessionQuery.error)
-      : busy
-        ? "services.loading"
-        : undefined
+  const session = sessionQuery.data ?? null
+  const selected =
+    session === null ? null : selectedMembership(session, pathname, chosen)
+  const selectedId = selected?.clinicId ?? null
+  // A link to one clinic's page also decides the clinic of the next page.
+  useEffect(() => {
+    if (selectedId !== null) chooseClinic(selectedId)
+  }, [selectedId])
 
-  if (sessionQuery.data === undefined || sessionQuery.data === null) {
-    return (
-      <StaffSignInForm
-        locale={locale}
-        busy={busy}
-        {...(statusKey === undefined ? {} : { statusKey })}
-        onSubmit={submitCredentials}
+  if (sessionQuery.data === undefined) {
+    return sessionQuery.isError && !sessionQuery.isFetching ? (
+      <ErrorState
+        title={translate(locale, "session.failed")}
+        detail={translate(locale, messageKey(sessionQuery.error))}
+        retryLabel={translate(locale, "session.retry")}
+        onRetry={() => void sessionQuery.refetch()}
       />
+    ) : (
+      <Loading label={translate(locale, "services.loading")} />
     )
   }
 
-  const session = sessionQuery.data
-  const selected =
-    (session.memberships.length === 1
-      ? session.memberships[0]
-      : session.memberships.find(
-          (membership) => membership.clinicId === selectedClinicId,
-        )) ?? null
-  if (printView && selected !== null) {
-    return <>{renderSelectedClinic?.(selected)}</>
-  }
-  const selectedIndex =
-    selected === null ? "" : String(session.memberships.indexOf(selected))
-  return (
-    <section className="grid gap-4">
-      <header>
-        <p aria-live="polite">
-          {selected?.clinicName ?? translate(locale, "app.chooseClinic")}
-        </p>
-      </header>
-      <div className="grid gap-1">
-        <label htmlFor="staff-clinic">
-          {translate(locale, "app.chooseClinic")}
-        </label>
-        <select
-          className={CONTROL}
-          id="staff-clinic"
-          value={selectedIndex}
-          disabled={session.memberships.length <= 1 || signOut.isPending}
-          onChange={(event) => {
-            const value = event.currentTarget.value
-            const next =
-              value === "" ? null : (session.memberships[Number(value)] ?? null)
-            if (next?.clinicId !== selected?.clinicId) {
-              restoreSessionAfterClinicSwitch(queryClient, session)
-              setSelectedClinicId(next?.clinicId ?? null)
-            }
+  if (session === null) {
+    const busy = sessionQuery.isFetching || signIn.isPending
+    const statusKey = signIn.isError
+      ? messageKey(signIn.error)
+      : busy
+        ? "services.loading"
+        : undefined
+    return (
+      <Gate title={translate(locale, "app.signIn")}>
+        <StaffSignInForm
+          locale={locale}
+          busy={busy}
+          {...(statusKey === undefined ? {} : { statusKey })}
+          onSubmit={(value) => {
+            credentials.current = value
+            signIn.mutate()
           }}
+        />
+      </Gate>
+    )
+  }
+
+  if (session.memberships.length === 0) {
+    return <p role="status">{translate(locale, "session.noClinic")}</p>
+  }
+
+  // Print views say this themselves, without a way into the app.
+  const wanted = clinicInPath(pathname)
+  if (!printView && wanted !== null && wanted !== selectedId) {
+    return (
+      <div role="alert" className="space-y-3 text-start">
+        <p>{translate(locale, "session.otherClinic")}</p>
+        <a
+          className="inline-flex min-h-11 items-center font-semibold underline"
+          href="/app"
         >
-          <option value="">{translate(locale, "app.chooseClinic")}</option>
-          {session.memberships.map((membership, index) => (
-            <option key={membership.clinicId} value={String(index)}>
-              {membership.clinicName}
-            </option>
-          ))}
-        </select>
+          {translate(locale, "session.home")}
+        </a>
       </div>
-      {session.memberships.length === 0 && (
-        <p role="status">{translate(locale, "errors.forbidden")}</p>
-      )}
-      {signOut.isError && (
-        <p role="status" aria-live="polite">
-          {translate(locale, messageKey(signOut.error))}
-        </p>
-      )}
-      {signOut.isPending && (
-        <p role="status" aria-live="polite">
-          {translate(locale, "services.loading")}
-        </p>
-      )}
-      <button
-        className={CONTROL}
-        type="button"
-        disabled={signOut.isPending}
-        onClick={() => signOut.mutate()}
-      >
-        {translate(locale, "app.signOut")}
-      </button>
-      {selected === null ? null : renderSelectedClinic?.(selected)}
-    </section>
-  )
+    )
+  }
+
+  if (selected === null) {
+    return (
+      <Gate title={translate(locale, "app.chooseClinic")}>
+        <ul className="grid gap-3">
+          {session.memberships.map((membership) => (
+            <li key={membership.clinicId} className="grid">
+              <Button
+                variant="secondary"
+                size="big"
+                className="justify-between"
+                onClick={() => {
+                  restoreSessionAfterClinicSwitch(queryClient, session)
+                  chooseClinic(membership.clinicId)
+                }}
+              >
+                {membership.clinicName}
+                <span className="text-sm font-normal text-muted">
+                  {translate(locale, `roles.${membership.role}`)}
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Gate>
+    )
+  }
+
+  return <>{renderSelectedClinic?.(selected)}</>
 }

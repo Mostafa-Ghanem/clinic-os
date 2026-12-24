@@ -93,7 +93,7 @@ describe("patient attachments SSR & permissions", () => {
     )
 
     expect(markup).toContain('lang="en" dir="ltr"')
-    expect(markup).toContain(`>${enMessages.title}</h1>`)
+    expect(markup).toContain(`>${enMessages.title}</h2>`)
     expect(markup).toContain(enMessages.download)
   })
 

@@ -1,43 +1,58 @@
-import type { TranslationKey } from "@clinic-os/i18n"
 import { DEFAULT_LOCALE, translate } from "@clinic-os/i18n"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory } from "@tanstack/react-router"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { makeRouter } from "./router.tsx"
 import type { Section } from "./shell.tsx"
 import { Shell } from "./shell.tsx"
+import { signedInClient } from "./test-app.tsx"
 
-const ROUTE_SHELLS: ReadonlyArray<{
-  section: Section
-  titleKey: TranslationKey
-}> = [
-  { section: "doctor", titleKey: "app.doctor" },
-  { section: "reception", titleKey: "app.reception" },
-  { section: "booking", titleKey: "app.booking" },
+const SECTIONS: readonly Section[] = [
+  "doctor",
+  "reception",
+  "booking",
+  "account",
 ]
 
-describe("route shells", () => {
-  it.each(ROUTE_SHELLS)(
-    "renders the Arabic $section title and RTL direction",
-    ({ section, titleKey }) => {
-      const markup = renderToStaticMarkup(
-        <Shell locale="ar" section={section} />,
-      )
+function render(locale: "ar" | "en", section: Section, client: QueryClient) {
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <Shell locale={locale} section={section}>
+        <h1>page-title</h1>
+      </Shell>
+    </QueryClientProvider>,
+  )
+}
 
-      expect(markup).toContain(`>${translate("ar", titleKey)}</h1>`)
+describe("route shells", () => {
+  it.each(SECTIONS)(
+    "frames the Arabic %s section in RTL and leaves the main heading to the page",
+    (section) => {
+      const markup = render("ar", section, new QueryClient())
       expect(markup).toContain('lang="ar" dir="rtl"')
       expect(markup).toContain(translate("ar", "app.skipToContent"))
+      expect(markup).toContain('id="main-content"')
+      expect(markup.match(/<h1/g)).toHaveLength(1)
+      expect(markup).toContain('lang="en"')
+      expect(markup).toContain(translate("ar", "account.dark"))
     },
   )
 
-  it("renders the English reception title and LTR direction", () => {
-    const markup = renderToStaticMarkup(
-      <Shell locale="en" section="reception" />,
-    )
-
-    expect(markup).toContain(">Reception</h1>")
+  it("frames the English reception section in LTR", () => {
+    const markup = render("en", "reception", new QueryClient())
     expect(markup).toContain('lang="en" dir="ltr"')
     expect(markup).toContain("Skip to content")
+  })
+
+  it("shows staff sections and the account only on staff pages", () => {
+    for (const section of SECTIONS) {
+      const markup = render("en", section, signedInClient())
+      const staff = section === "doctor" || section === "reception"
+      expect(markup.includes('aria-label="Account"')).toBe(staff)
+      expect(markup.includes("Synthetic Clinic A")).toBe(staff)
+      expect(markup.includes('aria-label="Main sections"')).toBe(staff)
+    }
   })
 
   it("matches the code-based routes and booking clinic slug", () => {

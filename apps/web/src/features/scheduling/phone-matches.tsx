@@ -18,6 +18,7 @@ import {
   formatCairoDateTime,
   formatCalendarDate,
 } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import type { DayMembership } from "./doctor-day.tsx"
 import arMessages from "./phone-matches/ar.json" with { type: "json" }
 import enMessages from "./phone-matches/en.json" with { type: "json" }
@@ -158,8 +159,7 @@ export function PhoneMatchReview({
           >
             <div className="space-y-1 text-sm">
               <p>
-                {t(locale, "bookingCode")}:{" "}
-                <bdi dir="ltr">{match.bookingCode}</bdi> ·{" "}
+                {t(locale, "bookingCode")}: <Code>{match.bookingCode}</Code> ·{" "}
                 {t(locale, "appointmentTime")}:{" "}
                 <bdi dir="auto">
                   {formatCairoDateTime(match.startsAt, locale)}
@@ -178,7 +178,7 @@ export function PhoneMatchReview({
                       locale,
                     )}{" "}
                 · {t(locale, "existingPhone")}:{" "}
-                <bdi dir="ltr">{match.phoneE164 ?? "—"}</bdi>
+                <Code>{match.phoneE164 ?? "—"}</Code>
               </p>
               {match.phoneChanged ? (
                 <p className="font-semibold text-red-700">
@@ -244,7 +244,7 @@ export function PhoneMatchReview({
           <div className="space-y-4">
             <p className="text-sm text-slate-700">
               {t(locale, "bookingCode")}:{" "}
-              <bdi dir="ltr">{confirming.match.bookingCode}</bdi> ·{" "}
+              <Code>{confirming.match.bookingCode}</Code> ·{" "}
               {confirming.match.newPatientName ?? "—"} →{" "}
               {confirming.match.matchedPatientName ?? "—"}
             </p>

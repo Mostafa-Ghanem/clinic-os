@@ -60,7 +60,7 @@ describe("visit to prescription to print", () => {
       seededClient(),
     )
     expect(markup).not.toContain("site-header")
-    expect(markup).not.toContain('id="staff-clinic"')
+    expect(markup).not.toContain("staff-tabs")
     expect(hrefsOf(markup)).toContain(`${visit}/prescription`)
   })
 

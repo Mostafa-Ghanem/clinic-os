@@ -58,8 +58,10 @@ describe("the chosen language", () => {
   ])("shows one language, not a mix, on %s", async (path) => {
     pageLocale = "en"
     const markup = await renderApp(path, undefined, "en")
-    expect(markup).toContain("Sign out")
-    // The language menu names Arabic in English; no other Arabic may remain.
-    expect(markup).not.toMatch(/[\u0600-\u06ff]/)
+    expect(markup).toContain('aria-label="Account"')
+    // The language button names Arabic in Arabic; no other Arabic may remain.
+    const button = /<button[^>]*lang="ar"[^>]*>العربية<\/button>/
+    expect(markup).toMatch(button)
+    expect(markup.replace(button, "")).not.toMatch(/[\u0600-\u06ff]/)
   })
 })

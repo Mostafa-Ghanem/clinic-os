@@ -11,6 +11,7 @@ import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { useQuery } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
 import { formatCairoTime } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import { AllergyBanner } from "../patients/health.tsx"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
@@ -225,8 +226,7 @@ export function DoctorHomeView({
                 ) : (
                   next.patientName
                 )}{" "}
-                <span dir="ltr">{next.bookingCode}</span>{" "}
-                <span>{c(next.status)}</span>
+                <Code>{next.bookingCode}</Code> <span>{c(next.status)}</span>
               </p>
             )}
             {next === null ? null : allergies}

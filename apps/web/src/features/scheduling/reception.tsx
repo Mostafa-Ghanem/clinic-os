@@ -28,6 +28,7 @@ import {
   formatCairoTime,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import { ConfirmCancel } from "../confirm-cancel.tsx"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
@@ -595,7 +596,7 @@ function ReceptionScreen({
           ) : rows.length === 0 ? (
             <p role="status">{base("ui.noRows")}</p>
           ) : (
-            <table className="w-full border-collapse text-sm">
+            <table className="old-rows w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200">
                   <th scope="col" className="py-2 text-start font-medium">
@@ -782,7 +783,7 @@ function ReceptionScreen({
                     >
                       <span>
                         {patient.fullName}{" "}
-                        <span dir="ltr">{patient.phoneE164 ?? ""}</span>
+                        <Code>{patient.phoneE164 ?? ""}</Code>
                       </span>
                       <Button
                         variant="secondary"
@@ -857,7 +858,7 @@ function ReceptionScreen({
                     ) : (
                       <>
                         {booking.patient.fullName}{" "}
-                        <span dir="ltr">{booking.patient.phoneE164 ?? ""}</span>
+                        <Code>{booking.patient.phoneE164 ?? ""}</Code>
                       </>
                     )}
                   </p>

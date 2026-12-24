@@ -96,7 +96,7 @@ describe("patient list SSR", () => {
     expect(markup).toContain('lang="ar" dir="rtl"')
     expect(markup).toContain(">المرضى</h1>")
     expect(markup).toContain("مريض تجريبي أ")
-    expect(markup).toContain('<span dir="ltr">+201000000000</span>')
+    expect(markup).toContain('<bdi dir="ltr">+201000000000</bdi>')
   })
 
   it("renders the empty state when no patient matches", () => {

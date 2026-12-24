@@ -1,5 +1,4 @@
-import { featureTranslator, type Locale } from "@clinic-os/i18n"
-import type { Role } from "@clinic-os/shared/permissions"
+import { featureTranslator, type Locale, translate } from "@clinic-os/i18n"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
@@ -42,18 +41,8 @@ import {
   WaitingRoomPage,
 } from "../features/scheduling/waiting-room.tsx"
 import { documentLocale } from "../locale.ts"
+import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
-
-export type LaneLink = {
-  shell: "app" | "reception"
-  href: string
-  label: string
-}
-
-export type LaneMembership = {
-  clinicId: string
-  role: Role
-}
 
 const homeT = featureTranslator(homeAr, homeEn)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -187,11 +176,17 @@ export function laneNav(
 ): readonly LaneLink[] {
   const base = `/clinics/${membership.clinicId}`
   const links: LaneLink[] = []
+  // The front desk may open the doctor's day, but it is not their own.
+  const own = membership.role !== "secretary"
   if (canViewDoctorHome(membership.role)) {
     links.push({
       shell: "app",
       href: `/app${base}/home`,
       label: homeT(locale, "doctorHome"),
+      tab: translate(locale, "nav.day"),
+      icon: "day",
+      group: "daily",
+      order: own ? 1 : 8,
     })
   }
   if (canViewDoctorDay(membership.role)) {
@@ -199,6 +194,10 @@ export function laneNav(
       shell: "app",
       href: `/app${base}/calendar`,
       label: calendarT(locale, "calendar"),
+      tab: translate(locale, "nav.calendar"),
+      icon: "calendar",
+      group: "daily",
+      order: 7,
     })
   }
   if (canViewReception(membership.role)) {
@@ -206,6 +205,10 @@ export function laneNav(
       shell: "reception",
       href: `/reception${base}/appointments`,
       label: receptionT(locale, "reception"),
+      tab: translate(locale, "nav.reception"),
+      icon: "board",
+      group: "daily",
+      order: 3,
     })
   }
   if (canViewWaitingRoom(membership.role)) {
@@ -213,6 +216,10 @@ export function laneNav(
       shell: "reception",
       href: `/reception${base}/waiting-room`,
       label: waitingT(locale, "waitingRoom"),
+      tab: translate(locale, "nav.waiting"),
+      icon: "waiting",
+      group: "daily",
+      order: 4,
     })
   }
   return links

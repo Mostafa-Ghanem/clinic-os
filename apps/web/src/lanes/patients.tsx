@@ -1,6 +1,6 @@
 import type { Locale } from "@clinic-os/i18n"
 import { direction, featureTranslator } from "@clinic-os/i18n"
-import { hasPermission, type Role } from "@clinic-os/shared/permissions"
+import { hasPermission } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
@@ -30,18 +30,8 @@ import {
 } from "../features/patients/health.tsx"
 import { canReadPatients, PatientList } from "../features/patients/page.tsx"
 import { documentLocale } from "../locale.ts"
+import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { type Section, Shell } from "../shell.tsx"
-
-export type LaneLink = {
-  shell: "app" | "reception"
-  href: string
-  label: string
-}
-
-export type LaneMembership = {
-  clinicId: string
-  role: Role
-}
 
 const patientT = featureTranslator(arMessages, enMessages)
 const SECTION_BY_SHELL: Readonly<Record<PatientShell, Section>> = {
@@ -350,9 +340,14 @@ export function laneNav(
   membership: LaneMembership,
 ): readonly LaneLink[] {
   if (!hasPermission(membership.role, "patients:read")) return []
-  const label = patientT(locale, "title")
+  const link = {
+    label: patientT(locale, "title"),
+    icon: "patient",
+    group: "daily",
+    order: 2,
+  } as const
   return [
-    { shell: "app", href: "/app/patients", label },
-    { shell: "reception", href: "/reception/patients", label },
+    { ...link, shell: "app", href: "/app/patients" },
+    { ...link, shell: "reception", href: "/reception/patients" },
   ]
 }

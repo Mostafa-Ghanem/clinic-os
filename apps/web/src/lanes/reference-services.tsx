@@ -1,14 +1,6 @@
 import type { Locale } from "@clinic-os/i18n"
 import type { AnyRoute } from "@tanstack/react-router"
-import type { StaffMembership } from "../clinic-session.tsx"
-
-export type LaneLink = {
-  readonly shell: "app" | "reception"
-  readonly href: string
-  readonly label: string
-}
-
-export type LaneMembership = Pick<StaffMembership, "clinicId" | "role">
+import type { LaneLink, LaneMembership } from "../navigation.ts"
 
 // Empty slot for the reference services lane. T0-14f fills in the route and
 // the services:read link, and T1-04b composes both functions.

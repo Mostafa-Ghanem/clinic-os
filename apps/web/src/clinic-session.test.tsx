@@ -2,6 +2,7 @@ import { translate } from "@clinic-os/i18n"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { createClinicChoice, selectedMembership } from "./clinic-choice.ts"
 import type { StaffMembership, StaffSession } from "./clinic-session.tsx"
 import {
   ClinicSession,
@@ -12,6 +13,7 @@ import {
   signInStaff,
   signOutStaff,
 } from "./clinic-session.tsx"
+import { Shell } from "./shell.tsx"
 
 const USER = "22222222-2222-7222-8222-222222222222"
 const A = "11111111-1111-7111-8111-111111111111"
@@ -36,9 +38,20 @@ const render = (data: StaffSession | null) => {
   client.setQueryData(STAFF_SESSION_QUERY_KEY, data)
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <ClinicSession locale="ar" />
+      <Shell locale="ar" section="doctor">
+        <ClinicSession
+          locale="ar"
+          renderSelectedClinic={() => <p>clinic-content</p>}
+        />
+      </Shell>
     </QueryClientProvider>,
   )
+}
+
+const membershipB: StaffMembership = {
+  clinicId: B,
+  clinicName: B_NAME,
+  role: "doctor",
 }
 
 afterEach(() => {
@@ -87,22 +100,55 @@ describe("staff clinic session", () => {
       body: JSON.stringify(credentials),
     })
     expect(render(result)).toContain(A_NAME)
-    expect(render(result)).toContain('value="0" selected=""')
+    expect(render(result)).toContain("clinic-content")
+    expect(render(result)).toContain(translate("ar", "account.menu"))
     expect(render(result)).not.toContain(A)
   })
 
   it("lists multiple clinics without selecting one", () => {
-    const markup = render(
-      session([
-        membershipA,
-        { clinicId: B, clinicName: B_NAME, role: "doctor" },
-      ]),
-    )
+    const markup = render(session([membershipA, membershipB]))
     expect(markup).toContain(A_NAME)
     expect(markup).toContain(B_NAME)
-    expect(markup).toContain('value="" selected=""')
+    expect(markup).toContain(translate("ar", "app.chooseClinic"))
+    expect(markup).not.toContain("clinic-content")
     expect(markup).not.toContain(A)
     expect(markup).not.toContain(B)
+  })
+
+  it("takes the clinic from the address, then the saved choice, and only from the session", () => {
+    const both = session([membershipA, membershipB])
+    expect(selectedMembership(both, `/app/clinics/${B}/home`, A)).toBe(
+      membershipB,
+    )
+    expect(selectedMembership(both, "/app/patients", A)).toBe(membershipA)
+    expect(selectedMembership(both, "/app/patients", USER)).toBeNull()
+    expect(selectedMembership(both, "/app/patients", null)).toBeNull()
+    expect(selectedMembership(session([membershipA]), "/app/patients", B)).toBe(
+      membershipA,
+    )
+  })
+
+  it("keeps the chosen clinic for the tab and forgets it on request", () => {
+    const values = new Map<string, string>()
+    const store = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    }
+    const choice = createClinicChoice(() => store)
+    const heard = vi.fn()
+    const stop = choice.subscribe(heard)
+    choice.choose(B)
+    expect(createClinicChoice(() => store).read()).toBe(B)
+    choice.choose(null)
+    expect(createClinicChoice(() => store).read()).toBeNull()
+    expect(heard).toHaveBeenCalledTimes(2)
+    stop()
+    const blocked = createClinicChoice(() => {
+      throw new Error("storage blocked")
+    })
+    blocked.choose(A)
+    expect(blocked.read()).toBe(A)
   })
 
   it("clears clinic cache on switch and sign-out", async () => {

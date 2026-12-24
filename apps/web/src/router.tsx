@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import { type Locale, translate } from "@clinic-os/i18n"
+import type { Locale } from "@clinic-os/i18n"
 import {
   type AnyRoute,
   createRootRoute,
@@ -9,10 +9,13 @@ import {
   Outlet,
   type RouterHistory,
   redirect,
+  useRouterState,
 } from "@tanstack/react-router"
-import { ClinicSession, type StaffMembership } from "./clinic-session.tsx"
+import { useMemo } from "react"
+import { ClinicSession } from "./clinic-session.tsx"
 import { BookingPage } from "./features/booking/page.tsx"
 import { NotFoundPage } from "./features/not-found/page.tsx"
+import { SectionsPage } from "./hub.tsx"
 import {
   laneNav as administrationNav,
   buildAdministrationRoutes,
@@ -31,6 +34,7 @@ import {
   buildSchedulingRoutes,
   laneNav as schedulingNav,
 } from "./lanes/scheduling.tsx"
+import { type LaneMembership, NavigationContext } from "./navigation.ts"
 import { UiDemo } from "./routes/ui-demo.tsx"
 import { Shell } from "./shell.tsx"
 
@@ -38,8 +42,6 @@ export interface MakeRouterOptions {
   // Defaults to the Vite dev flag so /dev/ui is absent from production builds.
   readonly uiDemo?: boolean | undefined
 }
-
-type LaneShell = "app" | "reception"
 
 // One navigation slot per lane. Each lane file owns its own registration.
 const LANE_NAV = [
@@ -63,36 +65,23 @@ const LANE_ROUTES: readonly LaneRouteBuilder[] = [
   buildReferenceRoutes,
 ] as const
 
-function ClinicLaneNav({
-  locale,
-  membership,
-  shell,
-}: {
-  locale: Locale
-  membership: StaffMembership
-  shell: LaneShell
-}) {
-  const all = LANE_NAV.flatMap((nav) => nav(locale, membership))
-  const links = all.filter((link) => link.shell === shell)
-  // Staff sign in on /app; this is their way to the two start pages' links.
-  if (shell === "app" && all.some((link) => link.shell === "reception")) {
-    links.push({
-      shell,
-      href: "/reception",
-      label: translate(locale, "app.reception"),
-    })
-  }
-  if (links.length === 0) {
-    return null
-  }
+// Hands the frame its links and the address, which it cannot import itself.
+function Root({ locale }: { readonly locale: Locale }) {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  const navigation = useMemo(
+    () => ({
+      pathname,
+      linksFor: (membership: LaneMembership) =>
+        LANE_NAV.flatMap((nav) => nav(locale, membership)),
+    }),
+    [locale, pathname],
+  )
   return (
-    <nav className="flex flex-wrap gap-3 text-start">
-      {links.map((link) => (
-        <a key={link.href} className="underline" href={link.href}>
-          {link.label}
-        </a>
-      ))}
-    </nav>
+    <NavigationContext value={navigation}>
+      <Outlet />
+    </NavigationContext>
   )
 }
 
@@ -103,7 +92,8 @@ export function makeRouter(
 ) {
   const includeUiDemo = options.uiDemo ?? import.meta.env.DEV
   const rootRoute = createRootRoute({
-    component: Outlet,
+    component: () => <Root locale={locale} />,
+    notFoundComponent: () => <NotFoundPage locale={locale} />,
   })
 
   const indexRoute = createRoute({
@@ -118,15 +108,11 @@ export function makeRouter(
     getParentRoute: () => rootRoute,
     path: "/app",
     component: () => (
-      <Shell locale={locale} section="doctor">
+      <Shell locale={locale} section="doctor" layout="page">
         <ClinicSession
           locale={locale}
           renderSelectedClinic={(membership) => (
-            <ClinicLaneNav
-              locale={locale}
-              membership={membership}
-              shell="app"
-            />
+            <SectionsPage locale={locale} membership={membership} />
           )}
         />
       </Shell>
@@ -137,15 +123,11 @@ export function makeRouter(
     getParentRoute: () => rootRoute,
     path: "/reception",
     component: () => (
-      <Shell locale={locale} section="reception">
+      <Shell locale={locale} section="reception" layout="page">
         <ClinicSession
           locale={locale}
           renderSelectedClinic={(membership) => (
-            <ClinicLaneNav
-              locale={locale}
-              membership={membership}
-              shell="reception"
-            />
+            <SectionsPage locale={locale} membership={membership} />
           )}
         />
       </Shell>

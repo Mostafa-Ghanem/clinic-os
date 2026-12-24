@@ -495,7 +495,7 @@ describe("visit SSR, roles, locale, and ICD search", () => {
     )
 
     expect(markup).toContain('lang="en" dir="ltr"')
-    expect(markup).toContain(`>${enMessages.title}</h1>`)
+    expect(markup).toContain(`>${enMessages.title}</h2>`)
     expect(markup).toContain(enMessages.new)
   })
 

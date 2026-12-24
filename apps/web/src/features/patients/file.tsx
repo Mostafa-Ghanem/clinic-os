@@ -14,6 +14,7 @@ import type { ReactNode } from "react"
 import { useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCalendarDate } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import { getPatient, patchPatient } from "./api.ts"
 import patientAr from "./ar.json" with { type: "json" }
 import patientEn from "./en.json" with { type: "json" }
@@ -259,7 +260,7 @@ export function PatientFileLayout({
                 <span>{formatCalendarDate(patient.birthDate, locale)}</span>
               )}
               {patient.phoneE164 === null ? null : (
-                <span dir="ltr">{patient.phoneE164}</span>
+                <Code>{patient.phoneE164}</Code>
               )}
               <span dir="ltr">{patient.id}</span>
             </div>
@@ -344,14 +345,14 @@ function demographicRows(patient: Patient, locale: Locale): DemographicRow[] {
     rows.push({
       key: "phoneE164",
       label: p("phoneE164"),
-      value: <span dir="ltr">{patient.phoneE164}</span>,
+      value: <Code>{patient.phoneE164}</Code>,
     })
   }
   if (patient.nationalId !== null) {
     rows.push({
       key: "nationalId",
       label: p("nationalId"),
-      value: <span dir="ltr">{patient.nationalId}</span>,
+      value: <Code>{patient.nationalId}</Code>,
     })
   }
   if (patient.address !== null) {
@@ -375,7 +376,7 @@ function demographicRows(patient: Patient, locale: Locale): DemographicRow[] {
       value: (
         <span>
           {patient.emergencyContact.name}{" "}
-          <span dir="ltr">{patient.emergencyContact.phoneE164}</span>
+          <Code>{patient.emergencyContact.phoneE164}</Code>
         </span>
       ),
     })

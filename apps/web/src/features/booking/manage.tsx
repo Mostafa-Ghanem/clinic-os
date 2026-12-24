@@ -11,6 +11,7 @@ import {
   formatCairoDateTime,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import { ConfirmCancel } from "../confirm-cancel.tsx"
 import type { BookingSummary } from "./confirm.tsx"
 import arMessages from "./manage/ar.json" with { type: "json" }
@@ -142,7 +143,7 @@ export function BookingManage({
       <h2 className="text-xl font-semibold">{t(locale, "title")}</h2>
       <p role="status">{statusText}</p>
       <p>
-        {t(locale, "bookingCode")}: <bdi dir="ltr">{receipt.bookingCode}</bdi>
+        {t(locale, "bookingCode")}: <Code>{receipt.bookingCode}</Code>
       </p>
       <p>
         {t(locale, "date")}:{" "}

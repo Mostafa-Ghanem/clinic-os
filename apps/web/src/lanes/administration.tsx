@@ -5,7 +5,6 @@ import {
   clinicProfileSchema,
   roomKindSchema,
 } from "@clinic-os/shared/administration"
-import type { Role } from "@clinic-os/shared/permissions"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
@@ -67,18 +66,8 @@ import {
 } from "../features/booking-settings/templates.tsx"
 import { apiRequest, type ResponseSchema } from "../lib/client.ts"
 import { documentLocale } from "../locale.ts"
+import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
-
-export type LaneLink = {
-  shell: "app" | "reception"
-  href: string
-  label: string
-}
-
-export type LaneMembership = {
-  clinicId: string
-  role: Role
-}
 
 const settingsT = featureTranslator(settingsAr, settingsEn)
 const hoursT = featureTranslator(hoursAr, hoursEn)
@@ -220,11 +209,17 @@ export function laneNav(
       shell: "app",
       href: `${base}/settings`,
       label: settingsT(locale, "settings.title"),
+      icon: "settings",
+      group: "manage",
+      order: 1,
     })
     links.push({
       shell: "app",
       href: "/app/booking-settings",
       label: templateT(locale, "title"),
+      icon: "file",
+      group: "manage",
+      order: 2,
     })
   }
   if (canWriteSchedule(membership.role)) {
@@ -232,6 +227,9 @@ export function laneNav(
       shell: "app",
       href: `${base}/hours`,
       label: hoursT(locale, "title"),
+      icon: "day",
+      group: "manage",
+      order: 3,
     })
   }
   if (canManageStaff(membership.role)) {
@@ -239,6 +237,9 @@ export function laneNav(
       shell: "app",
       href: `${base}/staff`,
       label: staffT(locale, "title"),
+      icon: "patient",
+      group: "manage",
+      order: 4,
     })
   }
   if (canReadAudit(membership.role)) {
@@ -246,6 +247,9 @@ export function laneNav(
       shell: "app",
       href: `${base}/audit`,
       label: auditT(locale, "title"),
+      icon: "check",
+      group: "manage",
+      order: 5,
     })
   }
   return links
@@ -349,18 +353,26 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
   const acceptInviteRoute = createRoute({
     getParentRoute: () => root,
     path: "/staff/accept-invite",
-    component: () => <AcceptInvitePage locale={documentLocale()} />,
+    component: () => (
+      <Shell locale={documentLocale()} section="account" layout="page">
+        <AcceptInvitePage locale={documentLocale()} />
+      </Shell>
+    ),
   })
   const resetPasswordRoute = createRoute({
     getParentRoute: () => root,
     path: "/staff/reset-password",
-    component: () => <StaffResetPage locale={documentLocale()} />,
+    component: () => (
+      <Shell locale={documentLocale()} section="account" layout="page">
+        <StaffResetPage locale={documentLocale()} />
+      </Shell>
+    ),
   })
   const ownPasswordRoute = createRoute({
     getParentRoute: () => root,
     path: "/account/password",
     component: () => (
-      <Shell locale={documentLocale()} section="doctor">
+      <Shell locale={documentLocale()} section="doctor" layout="page">
         <OwnPasswordPage locale={documentLocale()} />
       </Shell>
     ),

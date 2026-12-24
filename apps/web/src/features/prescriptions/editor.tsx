@@ -565,9 +565,9 @@ function PrescriptionForm({
 
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">
+          <h2 className="text-xl font-semibold text-slate-900">
             {rxT(locale, "title")}
-          </h1>
+          </h2>
           {snap.savedStamp !== null && (
             <p className="text-xs text-slate-600" dir="auto">
               {formatCairoDateTime(snap.savedStamp, locale)}

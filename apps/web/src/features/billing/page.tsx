@@ -56,6 +56,8 @@ export type PatientBillingProps = {
   readonly clinicId: string
   readonly patientId: string
   readonly printWindow?: PrintWindow | undefined
+  // Inside the patient file the patient's name is the main heading.
+  readonly inFile?: boolean | undefined
   // Injected so tests can supply fixed request keys.
   readonly mintKey?: (() => string) | undefined
 }
@@ -766,7 +768,9 @@ function PatientBillingScreen({
   patientId,
   printWindow,
   mintKey,
+  inFile = false,
 }: PatientBillingProps) {
+  const Title = inFile ? "h2" : "h1"
   const access =
     membership !== null &&
     membership.clinicId === clinicId &&
@@ -959,7 +963,9 @@ function PatientBillingScreen({
       lang={locale}
       dir={direction(locale)}
     >
-      <h1 className="text-2xl font-semibold text-slate-900">{t("title")}</h1>
+      <Title className="text-2xl font-semibold text-slate-900">
+        {t("title")}
+      </Title>
       {ledgerQuery.isPending ? (
         <p role="status">{base("services.loading")}</p>
       ) : ledgerQuery.isError ? (
