@@ -13,5 +13,7 @@
   "accepted": "Reviewed and accepted by reception",
   "rejected": "Reviewed and rejected by reception",
   "failed": "Could not load the pre-visit answers",
-  "retry": "Try again"
+  "retry": "Try again",
+  "todayBookings": "Today's appointments",
+  "bookingCode": "Booking code"
 }

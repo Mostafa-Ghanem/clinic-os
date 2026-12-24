@@ -145,14 +145,25 @@ describe("doctor home rendering", () => {
     )
   }
 
-  it("renders Arabic RTL with the three counts and the LTR booking code", () => {
+  it("renders Arabic RTL with the three counts", () => {
     const markup = view("ar")
     expect(markup).toContain('lang="ar" dir="rtl"')
     expect(markup).toContain(">يومي</h1>")
     expect(markup).toContain("قادمون")
     expect(markup).toContain("في العيادة الآن")
     expect(markup).toContain("انتهوا")
-    expect(markup).toContain(`dir="ltr">${CODE}<`)
+    expect(markup).not.toContain(CODE)
+  })
+
+  it("shows the LTR booking code only when two patients share the name", () => {
+    const twin = {
+      ...appt(5, "confirmed", "2026-01-07T09:00:00.000Z"),
+      patientId: "0195f2a0-6c1d-7a00-8000-0000000000f9",
+    }
+    const next = appt(2, "arrived", "2026-01-07T07:30:00.000Z")
+    expect(view("ar", { rows: [next, twin], next })).toContain(
+      `dir="ltr">${CODE}<`,
+    )
   })
 
   it("renders English LTR", () => {

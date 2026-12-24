@@ -30,6 +30,7 @@ import calendarEn from "./calendar/en.json" with { type: "json" }
 import { activeProviderId, dayErrorKey, doctorAction } from "./doctor-day.tsx"
 import arMessages from "./home/ar.json" with { type: "json" }
 import enMessages from "./home/en.json" with { type: "json" }
+import { namesSharedByPatients } from "./reception/day-board.tsx"
 
 const homeT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -280,8 +281,13 @@ export function DoctorHomeView({
                       value={next.startsAt}
                       format="time"
                     />
-                    {" · "}
-                    <Code>{next.bookingCode}</Code>
+                    {/* The long code only tells two patients of one name apart. */}
+                    {namesSharedByPatients(rows).has(next.patientName) ? (
+                      <>
+                        {" · "}
+                        <Code>{next.bookingCode}</Code>
+                      </>
+                    ) : null}
                   </p>
                   {next.notes ? (
                     <p>

@@ -6,5 +6,6 @@
   "slotTaken": "This time is no longer available.",
   "noSlots": "No available times on this day",
   "moreMatches": "There are more matches than shown. Type more of the name or the phone number",
-  "freeTimes": "Free times"
+  "freeTimes": "Free times",
+  "bookingCode": "Booking code"
 }

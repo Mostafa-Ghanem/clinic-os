@@ -1,5 +1,6 @@
 import type { Locale } from "@clinic-os/i18n"
 import { direction, featureTranslator } from "@clinic-os/i18n"
+import type { Appointment } from "@clinic-os/shared/appointments"
 import { hasPermission } from "@clinic-os/shared/permissions"
 import {
   type PrevisitForm,
@@ -10,11 +11,19 @@ import { Tag } from "@clinic-os/ui/tag"
 import { useQuery } from "@tanstack/react-query"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, apiRequest } from "../../lib/client.ts"
+import { Code, LocalDate } from "../../lib/text.tsx"
+import calendarArMessages from "../scheduling/calendar/ar.json" with {
+  type: "json",
+}
+import calendarEnMessages from "../scheduling/calendar/en.json" with {
+  type: "json",
+}
 import { getPatientToday, patientTodayKey } from "../visits/appointment.tsx"
 import arMessages from "./previsit/ar.json" with { type: "json" }
 import enMessages from "./previsit/en.json" with { type: "json" }
 
 const previsitT = featureTranslator(arMessages, enMessages)
+const calendarT = featureTranslator(calendarArMessages, calendarEnMessages)
 type Key = keyof typeof arMessages
 
 const MEDICAL_FIELDS = [
@@ -122,7 +131,40 @@ export function PrevisitAnswers({
   )
 }
 
-// The answers for today's appointments, on the patient's page.
+// The code is kept here so that a quoted one can still be found.
+export function TodayBookings({
+  locale,
+  rows,
+}: {
+  readonly locale: Locale
+  readonly rows: readonly Appointment[]
+}) {
+  return (
+    <section
+      lang={locale}
+      dir={direction(locale)}
+      aria-labelledby="today-bookings"
+      className="space-y-2 text-start"
+    >
+      <h2 id="today-bookings" className="text-xl font-semibold">
+        {previsitT(locale, "todayBookings")}
+      </h2>
+      <ul className="space-y-1">
+        {rows.map((row) => (
+          <li key={row.id} className="flex flex-wrap items-center gap-x-3">
+            <LocalDate locale={locale} value={row.startsAt} format="time" />
+            <Tag tone="quiet">{calendarT(locale, row.status)}</Tag>
+            <span className="text-muted">
+              {previsitT(locale, "bookingCode")}: <Code>{row.bookingCode}</Code>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+// Today's appointments and their answers, on the patient's page.
 export function TodayPrevisit({
   locale,
   clinicId,
@@ -141,19 +183,19 @@ export function TodayPrevisit({
       membership.clinicId === clinicId &&
       hasPermission(membership.role, "appointments:read"),
   })
+  const rows = today.data?.filter((row) => row.status !== "cancelled") ?? []
   return (
     <>
-      {today.data
-        ?.filter((row) => row.status !== "cancelled")
-        .map((row) => (
-          <PrevisitAnswers
-            key={row.id}
-            locale={locale}
-            clinicId={clinicId}
-            appointmentId={row.id}
-            membership={membership}
-          />
-        ))}
+      {rows.length === 0 ? null : <TodayBookings locale={locale} rows={rows} />}
+      {rows.map((row) => (
+        <PrevisitAnswers
+          key={row.id}
+          locale={locale}
+          clinicId={clinicId}
+          appointmentId={row.id}
+          membership={membership}
+        />
+      ))}
     </>
   )
 }

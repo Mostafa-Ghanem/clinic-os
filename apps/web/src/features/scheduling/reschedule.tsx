@@ -255,6 +255,7 @@ export function RescheduleDialog({
       description={appointment.patientName}
       closeLabel={translate(locale, "ui.close")}
     >
+      <BookingCode locale={locale} code={appointment.bookingCode} />
       <RescheduleForm
         locale={locale}
         clinicId={clinicId}
@@ -262,6 +263,21 @@ export function RescheduleDialog({
         onDone={() => onOpenChange(false)}
       />
     </Dialog>
+  )
+}
+
+// A caller who quotes a code is matched here.
+function BookingCode({
+  locale,
+  code,
+}: {
+  readonly locale: Locale
+  readonly code: string
+}) {
+  return (
+    <p className="mb-3 text-muted">
+      {rescheduleT(locale, "bookingCode")}: <Code>{code}</Code>
+    </p>
   )
 }
 
@@ -338,6 +354,7 @@ export function NotesDialog({
       description={appointment.patientName}
       closeLabel={translate(locale, "ui.close")}
     >
+      <BookingCode locale={locale} code={appointment.bookingCode} />
       <NotesForm
         locale={locale}
         clinicId={clinicId}
