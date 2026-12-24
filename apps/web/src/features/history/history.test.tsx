@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { prescriptionKey } from "../prescriptions/editor.tsx"
 import { PatientHistory } from "./history.tsx"
 import { historyKinds, mergeHistory } from "./model.ts"
 
@@ -105,5 +106,50 @@ describe("history with a failed source", () => {
     expect(markup).toContain("تحاليل وأشعة")
     expect(markup).toContain("موقّع تجريبي")
     expect(markup).not.toContain("مدفوعات")
+  })
+})
+
+describe("history beside the visit being written", () => {
+  it("repeats neither that visit nor its prescription", () => {
+    const client = new QueryClient()
+    const current = "018f0f0f-0000-7000-8000-00000000c003"
+    for (const kind of ["visits", "files", "consents"])
+      client.setQueryData(["history", CLINIC, PATIENT, kind], {
+        pages: [
+          {
+            entries:
+              kind === "visits"
+                ? [
+                    {
+                      ...at(current, "20"),
+                      kind: "visits",
+                      visit: { id: current, chiefComplaint: "شكوى تجريبية" },
+                    },
+                  ]
+                : [],
+            hasMore: false,
+          },
+        ],
+        pageParams: [1],
+      })
+    client.setQueryData(prescriptionKey(CLINIC, PATIENT, current), {
+      visitAt: "2026-12-20T08:00:00.000Z",
+      items: [{ drugNameAr: "دواء تجريبي" }],
+    })
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <PatientHistory
+          locale="ar"
+          shell="app"
+          clinicId={CLINIC}
+          patientId={PATIENT}
+          membership={member("doctor")}
+          excludeVisitId={current}
+        />
+      </QueryClientProvider>,
+    )
+    expect(markup).not.toContain("شكوى تجريبية")
+    expect(markup).not.toContain("دواء تجريبي")
+    expect(markup).toContain("لا يوجد سجل بعد")
   })
 })

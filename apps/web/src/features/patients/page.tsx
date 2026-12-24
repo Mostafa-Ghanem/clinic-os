@@ -244,7 +244,9 @@ export function PatientList({
               label: t("phoneE164"),
               cell: (patient) =>
                 patient.phoneE164 === null ? null : (
-                  <Code>{patient.phoneE164}</Code>
+                  <span className="whitespace-nowrap">
+                    <Code>{patient.phoneE164}</Code>
+                  </span>
                 ),
             },
             {

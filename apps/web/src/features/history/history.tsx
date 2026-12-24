@@ -32,7 +32,8 @@ export type PatientHistoryProps = {
   readonly clinicId: string
   readonly patientId: string
   readonly membership: StaffMembership | null
-  // The visit being written beside this list is not repeated in it.
+  // The visit being written beside this list, and its prescription, are not
+  // repeated in it.
   readonly excludeVisitId?: string | undefined
 }
 
@@ -49,6 +50,7 @@ export function PatientHistory(props: PatientHistoryProps) {
   const entries = merged.entries.filter(
     (entry) =>
       !(entry.kind === "visits" && entry.visit.id === excludeVisitId) &&
+      !(entry.kind === "prescriptions" && entry.visitId === excludeVisitId) &&
       (filter === "all" || entry.kind === filter),
   )
   const items: TimelineItem[] = entries.map((entry) => ({
