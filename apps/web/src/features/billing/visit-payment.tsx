@@ -10,6 +10,7 @@ import { Tag } from "@clinic-os/ui/tag"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useReducer, useRef, useState } from "react"
 import { formatEgp } from "../../lib/client.ts"
+import { focusCard } from "../scheduling/reception/focus.ts"
 import { createPayment, getLedger } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
@@ -256,7 +257,10 @@ export function useVisitPayments(locale: Locale, clinicId: string, role: Role) {
       open === null ? null : (
         <Dialog
           open
-          onOpenChange={() => setOpen(null)}
+          onOpenChange={() => {
+            setOpen(null)
+            focusCard(open.id)
+          }}
           title={`${billingT(locale, "collect")}: ${open.patientName}`}
           description={billingT(locale, "collectHint")}
           closeLabel={translate(locale, "ui.close")}

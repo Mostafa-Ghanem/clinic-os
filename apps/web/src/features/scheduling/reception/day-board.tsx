@@ -24,6 +24,7 @@ import calendarEn from "../calendar/en.json" with { type: "json" }
 import { NotesDialog, RescheduleDialog, rescheduleT } from "../reschedule.tsx"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
+import { focusCard } from "./focus.ts"
 import {
   BOARD_COLUMNS,
   type BoardColumnKey,
@@ -34,6 +35,9 @@ import {
   sendStatus,
   waitingMinutes,
 } from "./moves.ts"
+
+// Beyond this the stored time says little, so no number is shown.
+const LONG_WAIT_MINUTES = 180
 
 const receptionT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -183,6 +187,11 @@ export function DayBoard({
     setNotice(t("undone"))
   }
 
+  function closeDialog(appointment: Appointment) {
+    setOpen(null)
+    focusCard(appointment.id)
+  }
+
   // Anything else done to a card goes after the step that is still waiting.
   async function openDialog(kind: Open["kind"], appointment: Appointment) {
     await queue.flush()
@@ -190,7 +199,7 @@ export function DayBoard({
   }
 
   async function cancel(appointment: Appointment) {
-    setOpen(null)
+    closeDialog(appointment)
     await queue.flush()
     try {
       await sendStatus(clinicId, { id: appointment.id, to: "cancelled" }, false)
@@ -213,7 +222,7 @@ export function DayBoard({
       step(appointment, next)
       return
     }
-    if (status === "in_room" && to === "done") setNotice(t("doctorEnds"))
+    if (to === "done") setNotice(t("doctorEnds"))
     else if (next === null) setNotice(t("finished"))
     else setNotice(fill("stepOnly", { column: c(next) }))
   }
@@ -267,7 +276,7 @@ export function DayBoard({
   function patientName(appointment: Appointment) {
     return canLinkPatient ? (
       <a
-        className="underline decoration-field underline-offset-4"
+        className="inline-flex min-h-11 items-center underline decoration-field underline-offset-4"
         href={`/reception/patients/${appointment.patientId}`}
       >
         {appointment.patientName}
@@ -297,15 +306,16 @@ export function DayBoard({
     const extra = column === "done" ? doneExtra?.(appointment) : undefined
     const isWaiting = waiting?.id === appointment.id
     const tags: ReactNode[] = []
+    const waited = waitingMinutes(appointment, now)
     if (status === "confirmed") {
       tags.push(<Tag key="confirmed">{t("confirmedTag")}</Tag>)
     }
     if (column === "arrived" && appointment.status === "arrived") {
       tags.push(
         <Tag key="waits" tone="waiting">
-          {fill("waits", {
-            minutes: String(waitingMinutes(appointment, now)),
-          })}
+          {waited > LONG_WAIT_MINUTES
+            ? t("waitsLong")
+            : fill("waits", { minutes: String(waited) })}
         </Tag>,
       )
     }
@@ -496,7 +506,7 @@ export function DayBoard({
       {open?.kind === "cancel" ? (
         <Dialog
           open
-          onOpenChange={() => setOpen(null)}
+          onOpenChange={() => closeDialog(open.appointment)}
           title={t("cancelTitle")}
           description={`${open.appointment.patientName} · ${formatCairoTime(open.appointment.startsAt, locale)} · ${t("cancelWarning")}`}
           closeLabel={t("cancelNo")}
@@ -515,7 +525,7 @@ export function DayBoard({
           clinicId={clinicId}
           appointment={open.appointment}
           open
-          onOpenChange={() => setOpen(null)}
+          onOpenChange={() => closeDialog(open.appointment)}
         />
       ) : null}
       {open?.kind === "previsit" ? (
@@ -523,7 +533,7 @@ export function DayBoard({
           locale={locale}
           clinicId={clinicId}
           appointment={open.appointment}
-          onClose={() => setOpen(null)}
+          onClose={() => closeDialog(open.appointment)}
         />
       ) : null}
       {open?.kind === "notes" ? (
@@ -532,7 +542,7 @@ export function DayBoard({
           clinicId={clinicId}
           appointment={open.appointment}
           open
-          onOpenChange={() => setOpen(null)}
+          onOpenChange={() => closeDialog(open.appointment)}
         />
       ) : null}
     </div>

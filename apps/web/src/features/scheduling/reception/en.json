@@ -57,5 +57,6 @@
   "searching": "Searching",
   "freeTimes": "Free times",
   "pickScope": "Choose a branch, doctor and service to see times",
-  "retryTimes": "Times could not load"
+  "retryTimes": "Times could not load",
+  "waitsLong": "Waiting over 3 hours"
 }

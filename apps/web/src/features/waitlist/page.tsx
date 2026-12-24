@@ -12,6 +12,7 @@ import { ApiError } from "../../lib/client.ts"
 import { Code, LocalDate } from "../../lib/text.tsx"
 import { getPatient } from "../patients/api.ts"
 import { getAppointmentOptions } from "../scheduling/api.ts"
+import { focusAfterClose } from "../scheduling/reception/focus.ts"
 import { AddForm } from "./add-form.tsx"
 import {
   getWaitlist,
@@ -216,7 +217,7 @@ function WaitlistScreen({ locale, clinicId, role, now }: ScreenProps) {
                 <p className="text-lg font-semibold">
                   {canReadPatient ? (
                     <a
-                      className="underline decoration-field underline-offset-4"
+                      className="inline-flex min-h-11 items-center underline decoration-field underline-offset-4"
                       href={`/reception/patients/${entry.patientId}`}
                     >
                       {entry.patientName}
@@ -286,7 +287,11 @@ function WaitlistScreen({ locale, clinicId, role, now }: ScreenProps) {
               ) : null}
               {canWrite &&
               (entry.status === "waiting" || entry.status === "offered") ? (
-                <Button variant="secondary" onClick={() => setRemoving(entry)}>
+                <Button
+                  variant="secondary"
+                  data-remove={entry.id}
+                  onClick={() => setRemoving(entry)}
+                >
                   {t("remove")}
                 </Button>
               ) : null}
@@ -317,7 +322,10 @@ function WaitlistScreen({ locale, clinicId, role, now }: ScreenProps) {
       {removing === null ? null : (
         <Dialog
           open
-          onOpenChange={() => setRemoving(null)}
+          onOpenChange={() => {
+            setRemoving(null)
+            focusAfterClose(`[data-remove="${removing.id}"]`)
+          }}
           title={t("removeTitle")}
           description={`${removing.patientName} · ${t("removeWarning")}`}
           closeLabel={t("keep")}
