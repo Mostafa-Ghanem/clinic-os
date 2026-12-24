@@ -31,7 +31,7 @@ import {
   parseEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
-import { focusHere } from "../scheduling/reception/focus.ts"
+import { focusAfterClose, focusHere } from "../scheduling/reception/focus.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
 
@@ -59,6 +59,11 @@ type StaffEntry = {
   readonly active: boolean
 }
 type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]
+
+// The drawer's controls appear only after the server answers and the list reloads.
+function focusDrawer(control: "opening" | "counted" | "close") {
+  focusAfterClose(`[data-drawer="${control}"]`)
+}
 
 export function canReadCashbox(role: Role): boolean {
   return hasPermission(role, "billing:read")
@@ -381,6 +386,7 @@ function CashboxScreen({
     onSuccess: () => {
       setOpeningText("")
       invalidateCashbox(queryClient, clinicId)
+      focusDrawer("counted")
     },
     onError: () => invalidateCashbox(queryClient, clinicId),
   })
@@ -416,6 +422,7 @@ function CashboxScreen({
       setCloseReview(false)
       setCountedText("")
       invalidateCashbox(queryClient, clinicId)
+      focusDrawer("opening")
     },
     onError: () => invalidateCashbox(queryClient, clinicId),
   })
@@ -558,6 +565,7 @@ function CashboxScreen({
             ) : openBox === null ? (
               <form onSubmit={submitOpen} className="grid gap-4 sm:grid-cols-2">
                 <Input
+                  data-drawer="opening"
                   label={t("opening")}
                   inputMode="decimal"
                   value={openingText}
@@ -701,7 +709,10 @@ function CashboxScreen({
                   <Button
                     ref={focusHere}
                     variant="secondary"
-                    onClick={() => setCloseReview(false)}
+                    onClick={() => {
+                      setCloseReview(false)
+                      focusDrawer("close")
+                    }}
                   >
                     {t("cancel")}
                   </Button>
@@ -710,6 +721,7 @@ function CashboxScreen({
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
+                  data-drawer="counted"
                   label={t("counted")}
                   inputMode="decimal"
                   value={countedText}
@@ -717,6 +729,7 @@ function CashboxScreen({
                 />
                 <div className="sm:col-span-2">
                   <Button
+                    data-drawer="close"
                     variant="secondary"
                     disabled={countedPiastres === null}
                     onClick={() => setCloseReview(true)}

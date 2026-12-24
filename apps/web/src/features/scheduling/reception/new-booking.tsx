@@ -44,6 +44,7 @@ import {
   withBookingSource,
 } from "./booking.ts"
 import enMessages from "./en.json" with { type: "json" }
+import { focusFirstField } from "./focus.ts"
 
 const receptionT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -188,16 +189,19 @@ export function BookingForm({
     }
   }
 
+  // The button that opened the form is gone, so typing starts in the form.
   if (creating) {
     return (
-      <PatientForm
-        locale={locale}
-        clinicId={clinicId}
-        current={null}
-        pending={saving}
-        onSave={savePatient}
-        onCancel={() => setCreating(false)}
-      />
+      <div ref={focusFirstField}>
+        <PatientForm
+          locale={locale}
+          clinicId={clinicId}
+          current={null}
+          pending={saving}
+          onSave={savePatient}
+          onCancel={() => setCreating(false)}
+        />
+      </div>
     )
   }
 

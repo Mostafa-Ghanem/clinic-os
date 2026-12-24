@@ -511,7 +511,7 @@ export function QuickPayPatient({
         {isCash && draft.branchId !== "" && boxQuery.data === null ? (
           <p role="status" className="sm:col-span-2">
             <a
-              className="underline"
+              className="inline-flex min-h-11 items-center underline"
               href={`/reception/clinics/${clinicId}/cashbox`}
             >
               {b("openCashbox")}

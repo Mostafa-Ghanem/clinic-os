@@ -152,12 +152,13 @@ function RescheduleForm({
         appointment.id,
         reschedulePatch(variables.startsAt),
       ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ["appointments", clinicId, "day"],
-      })
+    onSuccess: async () => {
       void queryClient.invalidateQueries({
         queryKey: ["appointments", clinicId, "slots"],
+      })
+      // A card moved to another day is gone before the keyboard is placed.
+      await queryClient.invalidateQueries({
+        queryKey: ["appointments", clinicId, "day"],
       })
       onDone()
     },

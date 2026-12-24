@@ -24,7 +24,11 @@ import {
   formatEgp,
   parseEgp,
 } from "../../lib/client.ts"
-import { focusHere } from "../scheduling/reception/focus.ts"
+import {
+  focusAfterClose,
+  focusFirstField,
+  focusHere,
+} from "../scheduling/reception/focus.ts"
 import {
   createCharge,
   createPayment,
@@ -571,7 +575,7 @@ export function PaymentForm({
       {isCash && branchId !== "" && boxQuery.data === null ? (
         <p role="status" className="sm:col-span-2">
           <a
-            className="underline"
+            className="inline-flex min-h-11 items-center underline"
             href={`/reception/clinics/${clinicId}/cashbox`}
           >
             {t("openCashbox")}
@@ -722,6 +726,7 @@ export function CorrectionPanel({
 
   return (
     <form
+      ref={focusFirstField}
       onSubmit={confirm}
       className="space-y-3 rounded-xl border border-line bg-surface p-4"
     >
@@ -744,6 +749,18 @@ export function CorrectionPanel({
           setReviewing(false)
         }}
       />
+      {target.kind === "refund" &&
+      target.payment.method === "cash" &&
+      boxQuery.data === null ? (
+        <p role="status">
+          <a
+            className="inline-flex min-h-11 items-center underline"
+            href={`/reception/clinics/${clinicId}/cashbox`}
+          >
+            {t("openCashbox")}
+          </a>
+        </p>
+      ) : null}
       {reviewing ? (
         <p role="status" className="text-sm">
           {target.kind === "refund"
@@ -760,7 +777,10 @@ export function CorrectionPanel({
             key="keep"
             ref={focusHere}
             variant="secondary"
-            onClick={() => setReviewing(false)}
+            onClick={(event) => {
+              event.currentTarget.form?.querySelector("input")?.focus()
+              setReviewing(false)
+            }}
           >
             {target.kind === "refund" ? t("keepPayment") : t("keepCharge")}
           </Button>
@@ -1001,7 +1021,13 @@ function PatientBillingScreen({
       lang={locale}
       dir={direction(locale)}
     >
-      <Title className="text-[1.75rem] font-semibold">{t("title")}</Title>
+      <Title
+        data-billing-title=""
+        tabIndex={-1}
+        className="text-[1.75rem] font-semibold"
+      >
+        {t("title")}
+      </Title>
       {ledgerQuery.isPending ? (
         <p role="status">{base("services.loading")}</p>
       ) : ledgerQuery.isError ? (
@@ -1032,6 +1058,12 @@ function PatientBillingScreen({
       correctionTarget === undefined ||
       correction === null ? null : (
         <CorrectionPanel
+          // Another row starts clean: no typed reason, amount or review carries over.
+          key={
+            correction.kind === "refund"
+              ? correction.paymentId
+              : correction.chargeId
+          }
           locale={locale}
           clinicId={clinicId}
           patientId={patientId}
@@ -1041,7 +1073,10 @@ function PatientBillingScreen({
               ? { kind: "refund", payment: correctionTarget as PaymentDto }
               : { kind: "void", charge: correctionTarget as ChargeDto }
           }
-          onSaved={() => setCorrection(null)}
+          onSaved={() => {
+            setCorrection(null)
+            focusAfterClose("[data-billing-title]")
+          }}
         />
       )}
 

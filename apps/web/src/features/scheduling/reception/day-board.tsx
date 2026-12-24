@@ -268,7 +268,11 @@ export function DayBoard({
         return {
           key,
           label: t(ACTION_LABEL[key]),
-          onSelect: () => step(appointment, to),
+          onSelect: () => {
+            step(appointment, to)
+            // A no-show takes the card, and its menu, off the board.
+            focusCard(appointment.id)
+          },
         }
       }
       if (key === "reschedule" || key === "notes") {
