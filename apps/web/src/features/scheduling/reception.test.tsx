@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "../../lib/client.ts"
+import { namesSharedByPatients } from "./reception/day-board.tsx"
 import {
   columnOf,
   createMoveQueue,
@@ -156,12 +157,27 @@ function requestUrl(fetchMock: ReturnType<typeof stubFetch>, index = 0) {
 }
 
 describe("reception appointments SSR", () => {
-  it("renders the Arabic RTL heading and the LTR booking code", () => {
+  it("renders the Arabic RTL heading, with no file code for a unique name", () => {
     const markup = render("secretary")
 
     expect(markup).toContain('lang="ar" dir="rtl"')
     expect(markup).toContain(">مواعيد الاستقبال</h1>")
-    expect(markup).toContain(`dir="ltr">${SYNTHETIC_CODE}<`)
+    expect(markup).not.toContain(SYNTHETIC_CODE)
+  })
+
+  it("shows the code only for names that two different patients share", () => {
+    const row = (patientId: string, patientName: string) => ({
+      patientId,
+      patientName,
+    })
+    expect([
+      ...namesSharedByPatients([
+        row("1", "مريض أ"),
+        row("2", "مريض أ"),
+        row("3", "مريض ب"),
+        row("3", "مريض ب"),
+      ]),
+    ]).toEqual(["مريض أ"])
   })
 
   it("opens new booking from the header for a secretary only", () => {

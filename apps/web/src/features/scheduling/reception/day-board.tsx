@@ -24,7 +24,7 @@ import calendarEn from "../calendar/en.json" with { type: "json" }
 import { NotesDialog, RescheduleDialog, rescheduleT } from "../reschedule.tsx"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
-import { focusCard } from "./focus.ts"
+import { focusCard, focusDialogClose } from "./focus.ts"
 import {
   BOARD_COLUMNS,
   type BoardColumnKey,
@@ -69,6 +69,20 @@ const ACTION_LABEL = {
   noShow: "noShowAction",
   cancel: "cancelAction",
 } as const
+
+// The long code tells two patients apart, so it shows only when names collide.
+export function namesSharedByPatients(
+  appointments: readonly Pick<Appointment, "patientId" | "patientName">[],
+): ReadonlySet<string> {
+  const first = new Map<string, string>()
+  const shared = new Set<string>()
+  for (const { patientId, patientName } of appointments) {
+    const other = first.get(patientName)
+    if (other === undefined) first.set(patientName, patientId)
+    else if (other !== patientId) shared.add(patientName)
+  }
+  return shared
+}
 
 export type CardExtra = {
   readonly tags?: ReactNode
@@ -273,6 +287,8 @@ export function DayBoard({
     })
   }
 
+  const sharedNames = namesSharedByPatients(appointments)
+
   function patientName(appointment: Appointment) {
     return canLinkPatient ? (
       <a
@@ -294,8 +310,12 @@ export function DayBoard({
         {nameOf.service.get(appointment.serviceId) ?? t("noServiceName")}
         {" · "}
         {nameOf.provider.get(appointment.providerId) ?? "—"}
-        {" · "}
-        <Code>{appointment.bookingCode}</Code>
+        {sharedNames.has(appointment.patientName) ? (
+          <>
+            {" · "}
+            <Code>{appointment.bookingCode}</Code>
+          </>
+        ) : null}
       </>
     )
   }
@@ -511,6 +531,7 @@ export function DayBoard({
           description={`${open.appointment.patientName} · ${formatCairoTime(open.appointment.startsAt, locale)} · ${t("cancelWarning")}`}
           closeLabel={t("cancelNo")}
         >
+          <span hidden ref={focusDialogClose} />
           <Button
             variant="danger"
             onClick={() => void cancel(open.appointment)}

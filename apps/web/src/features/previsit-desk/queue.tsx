@@ -15,6 +15,7 @@ import { useState } from "react"
 import { ApiError, formatCalendarDate } from "../../lib/client.ts"
 import { LocalDate } from "../../lib/text.tsx"
 import { getPatient } from "../patients/api.ts"
+import { focusHere } from "../scheduling/reception/focus.ts"
 import { getPrevisitQueue, previsitQueueKey, reviewPrevisit } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
@@ -155,13 +156,24 @@ function Review({
           {t("save")}
         </Button>
         {rejecting ? (
-          <Button
-            variant="danger"
-            disabled={review.isPending}
-            onClick={() => review.mutate({ decision: "reject" })}
-          >
-            {t("rejectYes")}
-          </Button>
+          <>
+            <Button
+              key="keep"
+              ref={focusHere}
+              variant="secondary"
+              onClick={() => setRejecting(false)}
+            >
+              {t("rejectNo")}
+            </Button>
+            <Button
+              key="reject-yes"
+              variant="danger"
+              disabled={review.isPending}
+              onClick={() => review.mutate({ decision: "reject" })}
+            >
+              {t("rejectYes")}
+            </Button>
+          </>
         ) : (
           <Button variant="secondary" onClick={() => setRejecting(true)}>
             {t("reject")}

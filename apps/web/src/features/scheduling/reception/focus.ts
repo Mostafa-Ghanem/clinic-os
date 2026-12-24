@@ -22,3 +22,15 @@ export function focusCard(appointmentId: string): void {
     '[data-board-tab][aria-pressed="true"]',
   )
 }
+
+// Confirmations open on the way out, never on the button that cannot be undone.
+// Both are refs with a stable identity, so they act once, when the button appears.
+export function focusHere(node: HTMLElement | null): void {
+  node?.focus()
+}
+
+// Inside a Dialog, whose own close button comes last and is the safe answer.
+export function focusDialogClose(node: HTMLElement | null): void {
+  const buttons = node?.closest('[role="dialog"]')?.querySelectorAll("button")
+  buttons?.[buttons.length - 1]?.focus()
+}

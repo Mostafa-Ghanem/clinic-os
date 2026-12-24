@@ -28,6 +28,7 @@ import {
   defaultMintKey,
   type IntentKey,
   nextIntentKey,
+  PaymentLabel,
   type PrintWindow,
   parseAmount,
   Receipt,
@@ -529,7 +530,7 @@ export function QuickPayPatient({
         )}
         <div className="sm:col-span-2">
           <Button type="submit" disabled={!canSubmit}>
-            {b("payment")}
+            <PaymentLabel locale={locale} piastres={amountPiastres} />
           </Button>
         </div>
       </form>

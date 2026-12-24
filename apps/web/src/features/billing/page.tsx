@@ -24,6 +24,7 @@ import {
   formatEgp,
   parseEgp,
 } from "../../lib/client.ts"
+import { focusHere } from "../scheduling/reception/focus.ts"
 import {
   createCharge,
   createPayment,
@@ -589,10 +590,29 @@ export function PaymentForm({
       ) : null}
       <div className="sm:col-span-2">
         <Button type="submit" disabled={!canSubmit || save.isPending}>
-          {t("payment")}
+          <PaymentLabel locale={locale} piastres={amountPiastres} />
         </Button>
       </div>
     </form>
+  )
+}
+
+// The button that takes money says what it will record.
+export function PaymentLabel({
+  locale,
+  piastres,
+}: {
+  readonly locale: Locale
+  readonly piastres: number | null
+}) {
+  if (piastres === null || piastres <= 0) {
+    return billingT(locale, "recordPayment")
+  }
+  return (
+    <>
+      {billingT(locale, "recordPaymentOf")}
+      <bdi dir="ltr">{formatEgp(piastres, locale)}</bdi>
+    </>
   )
 }
 
@@ -683,6 +703,11 @@ export function CorrectionPanel({
     if (inFlight.current || reasonText === "") return
     if (target.kind === "refund" && !refundValid) return
     if (!refundReady) return
+    // Enter in the only field of the void form must not skip the review.
+    if (!reviewing) {
+      setReviewing(true)
+      return
+    }
     const signature = JSON.stringify({
       kind: target.kind,
       id: target.kind === "refund" ? target.payment.id : target.charge.id,
@@ -730,9 +755,19 @@ export function CorrectionPanel({
         <FailureNotice locale={locale} error={save.error} />
       ) : null}
       {reviewing ? (
-        <Button type="submit" disabled={save.isPending}>
-          {target.kind === "refund" ? t("confirmRefund") : t("confirmVoid")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            key="keep"
+            ref={focusHere}
+            variant="secondary"
+            onClick={() => setReviewing(false)}
+          >
+            {target.kind === "refund" ? t("keepPayment") : t("keepCharge")}
+          </Button>
+          <Button key="confirm" type="submit" disabled={save.isPending}>
+            {target.kind === "refund" ? t("confirmRefund") : t("confirmVoid")}
+          </Button>
+        </div>
       ) : (
         <Button
           type="button"

@@ -31,6 +31,7 @@ import {
   parseEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { focusHere } from "../scheduling/reception/focus.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
 
@@ -698,6 +699,7 @@ function CashboxScreen({
                     {t("confirm")}
                   </Button>
                   <Button
+                    ref={focusHere}
                     variant="secondary"
                     onClick={() => setCloseReview(false)}
                   >

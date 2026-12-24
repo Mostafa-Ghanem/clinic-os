@@ -23,6 +23,7 @@
   "medicalForDoctor": "The doctor sees the medical answers",
   "save": "Save ticked and finish",
   "reject": "Reject the form",
+  "rejectNo": "No, keep the form",
   "rejectYes": "Yes, reject the form",
   "fullName": "Name",
   "sex": "Sex",
