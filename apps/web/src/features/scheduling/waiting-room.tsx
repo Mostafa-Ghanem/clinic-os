@@ -8,6 +8,8 @@ import {
 } from "@clinic-os/shared/patient-records"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { EmptyState } from "@clinic-os/ui/states"
+import { Tag } from "@clinic-os/ui/tag"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { ApiError } from "../../lib/client.ts"
@@ -225,28 +227,27 @@ export function WaitingRoomView({
 
   return (
     <div
-      className="mx-auto max-w-3xl space-y-6 p-6 text-start"
+      className="mx-auto max-w-4xl space-y-4 text-start"
       lang={locale}
       dir={direction(locale)}
     >
-      <h1 className="text-2xl font-semibold text-slate-900">
-        {t("waitingRoom")}
-      </h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[1.75rem] font-semibold">{t("waitingRoom")}</h1>
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center gap-3"
+        >
+          <Tag tone={phase === "live" ? "good" : "waiting"}>{phaseText}</Tag>
+          {phase === "live" ? (
+            <span className="text-lg">
+              {t("queueCount")}: <span dir="ltr">{rows.length}</span>
+            </span>
+          ) : null}
+        </div>
+      </header>
 
       {controls}
-
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex flex-wrap gap-4 text-sm"
-      >
-        <span>{phaseText}</span>
-        {phase === "live" ? (
-          <span>
-            {t("queueCount")}: <span dir="ltr">{rows.length}</span>
-          </span>
-        ) : null}
-      </div>
 
       {canRetry ? (
         <Button variant="secondary" onClick={onRetry}>
@@ -256,41 +257,34 @@ export function WaitingRoomView({
 
       {phase === "revoked" || phase === "invalid" ? null : rows.length === 0 ? (
         phase === "live" ? (
-          <p role="status">{base("ui.noRows")}</p>
+          <EmptyState title={base("ui.noRows")} />
         ) : null
       ) : (
-        <table className="old-rows w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-slate-200">
-              <th scope="col" className="py-2 text-start font-medium">
-                {t("position")}
-              </th>
-              <th scope="col" className="py-2 text-start font-medium">
-                {c("patient")}
-              </th>
-              <th scope="col" className="py-2 text-start font-medium">
-                {t("code")}
-              </th>
-              <th scope="col" className="py-2 text-start font-medium">
-                {c("status")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.bookingCode} className="border-b border-slate-100">
-                <td className="py-2" dir="ltr">
-                  {row.position}
-                </td>
-                <td className="py-2">{row.patientName ?? ""}</td>
-                <td className="py-2" dir="ltr">
-                  {row.bookingCode}
-                </td>
-                <td className="py-2">{c(row.status)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        // Read across a room: the turn and the name are large, the rest small.
+        <ol className="space-y-2">
+          {rows.map((row) => (
+            <li
+              key={row.bookingCode}
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line bg-surface px-4 py-3"
+            >
+              <span
+                dir="ltr"
+                className="min-w-14 text-center text-4xl font-semibold text-pri"
+              >
+                {row.position}
+              </span>
+              <span className="min-w-0 flex-1 text-3xl font-semibold break-words">
+                {row.patientName ?? ""}
+              </span>
+              <span className="text-sm text-muted" dir="ltr">
+                {row.bookingCode}
+              </span>
+              <Tag tone={row.status === "in_room" ? "brand" : "waiting"}>
+                {c(row.status)}
+              </Tag>
+            </li>
+          ))}
+        </ol>
       )}
     </div>
   )
