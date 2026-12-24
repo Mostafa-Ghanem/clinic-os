@@ -121,9 +121,9 @@ describe("live administration gateway", () => {
 })
 
 describe("administration lane registration", () => {
-  it("registers the settings, hours, staff, audit and account routes", () => {
+  it("registers the settings, numbers, hours, staff, audit and account routes", () => {
     const routes = buildAdministrationRoutes(createRootRoute())
-    expect(routes).toHaveLength(8)
+    expect(routes).toHaveLength(9)
   })
 
   it("shows the settings link only to the owner", () => {
