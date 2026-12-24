@@ -119,7 +119,8 @@ describe("patient file header and summary SSR", () => {
     expect(markup).toContain("January 1, 2010")
     expect(markup).not.toContain("2009-12-31")
     expect(markup).toContain('<bdi dir="ltr">+201000000000</bdi>')
-    expect(markup).toContain(`<span dir="ltr">${PATIENT_ID}</span>`)
+    // The record ID means nothing to staff, so it is only ever part of links.
+    expect(markup).not.toContain(`>${PATIENT_ID}<`)
     expect(markup).toContain(
       `href="/app/patients/${PATIENT_ID}" aria-current="page"`,
     )

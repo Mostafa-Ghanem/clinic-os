@@ -19,7 +19,6 @@ import {
   type PatientShell,
   patientSectionHref,
 } from "../features/patients/file.tsx"
-import { AllergyBanner } from "../features/patients/health.tsx"
 import rxAr from "../features/prescriptions/ar.json" with { type: "json" }
 import {
   canAccessPrescription,
@@ -71,12 +70,10 @@ type PageScope = {
 function PatientFilePage({
   shell,
   section,
-  banner = false,
   render,
 }: {
   readonly shell: PatientShell
   readonly section: PatientSectionKey
-  readonly banner?: boolean
   readonly render: (scope: PageScope) => ReactNode
 }) {
   const locale = documentLocale()
@@ -84,7 +81,7 @@ function PatientFilePage({
   const patientId = params.patientId ?? ""
   const visitId = params.visitId ?? ""
   return (
-    <Shell locale={locale} section={shellSection(shell)}>
+    <Shell locale={locale} section={shellSection(shell)} layout="page">
       <ClinicSession
         locale={locale}
         renderSelectedClinic={(membership) => (
@@ -96,14 +93,6 @@ function PatientFilePage({
             membership={membership}
             activeSection={section}
           >
-            {banner && (
-              <AllergyBanner
-                clinicId={membership.clinicId}
-                patientId={patientId}
-                locale={locale}
-                membership={membership}
-              />
-            )}
             {render({
               locale,
               clinicId: membership.clinicId,
@@ -156,7 +145,6 @@ function VisitEditorPage({ shell }: { readonly shell: PatientShell }) {
     <PatientFilePage
       shell={shell}
       section="visits"
-      banner
       render={({ locale, clinicId, patientId, visitId, membership }) => (
         <>
           {canAccessPrescription(membership, clinicId) && (
@@ -185,7 +173,6 @@ function PrescriptionEditorPage({ shell }: { readonly shell: PatientShell }) {
     <PatientFilePage
       shell={shell}
       section="visits"
-      banner
       render={({ locale, clinicId, patientId, visitId, membership }) => (
         <PrescriptionEditor
           locale={locale}

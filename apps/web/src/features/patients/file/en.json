@@ -7,5 +7,10 @@
   "attachments": "Attachments",
   "billing": "Billing",
   "access": "Access history",
-  "patientId": "Patient ID"
+  "age": "Age",
+  "conditions": "Chronic conditions",
+  "conditionsFailed": "Could not load chronic conditions",
+  "lastPrescription": "Last prescription",
+  "medicinesFailed": "Could not load the last prescription",
+  "details": "Patient details"
 }

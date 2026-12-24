@@ -23,11 +23,7 @@ import {
   PatientSummary,
   patientSectionHref,
 } from "../features/patients/file.tsx"
-import {
-  AllergyBanner,
-  canReadHealth,
-  PatientHealth,
-} from "../features/patients/health.tsx"
+import { canReadHealth, PatientHealth } from "../features/patients/health.tsx"
 import { canReadPatients, PatientList } from "../features/patients/page.tsx"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
@@ -68,7 +64,7 @@ function PatientScreen({
 }) {
   const values = useRouteParams()
   return (
-    <Shell locale={locale} section={SECTION_BY_SHELL[shell]}>
+    <Shell locale={locale} section={SECTION_BY_SHELL[shell]} layout="page">
       <ClinicSession
         locale={locale}
         renderSelectedClinic={(membership) =>
@@ -196,20 +192,12 @@ function shellRoutes(
         params.patientId,
         "summary",
         canReadPatients(membership, membership.clinicId) ? (
-          <>
-            <AllergyBanner
-              locale={screenLocale}
-              clinicId={membership.clinicId}
-              patientId={params.patientId}
-              membership={membership}
-            />
-            <PatientSummary
-              locale={screenLocale}
-              clinicId={membership.clinicId}
-              patientId={params.patientId}
-              membership={membership}
-            />
-          </>
+          <PatientSummary
+            locale={screenLocale}
+            clinicId={membership.clinicId}
+            patientId={params.patientId}
+            membership={membership}
+          />
         ) : null,
       ),
     ),

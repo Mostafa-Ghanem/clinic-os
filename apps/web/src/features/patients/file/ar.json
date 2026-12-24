@@ -7,5 +7,10 @@
   "attachments": "المرفقات",
   "billing": "الحسابات",
   "access": "سجل الاطلاع",
-  "patientId": "رقم الملف"
+  "age": "العمر",
+  "conditions": "أمراض مزمنة",
+  "conditionsFailed": "تعذر تحميل الأمراض المزمنة",
+  "lastPrescription": "آخر روشتة",
+  "medicinesFailed": "تعذر تحميل آخر روشتة",
+  "details": "بيانات المريض"
 }

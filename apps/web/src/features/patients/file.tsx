@@ -21,6 +21,8 @@ import patientEn from "./en.json" with { type: "json" }
 import fileAr from "./file/ar.json" with { type: "json" }
 import fileEn from "./file/en.json" with { type: "json" }
 import { FailureNotice, PatientForm, type PatientSave } from "./form.tsx"
+import { ageInYears, HeaderFacts } from "./header-facts.tsx"
+import { AllergyBanner } from "./health.tsx"
 import { canReadPatients, invalidatePatientLists } from "./page.tsx"
 
 const fileT = featureTranslator(fileAr, fileEn)
@@ -241,28 +243,26 @@ export function PatientFileLayout({
   const patient = detailQuery.data
   const sections = visiblePatientSections(membership, clinicId)
 
+  const birthDate = patient.birthDate
   return (
-    <div
-      className="mx-auto max-w-4xl space-y-6 p-6 text-start"
-      lang={locale}
-      dir={direction(locale)}
-    >
-      <header className="space-y-4 border-b border-slate-200 pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-slate-600">{t("file")}</p>
-            <h1 className="text-2xl font-semibold text-slate-900">
+    <div className="space-y-5 text-start" lang={locale} dir={direction(locale)}>
+      <header className="space-y-4 rounded-xl border border-line bg-surface p-4 wide:px-6 wide:py-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold wide:text-[1.875rem]">
+              <span className="sr-only">{t("file")}: </span>
               {patient.fullName}
             </h1>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
+            <div className="flex flex-wrap gap-x-5 gap-y-0.5 text-muted">
               <span>{p(patient.sex)}</span>
-              {patient.birthDate === null ? null : (
-                <span>{formatCalendarDate(patient.birthDate, locale)}</span>
+              {birthDate === null ? null : (
+                <span>
+                  {t("age")} {ageInYears(birthDate, new Date().toISOString())}
+                </span>
               )}
               {patient.phoneE164 === null ? null : (
                 <Code>{patient.phoneE164}</Code>
               )}
-              <span dir="ltr">{patient.id}</span>
             </div>
           </div>
           {canEdit ? (
@@ -288,26 +288,36 @@ export function PatientFileLayout({
           ) : null}
         </div>
 
+        <div className="space-y-2">
+          <AllergyBanner
+            locale={locale}
+            clinicId={clinicId}
+            patientId={patientId}
+            membership={membership}
+          />
+          <HeaderFacts
+            locale={locale}
+            clinicId={clinicId}
+            patientId={patientId}
+            membership={membership}
+          />
+        </div>
+
         <nav aria-label={t("file")}>
-          <ul className="flex flex-wrap gap-2">
-            {sections.map((section) => {
-              const current = activeSection === section.key
-              return (
-                <li key={section.key}>
-                  <a
-                    href={patientSectionHref(shell, patientId, section.suffix)}
-                    aria-current={current ? "page" : undefined}
-                    className={
-                      current
-                        ? "inline-flex min-h-11 items-center rounded-md bg-sky-700 ps-3 pe-3 py-2 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-                        : "inline-flex min-h-11 items-center rounded-md border border-slate-300 bg-white ps-3 pe-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-                    }
-                  >
-                    {t(section.labelKey)}
-                  </a>
-                </li>
-              )
-            })}
+          <ul className="flex flex-wrap gap-1">
+            {sections.map((section) => (
+              <li key={section.key}>
+                <a
+                  href={patientSectionHref(shell, patientId, section.suffix)}
+                  aria-current={
+                    activeSection === section.key ? "page" : undefined
+                  }
+                  className="inline-flex min-h-11 items-center rounded-lg px-3.5 py-2 font-semibold text-muted no-underline hover:bg-sunken aria-[current=page]:bg-pri-soft aria-[current=page]:text-ink"
+                >
+                  {t(section.labelKey)}
+                </a>
+              </li>
+            ))}
           </ul>
         </nav>
       </header>
@@ -326,11 +336,6 @@ type DemographicRow = {
 function demographicRows(patient: Patient, locale: Locale): DemographicRow[] {
   const p = (key: keyof typeof patientAr) => patientT(locale, key)
   const rows: DemographicRow[] = [
-    {
-      key: "patientId",
-      label: fileT(locale, "patientId"),
-      value: <span dir="ltr">{patient.id}</span>,
-    },
     { key: "fullName", label: p("fullName"), value: patient.fullName },
     { key: "sex", label: p("sex"), value: p(patient.sex) },
   ]
@@ -420,19 +425,17 @@ export function PatientSummary({
 
   return (
     <section
-      aria-label={fileT(locale, "summary")}
+      aria-label={fileT(locale, "details")}
       className="space-y-4 text-start"
       lang={locale}
       dir={direction(locale)}
     >
-      <h2 className="text-lg font-semibold text-slate-900">
-        {fileT(locale, "summary")}
-      </h2>
-      <dl className="grid gap-3 sm:grid-cols-2">
+      <h2 className="text-xl font-semibold">{fileT(locale, "details")}</h2>
+      <dl className="grid gap-x-6 gap-y-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2 wide:grid-cols-3">
         {rows.map((row) => (
-          <div key={row.key} className="rounded-md border border-slate-200 p-3">
-            <dt className="text-xs font-medium text-slate-600">{row.label}</dt>
-            <dd className="mt-1 text-sm text-slate-900">{row.value}</dd>
+          <div key={row.key} className="min-w-0">
+            <dt className="text-sm text-muted">{row.label}</dt>
+            <dd>{row.value}</dd>
           </div>
         ))}
       </dl>
