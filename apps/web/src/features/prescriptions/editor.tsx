@@ -60,6 +60,8 @@ export type PrescriptionEditorSnapshot = {
   readonly checks: readonly PrescriptionCheck[]
   readonly blockedItems: ReadonlyMap<number, RxKey>
   readonly saving: boolean
+  // A save was refused as incomplete, so empty required fields are marked.
+  readonly showMissing: boolean
   readonly savedSuccess: boolean
   readonly inConflict: boolean
   readonly conflictLatest: PrescriptionDto | null
@@ -78,6 +80,20 @@ export function prescriptionKey(
   visitId: string,
 ) {
   return ["prescriptions", clinicId, patientId, visitId] as const
+}
+
+// The patient header shows the last prescription from its own cache entry.
+export async function invalidateAfterSave(
+  client: QueryClient,
+  clinicId: string,
+  patientId: string,
+  visitId: string,
+): Promise<void> {
+  await Promise.all(
+    [visitId, "last"].map((key) =>
+      invalidateVisitPrescription(client, clinicId, patientId, key),
+    ),
+  )
 }
 
 export function invalidateVisitPrescription(
@@ -209,6 +225,16 @@ export function buildPrescriptionPut(
   return { ok: true, body: parsed.data }
 }
 
+export type RequiredField = "freeText" | "dose" | "frequency" | "duration"
+
+export function missingFields(item: PrescriptionItemDraft): RequiredField[] {
+  return (["freeText", "dose", "frequency", "duration"] as const).filter(
+    (field) =>
+      (field !== "freeText" || item.drugId === null) &&
+      item[field].trim() === "",
+  )
+}
+
 // True while the screen shows anything the saved prescription does not.
 export function hasUnsavedPrescription(
   snapshot: Pick<
@@ -252,6 +278,7 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
     deps.initialPrescription?.checks ?? []
   let blockedItems: ReadonlyMap<number, RxKey> = new Map()
   let saving = false
+  let showMissing = false
   let savedSuccess = false
   let inConflict = false
   let conflictLatest: PrescriptionDto | null = null
@@ -265,6 +292,7 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
       checks,
       blockedItems,
       saving,
+      showMissing,
       savedSuccess,
       inConflict,
       conflictLatest,
@@ -313,12 +341,14 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
     if (saving) return
     const built = buildPrescriptionPut(draft, stamp)
     if (!built.ok) {
+      showMissing = true
       errorKey = "errors.validation"
       savedSuccess = false
       notify()
       return
     }
     saving = true
+    showMissing = false
     savedSuccess = false
     errorKey = null
     blockedItems = new Map()
@@ -576,12 +606,7 @@ function PrescriptionForm({
       onSave: (body) => putPrescription(clinicId, patientId, visitId, body),
       onFetchLatest: () => getPrescription(clinicId, patientId, visitId),
       onSuccess: () => {
-        void invalidateVisitPrescription(
-          queryClient,
-          clinicId,
-          patientId,
-          visitId,
-        )
+        void invalidateAfterSave(queryClient, clinicId, patientId, visitId)
       },
       onStateChange: (next) => setSnap(next),
     }),
@@ -631,6 +656,11 @@ function PrescriptionForm({
     controller.addItem(drug)
     setDrugQuery("")
   }
+
+  const required = (item: PrescriptionItemDraft, field: RequiredField) =>
+    snap.showMissing && missingFields(item).includes(field)
+      ? { error: rxT(locale, "required") }
+      : {}
 
   const warnChecks = snap.checks.filter((c) => c.severity === "warn")
   const blockChecks = snap.checks.filter((c) => c.severity === "block")
@@ -807,7 +837,7 @@ function PrescriptionForm({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-medium text-ink">
                   <span dir="ltr">#{index + 1}</span>{" "}
-                  {selectedDrugName ?? rxT(locale, "freeText")}
+                  {selectedDrugName ?? rxT(locale, "typedDrug")}
                 </span>
                 <Button
                   variant="secondary"
@@ -826,6 +856,7 @@ function PrescriptionForm({
               {selectedDrugName === null && (
                 <Input
                   label={rxT(locale, "freeText")}
+                  {...required(item, "freeText")}
                   value={item.freeText}
                   onChange={(event) => {
                     const value = event.currentTarget.value
@@ -842,6 +873,7 @@ function PrescriptionForm({
               <div className="grid grid-cols-2 gap-2 wide:grid-cols-4">
                 <Input
                   label={rxT(locale, "dose")}
+                  {...required(item, "dose")}
                   dir="auto"
                   value={item.dose}
                   onChange={(event) => {
@@ -856,6 +888,7 @@ function PrescriptionForm({
                 />
                 <Input
                   label={rxT(locale, "frequency")}
+                  {...required(item, "frequency")}
                   dir="auto"
                   value={item.frequency}
                   onChange={(event) => {
@@ -870,6 +903,7 @@ function PrescriptionForm({
                 />
                 <Input
                   label={rxT(locale, "duration")}
+                  {...required(item, "duration")}
                   dir="auto"
                   value={item.duration}
                   onChange={(event) => {

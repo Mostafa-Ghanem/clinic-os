@@ -1260,7 +1260,12 @@ function FullVisitForm({
                 value={icdQuery}
                 onChange={(event) => setIcdQuery(event.currentTarget.value)}
               />
-              <Button type="submit" variant="secondary" disabled={icdSearching}>
+              <Button
+                type="submit"
+                variant="secondary"
+                className="shrink-0 whitespace-nowrap"
+                disabled={icdSearching}
+              >
                 {translate(locale, "ui.select")}
               </Button>
             </form>

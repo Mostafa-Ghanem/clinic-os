@@ -367,13 +367,20 @@ export function DoctorHome({
       return loadProviderDay(clinicId, date, providerId, signal)
     },
     enabled: ready,
+    // Arrivals show without leaving the page.
+    refetchInterval: 30_000,
   })
 
   const c = (key: CalendarKey) => calendarT(locale, key)
 
   let phase: DoctorHomeViewProps["phase"]
   if (!access) phase = "forbidden"
-  else if (optionsQuery.isError || dayQuery.isError) phase = "error"
+  // A failed refresh keeps the day that is already on screen.
+  else if (
+    (optionsQuery.isError && optionsQuery.data === undefined) ||
+    (dayQuery.isError && dayQuery.data === undefined)
+  )
+    phase = "error"
   else if (!ready || dayQuery.isPending) phase = "loading"
   else phase = "ready"
 

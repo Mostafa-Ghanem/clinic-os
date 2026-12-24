@@ -400,9 +400,11 @@ export function BookingPicker({
           ) : null}
         </div>
       ) : null}
-      <p className="text-muted">
-        {t(locale, "deposit")}: {price(clinic.depositPiastres)}
-      </p>
+      {clinic.depositPiastres === 0 ? null : (
+        <p className="text-muted">
+          {t(locale, "deposit")}: {price(clinic.depositPiastres)}
+        </p>
+      )}
     </Frame>
   )
 }

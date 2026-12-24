@@ -8,6 +8,7 @@ import {
 import {
   type Cashbox,
   cashboxSchema,
+  cashDifference,
   type DailyReport,
   dailyReportSchema,
   EXPENSE_CATEGORIES,
@@ -307,6 +308,45 @@ function signed(piastres: number, locale: Locale): string {
   return formatEgp(piastres, locale)
 }
 
+// What closing will record, before it is confirmed.
+export function CloseFacts({
+  locale,
+  countedPiastres,
+  expectedPiastres,
+}: {
+  readonly locale: Locale
+  readonly countedPiastres: number
+  readonly expectedPiastres: number
+}) {
+  const difference = cashDifference(countedPiastres, expectedPiastres)
+  return (
+    <div role="status">
+      <dl className="grid gap-2 sm:grid-cols-3">
+        {(
+          [
+            ["expected", expectedPiastres],
+            ["counted", countedPiastres],
+            ["difference", difference],
+          ] as const
+        ).map(([key, piastres]) => (
+          <div key={key}>
+            <dt className="text-sm text-muted">{cashboxT(locale, key)}</dt>
+            <dd
+              className={
+                key === "difference" && difference !== 0
+                  ? "font-semibold text-danger"
+                  : "font-semibold"
+              }
+            >
+              <bdi dir="ltr">{signed(piastres, locale)}</bdi>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
 // ---- page ----------------------------------------------------------------
 
 export function CashboxPage(props: CashboxPageProps) {
@@ -346,6 +386,7 @@ function CashboxScreen({
   const [closingOther, setClosingOther] = useState<string | null>(null)
   const [otherCounted, setOtherCounted] = useState("")
   const [otherConfirmed, setOtherConfirmed] = useState(false)
+  const closing = useRef(false)
   const expenseIntent = useRef<IntentKey | null>(null)
   const expenseInFlight = useRef(false)
 
@@ -426,6 +467,9 @@ function CashboxScreen({
       focusDrawer("opening")
     },
     onError: () => invalidateCashbox(queryClient, clinicId),
+    onSettled: () => {
+      closing.current = false
+    },
   })
 
   const closeOther = useMutation({
@@ -441,6 +485,9 @@ function CashboxScreen({
       invalidateCashbox(queryClient, clinicId)
     },
     onError: () => invalidateCashbox(queryClient, clinicId),
+    onSettled: () => {
+      closing.current = false
+    },
   })
 
   if (!access) {
@@ -695,20 +742,21 @@ function CashboxScreen({
 
             {openBox === null || !canAct ? null : closeReview ? (
               <div className="space-y-2 rounded-lg border border-line p-3">
-                <p role="status">
-                  {t("counted")}:{" "}
-                  <span dir="ltr">
-                    {countedPiastres === null
-                      ? "—"
-                      : signed(countedPiastres, locale)}
-                  </span>
-                </p>
+                {countedPiastres === null ? null : (
+                  <CloseFacts
+                    locale={locale}
+                    countedPiastres={countedPiastres}
+                    expectedPiastres={openBox.expectedPiastres}
+                  />
+                )}
                 <div className="flex gap-2">
                   <Button
                     disabled={countedPiastres === null || close.isPending}
                     onClick={() => {
-                      if (countedPiastres !== null)
-                        close.mutate({ cashboxId: openBox.id, countedPiastres })
+                      // A second click can land before the button is disabled.
+                      if (countedPiastres === null || closing.current) return
+                      closing.current = true
+                      close.mutate({ cashboxId: openBox.id, countedPiastres })
                     }}
                   >
                     {t("confirm")}
@@ -976,6 +1024,8 @@ function CashboxScreen({
                                 closeOther.isPending
                               )
                                 return
+                              if (closing.current) return
+                              closing.current = true
                               closeOther.mutate({
                                 cashboxId: drawer.id,
                                 countedPiastres: otherCountedPiastres,

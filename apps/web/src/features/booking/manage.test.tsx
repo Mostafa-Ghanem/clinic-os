@@ -69,7 +69,7 @@ describe("public booking manage UI", () => {
 
     const en = render("en")
     expect(en).toContain('lang="en" dir="ltr"')
-    expect(en).toContain("Acknowledge")
+    expect(en).toContain("I have seen this appointment")
     expect(en).toContain("Cancel appointment")
 
     const paid = render("en", { ...receipt, depositStatus: "paid" })

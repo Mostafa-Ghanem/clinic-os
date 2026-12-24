@@ -260,7 +260,7 @@ export function BookingManage({
                   </div>
                 </fieldset>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 pt-3">
                 <Button
                   type="button"
                   disabled={busy || !startsAt}

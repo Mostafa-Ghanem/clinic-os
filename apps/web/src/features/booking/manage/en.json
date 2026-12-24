@@ -8,7 +8,7 @@
   "expired": "This appointment can no longer be managed online",
   "depositPending": "Deposit is awaiting settlement",
   "depositPaid": "Deposit paid — online cancel and reschedule are unavailable",
-  "acknowledge": "Acknowledge",
+  "acknowledge": "I have seen this appointment",
   "stopReminders": "Stop reminders (STOP)",
   "reschedule": "Reschedule",
   "cancel": "Cancel appointment",

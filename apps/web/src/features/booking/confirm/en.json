@@ -12,7 +12,7 @@
   "summary": "Review appointment details",
   "codeExpires": "Code expires in {seconds} seconds",
   "pendingApproval": "Your appointment request is waiting for clinic approval",
-  "depositPending": "Deposit is awaiting fake settlement",
+  "depositPending": "The deposit has not been paid yet",
   "depositPaid": "Fake deposit recorded",
   "confirmed": "Your appointment is confirmed",
   "bookingCode": "Booking code",

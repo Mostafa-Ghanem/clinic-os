@@ -274,12 +274,16 @@ export function BookingConfirmation({
         {formatEgp(summary.pricePiastres, locale)}
       </bdi>,
     ],
-    [
-      t(locale, "deposit"),
-      <bdi key="deposit" dir="ltr">
-        {formatEgp(summary.depositPiastres, locale)}
-      </bdi>,
-    ],
+    ...(summary.depositPiastres === 0
+      ? []
+      : [
+          [
+            t(locale, "deposit"),
+            <bdi key="deposit" dir="ltr">
+              {formatEgp(summary.depositPiastres, locale)}
+            </bdi>,
+          ] as [string, ReactNode],
+        ]),
   ]
   return (
     <section lang={locale} dir={direction(locale)} className={shell}>
