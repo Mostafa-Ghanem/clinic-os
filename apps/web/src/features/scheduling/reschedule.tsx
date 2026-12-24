@@ -12,7 +12,7 @@ import { Dialog } from "@clinic-os/ui/overlays"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useRef, useState } from "react"
 import { ApiError, apiRequest, formatCairoTime } from "../../lib/client.ts"
-import { isPlanningDate, patchAppointment } from "./doctor-day.tsx"
+import { isPlanningDate, patchAppointment } from "./api.ts"
 import arMessages from "./reschedule/ar.json" with { type: "json" }
 import enMessages from "./reschedule/en.json" with { type: "json" }
 

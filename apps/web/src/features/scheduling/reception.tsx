@@ -30,8 +30,6 @@ import {
 } from "../../lib/client.ts"
 import { Code } from "../../lib/text.tsx"
 import { ConfirmCancel } from "../confirm-cancel.tsx"
-import calendarAr from "./calendar/ar.json" with { type: "json" }
-import calendarEn from "./calendar/en.json" with { type: "json" }
 import {
   type DayChoice,
   type DayMembership,
@@ -40,7 +38,9 @@ import {
   isPlanningDate,
   patchAppointment,
   withDayChoice,
-} from "./doctor-day.tsx"
+} from "./api.ts"
+import calendarAr from "./calendar/ar.json" with { type: "json" }
+import calendarEn from "./calendar/en.json" with { type: "json" }
 import arMessages from "./reception/ar.json" with { type: "json" }
 import enMessages from "./reception/en.json" with { type: "json" }
 import { NotesAction, RescheduleAction, rescheduleT } from "./reschedule.tsx"

@@ -13,7 +13,7 @@ import {
   getAppointment,
   getAppointmentOptions,
   patchAppointment,
-} from "../apps/web/src/features/scheduling/doctor-day.tsx"
+} from "../apps/web/src/features/scheduling/api.ts"
 import { createService } from "../apps/web/src/features/services/api.ts"
 import { startVisit } from "../apps/web/src/features/visits/appointment.tsx"
 import {

@@ -13,16 +13,16 @@ import { type ReactNode, useState } from "react"
 import { formatCairoTime } from "../../lib/client.ts"
 import { Code } from "../../lib/text.tsx"
 import { AllergyBanner } from "../patients/health.tsx"
-import calendarAr from "./calendar/ar.json" with { type: "json" }
-import calendarEn from "./calendar/en.json" with { type: "json" }
 import {
-  activeProviderId,
   canShowPatientLink,
   type DayMembership,
   getAppointmentOptions,
   getDayAppointments,
   isPlanningDate,
-} from "./doctor-day.tsx"
+} from "./api.ts"
+import calendarAr from "./calendar/ar.json" with { type: "json" }
+import calendarEn from "./calendar/en.json" with { type: "json" }
+import { activeProviderId } from "./doctor-day.tsx"
 import arMessages from "./home/ar.json" with { type: "json" }
 import enMessages from "./home/en.json" with { type: "json" }
 

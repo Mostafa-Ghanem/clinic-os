@@ -1,10 +1,6 @@
 import type { Locale, TranslationKey } from "@clinic-os/i18n"
 import { direction, featureTranslator, translate } from "@clinic-os/i18n"
-import {
-  type Appointment,
-  type AppointmentBookingOptions,
-  appointmentListSchema,
-} from "@clinic-os/shared/appointments"
+import type { AppointmentBookingOptions } from "@clinic-os/shared/appointments"
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import {
   type WaitingRow,
@@ -14,10 +10,10 @@ import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { ApiError, apiRequest } from "../../lib/client.ts"
+import { ApiError } from "../../lib/client.ts"
+import { getAppointmentOptions, getBranchDay, isPlanningDate } from "./api.ts"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
-import { getAppointmentOptions, isPlanningDate } from "./doctor-day.tsx"
 import arMessages from "./waiting-room/ar.json" with { type: "json" }
 import enMessages from "./waiting-room/en.json" with { type: "json" }
 
@@ -26,8 +22,6 @@ const calendarT = featureTranslator(calendarAr, calendarEn)
 export type WaitingKey = keyof typeof arMessages
 export type CalendarKey = keyof typeof calendarAr
 
-const NAME_PAGE_SIZE = 100
-const MAX_NAME_PAGES = 50
 const CLOSED_READY_STATE = 2
 
 export type WaitingPhase =
@@ -180,50 +174,6 @@ export function connectWaitingStream(
   }
 }
 
-export function getBranchDayPage(
-  clinicId: string,
-  branchId: string | null,
-  date: string,
-  page: number,
-  signal?: AbortSignal,
-) {
-  const params = new URLSearchParams({
-    date,
-    page: String(page),
-    pageSize: String(NAME_PAGE_SIZE),
-  })
-  if (branchId !== null) params.set("branchId", branchId)
-  return apiRequest(
-    `/v1/clinics/${encodeURIComponent(clinicId)}/appointments?${params.toString()}`,
-    appointmentListSchema,
-    { signal },
-  )
-}
-
-async function loadDay(
-  clinicId: string,
-  branchId: string | null,
-  date: string,
-  signal?: AbortSignal,
-): Promise<Appointment[]> {
-  const rows: Appointment[] = []
-  for (let page = 1; page <= MAX_NAME_PAGES; page += 1) {
-    const list = await getBranchDayPage(clinicId, branchId, date, page, signal)
-    rows.push(...list.data)
-    if (list.data.length === 0 || page * list.pageSize >= list.total) break
-  }
-  return rows
-}
-
-// Every appointment of the clinic's day, across branches and providers.
-export function getClinicDay(
-  clinicId: string,
-  date: string,
-  signal?: AbortSignal,
-): Promise<Appointment[]> {
-  return loadDay(clinicId, null, date, signal)
-}
-
 // Every page of the branch and day, so names join for all queue rows.
 export async function loadDayNames(
   clinicId: string,
@@ -231,7 +181,7 @@ export async function loadDayNames(
   date: string,
   signal?: AbortSignal,
 ): Promise<Map<string, string>> {
-  const rows = await loadDay(clinicId, branchId, date, signal)
+  const rows = await getBranchDay(clinicId, branchId, date, signal)
   return new Map(rows.map((row) => [row.bookingCode, row.patientName]))
 }
 

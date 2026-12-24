@@ -7,7 +7,15 @@ import {
   STAFF_SESSION_QUERY_KEY,
   type StaffSession,
 } from "../clinic-session.tsx"
+import { patientDetailKey } from "../features/patients/file.tsx"
 import { makeRouter } from "../router.tsx"
+import {
+  APP_CLINIC,
+  hrefsOf,
+  signedInClient as ownerClient,
+  renderApp,
+  routeExists,
+} from "../test-app.tsx"
 import { healthScopeKey, laneNav } from "./patients.tsx"
 
 const ID = "018f0f0f-0000-7000-8000-00000000a001"
@@ -150,6 +158,29 @@ describe("patient lane locale", () => {
         </QueryClientProvider>,
       )
       expect(markup).toContain(`lang="${locale}"`)
+    },
+  )
+})
+
+describe("patient file tabs", () => {
+  it.each(["app", "reception"])(
+    "has no dead tab on the owner's patient file under /%s",
+    async (shell) => {
+      const client = ownerClient("owner")
+      client.setQueryData(patientDetailKey(APP_CLINIC, ID), {
+        id: ID,
+        fullName: "مريض تجريبي",
+        sex: "male",
+        birthDate: null,
+        phoneE164: null,
+        nationalId: null,
+        address: null,
+        bloodGroup: null,
+        emergencyContact: null,
+      })
+      const hrefs = hrefsOf(await renderApp(`/${shell}/patients/${ID}`, client))
+      expect(hrefs).toContain(`/${shell}/patients/${ID}/access`)
+      expect(hrefs.filter((href) => !routeExists(href))).toEqual([])
     },
   )
 })

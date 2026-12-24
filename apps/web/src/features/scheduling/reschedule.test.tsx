@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "../../lib/client.ts"
-import { patchAppointment } from "./doctor-day.tsx"
+import { patchAppointment } from "./api.ts"
 import { hasMoreMatches, ReceptionAppointments } from "./reception.tsx"
 import {
   canOfferReschedule,

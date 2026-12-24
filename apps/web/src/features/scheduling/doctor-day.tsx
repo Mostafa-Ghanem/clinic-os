@@ -3,13 +3,7 @@ import { direction, featureTranslator, translate } from "@clinic-os/i18n"
 import {
   type Appointment,
   type AppointmentBookingOptions,
-  type AppointmentList,
-  type AppointmentPatch,
   type AppointmentStatus,
-  appointmentBookingOptionsSchema,
-  appointmentCalendarQuerySchema,
-  appointmentListSchema,
-  appointmentSchema,
   transitionDecision,
 } from "@clinic-os/shared/appointments"
 import { cairoDate } from "@clinic-os/shared/free-slots"
@@ -22,51 +16,33 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import { useState } from "react"
+import { ApiError, formatCairoTime } from "../../lib/client.ts"
 import {
-  ApiError,
-  apiRequest,
-  formatCairoTime,
-  type ResponseSchema,
-} from "../../lib/client.ts"
+  canShowPatientLink,
+  type DayChoice,
+  type DayMembership,
+  type DayQuery,
+  getAppointmentOptions,
+  getDayAppointments,
+  INITIAL_DAY_CHOICE,
+  isPlanningDate,
+  PAGE_SIZE,
+  patchAppointment,
+  withDayChoice,
+} from "./api.ts"
 import arMessages from "./calendar/ar.json" with { type: "json" }
 import enMessages from "./calendar/en.json" with { type: "json" }
 
 const calendarT = featureTranslator(arMessages, enMessages)
 export type CalendarKey = keyof typeof arMessages
 
-const PAGE_SIZE = 20
 const RETRY_KEY: CalendarKey = "retry"
-
-export type DayMembership = { readonly clinicId: string; readonly role: Role }
 
 export type DoctorDayProps = {
   readonly locale: Locale
   readonly membership: DayMembership
   // UTC instant used as "now"; the default date is its Cairo calendar day.
   readonly now: string
-}
-
-export type DayQuery = {
-  readonly date: string
-  readonly branchId: string | null
-  readonly providerId: string
-  readonly page: number
-}
-
-// The user's choices. Null means the default: Cairo today, the active
-// provider, all branches. Any provider, date or branch change resets page.
-export type DayChoice = {
-  readonly date: string | null
-  readonly providerId: string | null
-  readonly branchId: string | null
-  readonly page: number
-}
-
-export const INITIAL_DAY_CHOICE: DayChoice = {
-  date: null,
-  providerId: null,
-  branchId: null,
-  page: 1,
 }
 
 type ProviderOption = AppointmentBookingOptions["data"]["providers"][number]
@@ -78,14 +54,6 @@ export function doctorDayMenuLabel(locale: Locale): string {
 
 export function canViewDoctorDay(role: Role): boolean {
   return hasPermission(role, "appointments:read")
-}
-
-export function canShowPatientLink(role: Role): boolean {
-  return hasPermission(role, "patients:read")
-}
-
-export function isPlanningDate(value: string): boolean {
-  return appointmentCalendarQuerySchema.shape.date.safeParse(value).success
 }
 
 function compareProviders(a: ProviderOption, b: ProviderOption): number {
@@ -111,16 +79,6 @@ export function activeProviderId(
     return chosen
   }
   return defaultProviderId(options)
-}
-
-export function withDayChoice(
-  current: DayChoice,
-  change: Partial<Omit<DayChoice, "page">> | { readonly page: number },
-): DayChoice {
-  if ("page" in change && Object.keys(change).length === 1) {
-    return { ...current, page: change.page }
-  }
-  return { ...current, ...change, page: 1 }
 }
 
 // Null means no list request: no active provider or an invalid date.
@@ -171,79 +129,6 @@ export function doctorAction(
   return transitionDecision(appointment.status, next.status) === "change"
     ? next
     : null
-}
-
-function envelopeOf<T>(schema: ResponseSchema<T>): ResponseSchema<T> {
-  return {
-    parse(input: unknown): T {
-      if (
-        typeof input !== "object" ||
-        input === null ||
-        Object.keys(input).length !== 1 ||
-        !("data" in input)
-      ) {
-        throw new TypeError("Invalid appointment envelope")
-      }
-      return schema.parse(input.data)
-    },
-  }
-}
-
-const clinicPath = (clinicId: string) =>
-  `/v1/clinics/${encodeURIComponent(clinicId)}`
-
-export function getAppointmentOptions(
-  clinicId: string,
-  signal?: AbortSignal,
-): Promise<AppointmentBookingOptions> {
-  return apiRequest(
-    `${clinicPath(clinicId)}/appointment-options`,
-    appointmentBookingOptionsSchema,
-    { signal },
-  )
-}
-
-export function getDayAppointments(
-  clinicId: string,
-  query: DayQuery,
-  signal?: AbortSignal,
-): Promise<AppointmentList> {
-  const params = new URLSearchParams({
-    date: query.date,
-    providerId: query.providerId,
-    page: String(query.page),
-    pageSize: String(PAGE_SIZE),
-  })
-  if (query.branchId !== null) params.set("branchId", query.branchId)
-  return apiRequest(
-    `${clinicPath(clinicId)}/appointments?${params.toString()}`,
-    appointmentListSchema,
-    { signal },
-  )
-}
-
-export function getAppointment(
-  clinicId: string,
-  appointmentId: string,
-  signal?: AbortSignal,
-): Promise<Appointment> {
-  return apiRequest(
-    `${clinicPath(clinicId)}/appointments/${encodeURIComponent(appointmentId)}`,
-    envelopeOf(appointmentSchema),
-    { signal },
-  )
-}
-
-export function patchAppointment(
-  clinicId: string,
-  appointmentId: string,
-  patch: AppointmentPatch,
-): Promise<Appointment> {
-  return apiRequest(
-    `${clinicPath(clinicId)}/appointments/${encodeURIComponent(appointmentId)}`,
-    envelopeOf(appointmentSchema),
-    { method: "PATCH", body: patch },
-  )
 }
 
 export function dayErrorKey(error: unknown): TranslationKey {

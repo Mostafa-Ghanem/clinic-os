@@ -13,7 +13,6 @@ import {
 } from "@tanstack/react-router"
 import { useMemo } from "react"
 import { ClinicSession } from "./clinic-session.tsx"
-import { BookingPage } from "./features/booking/page.tsx"
 import { NotFoundPage } from "./features/not-found/page.tsx"
 import { SectionsPage } from "./hub.tsx"
 import {
@@ -21,11 +20,13 @@ import {
   buildAdministrationRoutes,
 } from "./lanes/administration.tsx"
 import { laneNav as billingNav, buildBillingRoutes } from "./lanes/billing.tsx"
+import { buildDoctorRoutes, laneNav as doctorNav } from "./lanes/doctor.tsx"
 import { buildMedicalRoutes, laneNav as medicalNav } from "./lanes/medical.tsx"
 import {
   buildPatientsRoutes,
   laneNav as patientsNav,
 } from "./lanes/patients.tsx"
+import { buildPublicRoutes } from "./lanes/public.tsx"
 import {
   buildReferenceRoutes,
   laneNav as referenceNav,
@@ -46,6 +47,7 @@ export interface MakeRouterOptions {
 // One navigation slot per lane. Each lane file owns its own registration.
 const LANE_NAV = [
   patientsNav,
+  doctorNav,
   schedulingNav,
   medicalNav,
   billingNav,
@@ -58,11 +60,13 @@ type LaneRouteBuilder = (root: AnyRoute, locale: Locale) => readonly AnyRoute[]
 
 const LANE_ROUTES: readonly LaneRouteBuilder[] = [
   buildPatientsRoutes,
+  buildDoctorRoutes,
   buildSchedulingRoutes,
   buildMedicalRoutes,
   buildBillingRoutes,
   buildAdministrationRoutes,
   buildReferenceRoutes,
+  buildPublicRoutes,
 ] as const
 
 // Hands the frame its links and the address, which it cannot import itself.
@@ -134,19 +138,6 @@ export function makeRouter(
     ),
   })
 
-  const bookingRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: "/book/$clinicSlug",
-    component: () => {
-      const { clinicSlug } = bookingRoute.useParams()
-      return (
-        <Shell locale={locale} section="booking">
-          <BookingPage locale={locale} slug={clinicSlug} />
-        </Shell>
-      )
-    },
-  })
-
   const uiDemoRoutes = includeUiDemo
     ? [
         createRoute({
@@ -165,7 +156,6 @@ export function makeRouter(
     indexRoute,
     appRoute,
     receptionRoute,
-    bookingRoute,
     ...uiDemoRoutes,
     ...laneRoutes,
   ])

@@ -8,19 +8,21 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "../../lib/client.ts"
 import {
-  activeProviderId,
   canShowPatientLink,
+  getDayAppointments,
+  INITIAL_DAY_CHOICE,
+  isPlanningDate,
+  patchAppointment,
+  withDayChoice,
+} from "./api.ts"
+import {
+  activeProviderId,
   canViewDoctorDay,
   DoctorDay,
   type DoctorDayProps,
   dayQueryFor,
   defaultProviderId,
   doctorAction,
-  getDayAppointments,
-  INITIAL_DAY_CHOICE,
-  isPlanningDate,
-  patchAppointment,
-  withDayChoice,
 } from "./doctor-day.tsx"
 
 const CLINIC = "0195f2a0-6c1d-7a00-8000-0000000000c1"

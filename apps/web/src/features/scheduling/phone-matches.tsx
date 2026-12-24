@@ -19,7 +19,7 @@ import {
   formatCalendarDate,
 } from "../../lib/client.ts"
 import { Code } from "../../lib/text.tsx"
-import type { DayMembership } from "./doctor-day.tsx"
+import type { DayMembership } from "./api.ts"
 import arMessages from "./phone-matches/ar.json" with { type: "json" }
 import enMessages from "./phone-matches/en.json" with { type: "json" }
 

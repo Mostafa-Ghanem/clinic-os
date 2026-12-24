@@ -6,10 +6,13 @@ import type { Visit } from "@clinic-os/shared/visits"
 import { Button } from "@clinic-os/ui/controls"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, formatCairoTime } from "../../lib/client.ts"
+import {
+  getAppointment,
+  getClinicDay,
+  patchAppointment,
+} from "../scheduling/api.ts"
 import calendarAr from "../scheduling/calendar/ar.json" with { type: "json" }
 import calendarEn from "../scheduling/calendar/en.json" with { type: "json" }
-import { getAppointment, patchAppointment } from "../scheduling/doctor-day.tsx"
-import { getClinicDay } from "../scheduling/waiting-room.tsx"
 import { createVisit, listVisits } from "./api.ts"
 import ar from "./ar.json" with { type: "json" }
 import en from "./en.json" with { type: "json" }
