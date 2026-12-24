@@ -32,6 +32,7 @@ import {
   parseEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 import { StaleNotice } from "../../lib/stale-notice.tsx"
 import { focusAfterClose, focusHere } from "../scheduling/reception/focus.ts"
 import arMessages from "./ar.json" with { type: "json" }
@@ -749,7 +750,7 @@ function CashboxScreen({
                     expectedPiastres={openBox.expectedPiastres}
                   />
                 )}
-                <div className="flex gap-2">
+                <ReviewGuard className="flex gap-2">
                   <Button
                     disabled={countedPiastres === null || close.isPending}
                     onClick={() => {
@@ -771,7 +772,7 @@ function CashboxScreen({
                   >
                     {t("cancel")}
                   </Button>
-                </div>
+                </ReviewGuard>
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">

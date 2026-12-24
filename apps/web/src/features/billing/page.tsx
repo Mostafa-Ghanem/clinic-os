@@ -28,6 +28,7 @@ import {
   formatEgp,
   parseEgp,
 } from "../../lib/client.ts"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 import calendarAr from "../scheduling/calendar/ar.json" with { type: "json" }
 import calendarEn from "../scheduling/calendar/en.json" with { type: "json" }
 import {
@@ -1057,7 +1058,7 @@ export function CorrectionPanel({
         <FailureNotice locale={locale} error={save.error} />
       ) : null}
       {reviewing ? (
-        <div className="flex flex-wrap gap-2">
+        <ReviewGuard className="flex flex-wrap gap-2">
           <Button
             key="keep"
             ref={focusHere}
@@ -1077,7 +1078,7 @@ export function CorrectionPanel({
           >
             {target.kind === "refund" ? t("confirmRefund") : t("confirmVoid")}
           </Button>
-        </div>
+        </ReviewGuard>
       ) : (
         <Button
           type="button"

@@ -15,6 +15,7 @@ import { Tag } from "@clinic-os/ui/tag"
 import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useState } from "react"
 import { ApiError, formatCairoTime } from "../../../lib/client.ts"
+import { ReviewGuard } from "../../../lib/review-guard.tsx"
 import { Code } from "../../../lib/text.tsx"
 import { registerPendingSend } from "../../../lib/unsaved.ts"
 import previsitAr from "../../previsit-desk/ar.json" with { type: "json" }
@@ -540,12 +541,14 @@ export function DayBoard({
           closeLabel={t("cancelNo")}
           focusClose
         >
-          <Button
-            variant="danger"
-            onClick={() => void cancel(open.appointment)}
-          >
-            {t("cancelYes")}
-          </Button>
+          <ReviewGuard className="contents">
+            <Button
+              variant="danger"
+              onClick={() => void cancel(open.appointment)}
+            >
+              {t("cancelYes")}
+            </Button>
+          </ReviewGuard>
         </Dialog>
       ) : null}
       {open?.kind === "reschedule" ? (

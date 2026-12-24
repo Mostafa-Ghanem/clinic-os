@@ -9,6 +9,7 @@ import { Tag, type TagTone } from "@clinic-os/ui/tag"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { ApiError } from "../../lib/client.ts"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 import { Code, LocalDate } from "../../lib/text.tsx"
 import { getPatient } from "../patients/api.ts"
 import { getAppointmentOptions } from "../scheduling/api.ts"
@@ -332,13 +333,15 @@ function WaitlistScreen({ locale, clinicId, role, now }: ScreenProps) {
           closeLabel={t("keep")}
           focusClose
         >
-          <Button
-            variant="danger"
-            disabled={remove.isPending}
-            onClick={() => remove.mutate(removing)}
-          >
-            {t("removeYes")}
-          </Button>
+          <ReviewGuard className="contents">
+            <Button
+              variant="danger"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(removing)}
+            >
+              {t("removeYes")}
+            </Button>
+          </ReviewGuard>
         </Dialog>
       )}
     </div>

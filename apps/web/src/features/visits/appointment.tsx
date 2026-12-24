@@ -8,6 +8,7 @@ import { Dialog } from "@clinic-os/ui/overlays"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { ApiError, formatCairoTime } from "../../lib/client.ts"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 import {
   getAppointment,
   getClinicDay,
@@ -182,7 +183,7 @@ export function VisitAppointment({
         closeLabel={visitT(locale, "keepEditing")}
         focusClose
       >
-        <div className="flex flex-wrap gap-2">
+        <ReviewGuard className="flex flex-wrap gap-2">
           <Button
             onClick={() => {
               setAsking(false)
@@ -203,7 +204,7 @@ export function VisitAppointment({
           >
             {visitT(locale, "endWithoutSaving")}
           </Button>
-        </div>
+        </ReviewGuard>
       </Dialog>
     </div>
   )

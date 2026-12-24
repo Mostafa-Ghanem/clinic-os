@@ -1,6 +1,7 @@
 import { Button } from "@clinic-os/ui/controls"
 import { Dialog } from "@clinic-os/ui/overlays"
 import { useState } from "react"
+import { ReviewGuard } from "../lib/review-guard.tsx"
 
 export type ConfirmCancelProps = {
   readonly triggerLabel: string
@@ -37,16 +38,18 @@ export function ConfirmCancel({
         </Button>
       }
     >
-      <Button
-        variant="danger"
-        disabled={disabled}
-        onClick={() => {
-          setOpen(false)
-          onConfirm()
-        }}
-      >
-        {confirmLabel}
-      </Button>
+      <ReviewGuard className="contents">
+        <Button
+          variant="danger"
+          disabled={disabled}
+          onClick={() => {
+            setOpen(false)
+            onConfirm()
+          }}
+        >
+          {confirmLabel}
+        </Button>
+      </ReviewGuard>
     </Dialog>
   )
 }

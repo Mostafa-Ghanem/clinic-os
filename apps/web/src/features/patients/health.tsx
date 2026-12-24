@@ -33,6 +33,7 @@ import {
   formatCalendarDate,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 import { StaleNotice } from "../../lib/stale-notice.tsx"
 import { FailureNotice } from "./form.tsx"
 import arMessages from "./health/ar.json" with { type: "json" }
@@ -496,7 +497,7 @@ export function PatientHealth({
                 {canWrite ? (
                   confirmDelete?.kind === "allergy" &&
                   confirmDelete.id === item.id ? (
-                    <div className="flex gap-2">
+                    <ReviewGuard className="flex gap-2">
                       <Button
                         variant="danger"
                         disabled={removeAllergy.isPending}
@@ -510,7 +511,7 @@ export function PatientHealth({
                       >
                         {base("services.cancel")}
                       </Button>
-                    </div>
+                    </ReviewGuard>
                   ) : (
                     <Button
                       variant="secondary"
@@ -600,7 +601,7 @@ export function PatientHealth({
                     ) : null}
                     {confirmDelete?.kind === "condition" &&
                     confirmDelete.id === item.id ? (
-                      <>
+                      <ReviewGuard className="flex flex-wrap gap-2">
                         <Button
                           variant="danger"
                           disabled={removeCondition.isPending}
@@ -614,7 +615,7 @@ export function PatientHealth({
                         >
                           {base("services.cancel")}
                         </Button>
-                      </>
+                      </ReviewGuard>
                     ) : (
                       <Button
                         variant="secondary"

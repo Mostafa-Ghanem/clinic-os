@@ -18,6 +18,7 @@ import {
   formatCairoDateTime,
   formatCalendarDate,
 } from "../../lib/client.ts"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 import { Code } from "../../lib/text.tsx"
 import type { DayMembership } from "./api.ts"
 import arMessages from "./phone-matches/ar.json" with { type: "json" }
@@ -253,7 +254,7 @@ export function PhoneMatchReview({
                 {errorMessage}
               </p>
             ) : null}
-            <div className="flex justify-end gap-2">
+            <ReviewGuard className="flex justify-end gap-2">
               <Button
                 type="button"
                 variant="secondary"
@@ -269,7 +270,7 @@ export function PhoneMatchReview({
               >
                 {t(locale, "confirm")}
               </Button>
-            </div>
+            </ReviewGuard>
           </div>
         </Dialog>
       ) : null}

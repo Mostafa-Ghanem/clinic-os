@@ -13,6 +13,7 @@ import { ErrorState, Loading } from "@clinic-os/ui/states"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { ApiError, formatCalendarDate } from "../../lib/client.ts"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 import { LocalDate } from "../../lib/text.tsx"
 import { getPatient } from "../patients/api.ts"
 import { focusAfterClose, focusHere } from "../scheduling/reception/focus.ts"
@@ -156,7 +157,7 @@ function Review({
           {t("save")}
         </Button>
         {rejecting ? (
-          <>
+          <ReviewGuard className="flex flex-wrap gap-3">
             <Button
               key="keep"
               ref={focusHere}
@@ -173,7 +174,7 @@ function Review({
             >
               {t("rejectYes")}
             </Button>
-          </>
+          </ReviewGuard>
         ) : (
           <Button variant="secondary" onClick={() => setRejecting(true)}>
             {t("reject")}

@@ -1,5 +1,6 @@
 import { Button } from "@clinic-os/ui/controls"
 import { useState } from "react"
+import { ReviewGuard } from "../../lib/review-guard.tsx"
 
 export type InlineConfirmProps = {
   readonly message: string
@@ -30,20 +31,22 @@ export function InlineConfirm({
       className="flex w-full flex-wrap items-center gap-3 rounded-lg border border-warn bg-warn-soft p-3"
     >
       <p className="w-full font-semibold">{message}</p>
-      <Button variant="danger" disabled={busy} onClick={onConfirm}>
-        {confirmLabel}
-      </Button>
-      <Button
-        variant="secondary"
-        autoFocus
-        onClick={() => {
-          onCancel()
-          if (opener instanceof HTMLElement && opener.isConnected)
-            opener.focus()
-        }}
-      >
-        {cancelLabel}
-      </Button>
+      <ReviewGuard className="contents">
+        <Button variant="danger" disabled={busy} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+        <Button
+          variant="secondary"
+          autoFocus
+          onClick={() => {
+            onCancel()
+            if (opener instanceof HTMLElement && opener.isConnected)
+              opener.focus()
+          }}
+        >
+          {cancelLabel}
+        </Button>
+      </ReviewGuard>
     </div>
   )
 }
