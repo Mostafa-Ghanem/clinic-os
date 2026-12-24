@@ -2,6 +2,7 @@ import { featureTranslator, type Locale, translate } from "@clinic-os/i18n"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
+import { PrevisitQueuePanel } from "../features/previsit-desk/queue.tsx"
 import type { DayMembership } from "../features/scheduling/api.ts"
 import { PhoneMatchReview } from "../features/scheduling/phone-matches.tsx"
 import receptionAr from "../features/scheduling/reception/ar.json" with {
@@ -86,6 +87,11 @@ export function buildSchedulingRoutes(root: AnyRoute): readonly AnyRoute[] {
             <PhoneMatchReview
               locale={locale}
               membership={dayMembership(membership)}
+            />
+            <PrevisitQueuePanel
+              locale={locale}
+              clinicId={membership.clinicId}
+              staffRole={membership.role}
             />
             <ReceptionAppointments
               locale={locale}

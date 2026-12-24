@@ -107,6 +107,8 @@ describe("reschedule and notes offers", () => {
   it("lists change time on a booked card and only notes once arrived", () => {
     expect(cardActions("booked", [])).toEqual(["reschedule", "notes"])
     expect(cardActions("arrived", [])).toEqual(["notes"])
+    expect(cardActions("confirmed", [], true)).toContain("previsit")
+    expect(cardActions("arrived", [], true)).not.toContain("previsit")
   })
 
   it("allows reschedule only for booked and confirmed", () => {

@@ -16,6 +16,9 @@ import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useState } from "react"
 import { ApiError, formatCairoTime } from "../../../lib/client.ts"
 import { Code } from "../../../lib/text.tsx"
+import previsitAr from "../../previsit-desk/ar.json" with { type: "json" }
+import previsitEn from "../../previsit-desk/en.json" with { type: "json" }
+import { PrevisitLinkDialog } from "../../previsit-desk/link-dialog.tsx"
 import calendarAr from "../calendar/ar.json" with { type: "json" }
 import calendarEn from "../calendar/en.json" with { type: "json" }
 import { NotesDialog, RescheduleDialog, rescheduleT } from "../reschedule.tsx"
@@ -34,19 +37,23 @@ import {
 
 const receptionT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
+const previsitT = featureTranslator(previsitAr, previsitEn)
 type Key = keyof typeof arMessages
 
 export type CardActionKey =
-  "confirm" | "noShow" | "reschedule" | "notes" | "cancel"
+  "confirm" | "noShow" | "reschedule" | "previsit" | "notes" | "cancel"
 
 // The rare actions of one card. statuses is what the server accepts now.
 export function cardActions(
   status: AppointmentStatus,
   statuses: readonly AppointmentStatus[],
+  // A pre-visit link exists only for a booked visit that has not started.
+  upcoming = false,
 ): CardActionKey[] {
   const keys: CardActionKey[] = []
   if (statuses.includes("confirmed")) keys.push("confirm")
   if (canReschedule(status)) keys.push("reschedule")
+  if (upcoming && canReschedule(status)) keys.push("previsit")
   keys.push("notes")
   if (statuses.includes("no_show")) keys.push("noShow")
   if (statuses.includes("cancelled")) keys.push("cancel")
@@ -78,7 +85,7 @@ export type DayBoardProps = {
 }
 
 type Open = {
-  readonly kind: "cancel" | "reschedule" | "notes"
+  readonly kind: "cancel" | "reschedule" | "previsit" | "notes"
   readonly appointment: Appointment
 }
 
@@ -223,31 +230,38 @@ export function DayBoard({
 
   function menuItems(appointment: Appointment): MenuItem[] {
     const status = statusOf(appointment)
-    return cardActions(status, statusesOf({ ...appointment, status })).map(
-      (key) => {
-        if (key === "confirm" || key === "noShow") {
-          const to = key === "confirm" ? "confirmed" : "no_show"
-          return {
-            key,
-            label: t(ACTION_LABEL[key]),
-            onSelect: () => step(appointment, to),
-          }
+    const upcoming = Date.parse(appointment.startsAt) > Date.parse(now)
+    const statuses = statusesOf({ ...appointment, status })
+    return cardActions(status, statuses, upcoming).map((key) => {
+      if (key === "previsit") {
+        return {
+          key,
+          label: previsitT(locale, "linkAction"),
+          onSelect: () => void openDialog("previsit", appointment),
         }
-        if (key === "reschedule" || key === "notes") {
-          return {
-            key,
-            label: rescheduleT(locale, key === "notes" ? "notes" : "title"),
-            onSelect: () => void openDialog(key, appointment),
-          }
-        }
+      }
+      if (key === "confirm" || key === "noShow") {
+        const to = key === "confirm" ? "confirmed" : "no_show"
         return {
           key,
           label: t(ACTION_LABEL[key]),
-          danger: true,
-          onSelect: () => void openDialog("cancel", appointment),
+          onSelect: () => step(appointment, to),
         }
-      },
-    )
+      }
+      if (key === "reschedule" || key === "notes") {
+        return {
+          key,
+          label: rescheduleT(locale, key === "notes" ? "notes" : "title"),
+          onSelect: () => void openDialog(key, appointment),
+        }
+      }
+      return {
+        key,
+        label: t(ACTION_LABEL[key]),
+        danger: true,
+        onSelect: () => void openDialog("cancel", appointment),
+      }
+    })
   }
 
   function patientName(appointment: Appointment) {
@@ -502,6 +516,14 @@ export function DayBoard({
           appointment={open.appointment}
           open
           onOpenChange={() => setOpen(null)}
+        />
+      ) : null}
+      {open?.kind === "previsit" ? (
+        <PrevisitLinkDialog
+          locale={locale}
+          clinicId={clinicId}
+          appointment={open.appointment}
+          onClose={() => setOpen(null)}
         />
       ) : null}
       {open?.kind === "notes" ? (
