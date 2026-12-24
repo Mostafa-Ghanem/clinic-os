@@ -7,5 +7,13 @@
   "provider": "Doctor",
   "date": "Date",
   "time": "Time",
-  "deposit": "Deposit"
+  "deposit": "Deposit",
+  "askBranch": "Which branch?",
+  "askService": "What do you need?",
+  "askProvider": "Which doctor?",
+  "askTime": "When suits you?",
+  "change": "Change",
+  "minutes": "min",
+  "noDoctor": "No doctor takes this service now. Choose another service.",
+  "slotTaken": "This time is no longer available. Choose another time."
 }

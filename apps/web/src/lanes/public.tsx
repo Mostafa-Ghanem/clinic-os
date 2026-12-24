@@ -6,7 +6,7 @@ import { Shell } from "../shell.tsx"
 function BookingRoute({ locale }: { readonly locale: Locale }) {
   const { clinicSlug } = useParams({ strict: false })
   return (
-    <Shell locale={locale} section="booking">
+    <Shell locale={locale} section="booking" layout="page">
       <BookingPage locale={locale} slug={clinicSlug ?? ""} />
     </Shell>
   )

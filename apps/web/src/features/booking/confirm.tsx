@@ -2,7 +2,7 @@ import type { Locale } from "@clinic-os/i18n"
 import { direction, featureTranslator, translate } from "@clinic-os/i18n"
 import * as booking from "@clinic-os/shared/booking"
 import { Button, Input } from "@clinic-os/ui/controls"
-import type { FormEvent } from "react"
+import type { FormEvent, ReactNode } from "react"
 import { useEffect, useRef, useState } from "react"
 import {
   ApiError,
@@ -46,7 +46,7 @@ type Props = {
   slug: string
   summary: BookingSummary
   onReceipt?: (receipt: booking.PublicBookingReceipt) => void
-  onReselect?: () => void
+  onReselect?: (reason?: "slotTaken") => void
   botToken?: BotTokenSource | undefined
 }
 
@@ -151,6 +151,9 @@ export function BookingConfirmation({
       return () => window.clearInterval(id)
     }
   }, [challenge])
+  // Arriving from the time buttons, the summary is what to read next.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
   useEffect(() => {
     if (error) errorRef.current?.focus()
   }, [error])
@@ -213,7 +216,7 @@ export function BookingConfirmation({
       if (failure instanceof ApiError && failure.status === 409) {
         setChallenge(null)
         update({ code: "" })
-        onReselect?.()
+        onReselect?.("slotTaken")
       }
     } finally {
       locked.current = false
@@ -229,43 +232,77 @@ export function BookingConfirmation({
   const time = (instant: string) => (
     <bdi dir="auto">{formatCairoDateTime(instant, locale)}</bdi>
   )
-  const shell = "mx-auto w-full max-w-xl space-y-4 px-4 py-4"
+  const shell = "mx-auto w-full max-w-xl space-y-4"
+  const card = "space-y-4 rounded-xl border border-line bg-surface p-4"
   if (receipt)
     return (
       <section lang={locale} dir={direction(locale)} className={shell}>
-        <p role="status">
-          {receipt.status === "booked"
-            ? t(locale, "pendingApproval")
-            : t(locale, "confirmed")}
-        </p>
-        {receipt.depositStatus === "pending" ? (
-          <p>{t(locale, "depositPending")}</p>
-        ) : receipt.depositStatus === "paid" ? (
-          <p>{t(locale, "depositPaid")}</p>
-        ) : null}
-        <p>
-          {t(locale, "bookingCode")}: <Code>{receipt.bookingCode}</Code>
-        </p>
-        <p>
-          {t(locale, "date")}: {time(receipt.startsAt)}
-        </p>
+        <div className={card}>
+          <p role="status" className="text-lg font-semibold">
+            {receipt.status === "booked"
+              ? t(locale, "pendingApproval")
+              : t(locale, "confirmed")}
+          </p>
+          {receipt.depositStatus === "pending" ? (
+            <p>{t(locale, "depositPending")}</p>
+          ) : receipt.depositStatus === "paid" ? (
+            <p>{t(locale, "depositPaid")}</p>
+          ) : null}
+          <p>
+            {t(locale, "bookingCode")}: <Code>{receipt.bookingCode}</Code>
+          </p>
+          <p>
+            {t(locale, "date")}: {time(receipt.startsAt)}
+          </p>
+        </div>
       </section>
     )
+  const facts: readonly [string, ReactNode][] = [
+    [t(locale, "date"), time(summary.startsAt)],
+    [t(locale, "service"), summary.serviceName],
+    [t(locale, "provider"), summary.providerName],
+    [t(locale, "branch"), summary.branchName],
+    [
+      t(locale, "duration"),
+      <>
+        <bdi dir="ltr">{summary.durationMin}</bdi> {t(locale, "minutes")}
+      </>,
+    ],
+    [
+      t(locale, "price"),
+      <bdi key="price" dir="ltr">
+        {formatEgp(summary.pricePiastres, locale)}
+      </bdi>,
+    ],
+    [
+      t(locale, "deposit"),
+      <bdi key="deposit" dir="ltr">
+        {formatEgp(summary.depositPiastres, locale)}
+      </bdi>,
+    ],
+  ]
   return (
     <section lang={locale} dir={direction(locale)} className={shell}>
-      <h2 className="text-xl font-semibold">{t(locale, "summary")}</h2>
-      <p>
-        {summary.clinicName} · {t(locale, "branch")}: {summary.branchName} ·{" "}
-        {t(locale, "service")}: {summary.serviceName} · {t(locale, "provider")}:{" "}
-        {summary.providerName}
-      </p>
-      <p>
-        {time(summary.startsAt)} · <bdi dir="ltr">{summary.durationMin}</bdi> ·{" "}
-        <bdi dir="ltr">{formatEgp(summary.pricePiastres, locale)}</bdi> ·{" "}
-        {t(locale, "deposit")}:{" "}
-        <bdi dir="ltr">{formatEgp(summary.depositPiastres, locale)}</bdi>
-      </p>
-      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+      <div className={card}>
+        <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
+          {t(locale, "summary")}
+        </h2>
+        <p className="font-semibold">{summary.clinicName}</p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          {facts.map(([name, value]) => (
+            <div key={name} className="contents">
+              <dt className="text-muted">{name}</dt>
+              <dd className="m-0 font-semibold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {onReselect ? (
+          <Button variant="secondary" onClick={() => onReselect()}>
+            {t(locale, "changeTime")}
+          </Button>
+        ) : null}
+      </div>
+      <form onSubmit={(event) => void submit(event)} className={card}>
         <Input
           label={translate(locale, "ui.name")}
           value={draft.fullName}
@@ -310,9 +347,10 @@ export function BookingConfirmation({
             </p>
           </>
         ) : null}
-        <label className="flex items-start gap-2 text-start text-sm">
+        <label className="flex min-h-11 items-center gap-3 text-start">
           <input
             type="checkbox"
+            className="size-5 flex-none"
             checked={draft.reminderOptIn}
             onChange={(event) =>
               update({ reminderOptIn: event.target.checked })
@@ -337,6 +375,8 @@ export function BookingConfirmation({
         {!challenge || expired ? (
           <Button
             type="button"
+            size="big"
+            className="w-full"
             disabled={busy || now < retryAt}
             onClick={() => void sendCode()}
           >
@@ -346,6 +386,8 @@ export function BookingConfirmation({
         {challenge ? (
           <Button
             type="submit"
+            size="big"
+            className="w-full"
             disabled={busy || expired || draft.code.length !== 6}
           >
             {translate(locale, "app.booking")}

@@ -30,6 +30,7 @@ export function ConfirmCancel({
       title={title}
       description={description}
       closeLabel={keepLabel}
+      focusClose
       trigger={
         <Button variant="secondary" disabled={disabled}>
           {triggerLabel}
@@ -37,6 +38,7 @@ export function ConfirmCancel({
       }
     >
       <Button
+        variant="danger"
         disabled={disabled}
         onClick={() => {
           setOpen(false)

@@ -2,9 +2,9 @@ import type { Locale } from "@clinic-os/i18n"
 import { direction, featureTranslator, translate } from "@clinic-os/i18n"
 import * as booking from "@clinic-os/shared/booking"
 import { cairoDate } from "@clinic-os/shared/free-slots"
-import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { Button, Input } from "@clinic-os/ui/controls"
 import { useQuery } from "@tanstack/react-query"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   ApiError,
   apiRequest,
@@ -107,6 +107,9 @@ export function BookingManage({
     retry: false,
   })
   const slots = slotsQuery.data?.available ?? []
+  // The booking was just made: the code is what to read next.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
 
   async function runAction(input: booking.PublicManageRequest, okNotice: Key) {
     if (locked.current) return
@@ -138,25 +141,46 @@ export function BookingManage({
     <section
       lang={locale}
       dir={direction(locale)}
-      className="mx-auto w-full max-w-xl space-y-4 px-4 py-4"
+      className="mx-auto w-full max-w-xl space-y-4"
     >
-      <h2 className="text-xl font-semibold">{t(locale, "title")}</h2>
-      <p role="status">{statusText}</p>
-      <p>
-        {t(locale, "bookingCode")}: <Code>{receipt.bookingCode}</Code>
-      </p>
-      <p>
-        {t(locale, "date")}:{" "}
-        <bdi dir="auto">{formatCairoDateTime(receipt.startsAt, locale)}</bdi>
-      </p>
-      {receipt.depositStatus === "pending" ? (
-        <p>{t(locale, "depositPending")}</p>
-      ) : depositPaid ? (
-        <p>{t(locale, "depositPaid")}</p>
+      <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
+        <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold">
+          {t(locale, "title")}
+        </h2>
+        <p role="status" className="font-semibold">
+          {statusText}
+        </p>
+        <p>
+          {t(locale, "bookingCode")}:{" "}
+          <span className="text-2xl font-semibold">
+            <Code>{receipt.bookingCode}</Code>
+          </span>
+        </p>
+        <p>
+          {t(locale, "date")}:{" "}
+          <bdi dir="auto">{formatCairoDateTime(receipt.startsAt, locale)}</bdi>
+        </p>
+        {receipt.depositStatus === "pending" ? (
+          <p>{t(locale, "depositPending")}</p>
+        ) : depositPaid ? (
+          <p>{t(locale, "depositPaid")}</p>
+        ) : null}
+        {receipt.status !== "cancelled" ? (
+          <p className="rounded-lg bg-warn-soft px-3 py-2 text-warn">
+            {t(locale, "keepCode")}
+          </p>
+        ) : null}
+      </div>
+      {notice ? (
+        <p role="status" className="rounded-lg bg-ok-soft px-4 py-3 text-ok">
+          {t(locale, notice)}
+        </p>
       ) : null}
-      {notice ? <p role="status">{t(locale, notice)}</p> : null}
       {error ? (
-        <p role="alert">
+        <p
+          role="alert"
+          className="rounded-lg bg-danger-soft px-4 py-3 text-danger"
+        >
           {error === "rateLimited"
             ? translate(locale, "errors.rateLimited")
             : t(locale, error)}
@@ -182,6 +206,7 @@ export function BookingManage({
             </Button>
             <Button
               type="button"
+              variant="secondary"
               disabled={busy}
               onClick={() =>
                 void runAction(
@@ -210,16 +235,26 @@ export function BookingManage({
               ) : slots.length === 0 ? (
                 <p role="status">{t(locale, "noSlots")}</p>
               ) : (
-                <Select
-                  label={t(locale, "newTime")}
-                  chooseLabel={translate(locale, "ui.choose")}
-                  value={startsAt}
-                  options={slots.map((row) => ({
-                    value: row.startsAt,
-                    label: slotLabel(row.startsAt, row.endsAt, locale),
-                  }))}
-                  onChange={(event) => setStartsAt(event.target.value)}
-                />
+                <fieldset className="m-0 border-0 p-0">
+                  <legend className="mb-2 text-[0.9375rem] font-semibold">
+                    {t(locale, "newTime")}
+                  </legend>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
+                    {slots.map((row) => (
+                      <Button
+                        key={row.startsAt}
+                        variant="secondary"
+                        className="px-2 aria-pressed:border-pri aria-pressed:bg-pri-soft aria-pressed:inset-ring aria-pressed:inset-ring-pri"
+                        aria-pressed={startsAt === row.startsAt}
+                        onClick={() => setStartsAt(row.startsAt)}
+                      >
+                        <bdi dir="ltr">
+                          {slotLabel(row.startsAt, row.endsAt, locale)}
+                        </bdi>
+                      </Button>
+                    ))}
+                  </div>
+                </fieldset>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button

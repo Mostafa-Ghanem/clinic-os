@@ -30,23 +30,52 @@ const CLINIC = publicClinicSchema.parse({
 })
 
 describe("public booking picker", () => {
-  it("renders labelled Arabic RTL and English LTR controls", () => {
-    const client = new QueryClient()
-    client.setQueryData(picker.pickerCatalogKey(SLUG), CLINIC)
-    const render = (locale: "ar" | "en") =>
-      renderToStaticMarkup(
-        <QueryClientProvider client={client}>
-          <picker.BookingPicker locale={locale} slug={SLUG} />
-        </QueryClientProvider>,
-      )
+  const client = new QueryClient()
+  client.setQueryData(picker.pickerCatalogKey(SLUG), CLINIC)
+  const render = (
+    locale: "ar" | "en",
+    resume?: Parameters<typeof picker.BookingPicker>[0]["resume"],
+  ) =>
+    renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <picker.BookingPicker locale={locale} slug={SLUG} resume={resume} />
+      </QueryClientProvider>,
+    )
+
+  it("asks one question at a time, with services as buttons", () => {
     const ar = render("ar")
     const en = render("en")
     expect(ar).toContain('lang="ar" dir="rtl"')
     expect(ar).toContain("max-w-xl")
-    expect(ar).toContain('type="date"')
-    expect((ar.match(/<label /g) ?? []).length).toBe(4)
+    // The only branch is answered for the patient, so the service is asked.
+    expect(ar).toContain("ما الخدمة المطلوبة؟")
+    expect(ar).not.toContain("أي فرع تريد؟")
+    expect(ar).not.toContain("<select")
+    expect(ar).not.toContain('type="date"')
     expect(en).toContain('lang="en" dir="ltr"')
     expect(en).toContain("Consultation")
+    expect(en).toContain("Deposit")
+    expect((en.match(/<h2/g) ?? []).length).toBe(1)
+  })
+
+  it("asks for the day and time once the rest is answered", () => {
+    const markup = render("en", {
+      clinicName: "Clinic",
+      branchId: BRANCH,
+      branchName: "Branch",
+      providerId: P1,
+      providerName: "Doctor",
+      serviceId: S1,
+      serviceName: "Consultation",
+      durationMin: 30,
+      pricePiastres: 10000,
+      depositPiastres: 2500,
+      startsAt: START,
+    })
+    expect(markup).toContain("When suits you?")
+    expect(markup).toContain('type="date"')
+    expect(markup).toContain('value="2026-01-07"')
+    expect(markup).toContain("Change<span")
   })
 
   it("prunes an ineligible provider, scopes late results, and formats Cairo slots", () => {

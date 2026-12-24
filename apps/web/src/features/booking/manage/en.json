@@ -23,5 +23,6 @@
   "cancelTitle": "Cancel your appointment?",
   "cancelWarning": "A cancelled appointment cannot be restored.",
   "cancelYes": "Yes, cancel it",
-  "cancelNo": "No, keep it"
+  "cancelNo": "No, keep it",
+  "keepCode": "Keep your booking code. If you close or reload this page you cannot come back to change the booking here, and will need to call the clinic."
 }
