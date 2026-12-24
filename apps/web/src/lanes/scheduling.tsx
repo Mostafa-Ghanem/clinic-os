@@ -24,6 +24,11 @@ import {
   canViewWaitingRoom,
   WaitingRoomPage,
 } from "../features/scheduling/waiting-room.tsx"
+import {
+  canViewWaitlist,
+  WaitlistPage,
+  waitlistT,
+} from "../features/waitlist/page.tsx"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
@@ -34,6 +39,7 @@ const waitingT = featureTranslator(waitingAr, waitingEn)
 export const SCHEDULING_PATHS = {
   reception: "/reception/clinics/$clinicId/appointments",
   waitingRoom: "/reception/clinics/$clinicId/waiting-room",
+  waitlist: "/reception/clinics/$clinicId/waitlist",
 } as const
 
 type ScreenProps = {
@@ -107,7 +113,23 @@ export function buildSchedulingRoutes(root: AnyRoute): readonly AnyRoute[] {
       />
     ),
   })
-  return [reception, waitingRoom]
+  const waitlist = createRoute({
+    getParentRoute: () => root,
+    path: SCHEDULING_PATHS.waitlist,
+    component: () => (
+      <ScheduleScreen
+        render={({ locale, clinicId, membership, now }) => (
+          <WaitlistPage
+            locale={locale}
+            clinicId={clinicId}
+            role={membership.role}
+            now={now}
+          />
+        )}
+      />
+    ),
+  })
+  return [reception, waitingRoom, waitlist]
 }
 
 // One link per screen the membership's role may open, for this clinic only.
@@ -137,6 +159,17 @@ export function laneNav(
       icon: "waiting",
       group: "daily",
       order: 4,
+    })
+  }
+  if (canViewWaitlist(membership.role)) {
+    links.push({
+      shell: "reception",
+      href: `/reception${base}/waitlist`,
+      label: waitlistT(locale, "title"),
+      tab: waitlistT(locale, "tab"),
+      icon: "calendar",
+      group: "daily",
+      order: 4.5,
     })
   }
   return links

@@ -49,7 +49,7 @@ function seededClient() {
 }
 
 describe("scheduling lane routes", () => {
-  it("registers the two reception screens under their final paths", () => {
+  it("registers the three reception screens under their final paths", () => {
     const root = createRootRoute()
     const router = createRouter({
       routeTree: root.addChildren(buildSchedulingRoutes(root)),
@@ -57,6 +57,7 @@ describe("scheduling lane routes", () => {
     for (const [path, url] of [
       [SCHEDULING_PATHS.reception, "/reception/clinics/c1/appointments"],
       [SCHEDULING_PATHS.waitingRoom, "/reception/clinics/c1/waiting-room"],
+      [SCHEDULING_PATHS.waitlist, "/reception/clinics/c1/waitlist"],
     ] as const) {
       expect(router.matchRoutes(url).map((match) => match.routeId)).toContain(
         path,
@@ -100,6 +101,7 @@ describe("scheduling lane navigation", () => {
     expect(links.map((link) => link.href)).toEqual([
       `/reception/clinics/${APP_CLINIC}/appointments`,
       `/reception/clinics/${APP_CLINIC}/waiting-room`,
+      `/reception/clinics/${APP_CLINIC}/waitlist`,
     ])
     expect(links.every((link) => link.shell === "reception")).toBe(true)
   })
