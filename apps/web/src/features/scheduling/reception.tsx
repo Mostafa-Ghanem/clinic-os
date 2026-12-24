@@ -190,9 +190,10 @@ function ReceptionScreen({
   useFollowToday(
     work,
     now,
-    (dayQuery.data ?? []).some(
+    // A list not read yet may hold someone.
+    dayQuery.data?.some(
       (row) => row.status === "arrived" || row.status === "in_room",
-    ),
+    ) ?? true,
   )
 
   const rows = (dayQuery.data ?? [])

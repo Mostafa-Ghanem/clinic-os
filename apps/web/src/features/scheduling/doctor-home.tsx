@@ -379,7 +379,8 @@ export function DoctorHome({
   useFollowToday(
     work,
     now,
-    (dayQuery.data ?? []).some((row) => WAITING_STATUSES.includes(row.status)),
+    // A list not read yet may hold someone.
+    dayQuery.data?.some((row) => WAITING_STATUSES.includes(row.status)) ?? true,
   )
 
   const c = (key: CalendarKey) => calendarT(locale, key)
