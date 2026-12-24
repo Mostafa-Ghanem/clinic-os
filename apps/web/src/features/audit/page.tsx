@@ -372,7 +372,7 @@ function useStaffDirectoryMap(clinicId: string, enabled: boolean) {
 // On a phone each entry reads as one block instead of a table wider than the
 // screen. The column names stay for screen readers.
 const ENTRIES =
-  "rounded-xl border border-line bg-surface p-3 max-wide:[&_table]:block max-wide:[&_thead]:sr-only max-wide:[&_tbody]:block max-wide:[&_tr]:flex max-wide:[&_tr]:flex-wrap max-wide:[&_tr]:py-2 max-wide:[&_td]:py-0.5 [&_td]:break-words"
+  "rounded-xl border border-line bg-surface p-3 max-wide:[&_table]:block max-wide:[&_thead]:sr-only max-wide:[&_caption]:sr-only max-wide:[&_tbody]:block max-wide:[&_tr]:flex max-wide:[&_tr]:flex-wrap max-wide:[&_tr]:py-2 max-wide:[&_td]:py-0.5 [&_td]:break-words"
 
 // The log is a page of its own. The access history sits inside the patient's
 // page, which already has its main heading.
