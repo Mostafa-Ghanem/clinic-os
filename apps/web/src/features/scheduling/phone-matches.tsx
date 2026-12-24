@@ -136,17 +136,17 @@ export function PhoneMatchReview({
     <section
       lang={locale}
       dir={direction(locale)}
-      className="mx-auto mt-4 max-w-5xl space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-start"
+      className="mb-4 space-y-3 rounded-xl border border-line bg-warn-soft p-4 text-start"
     >
       <div>
-        <h2 className="text-base font-semibold text-slate-900">
+        <h2 className="text-xl font-semibold text-warn">
           {t(locale, "title")}
         </h2>
-        <p className="text-sm text-slate-700">{t(locale, "hint")}</p>
+        <p className="text-sm">{t(locale, "hint")}</p>
       </div>
 
       {errorMessage ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {errorMessage}
         </p>
       ) : null}
@@ -155,7 +155,7 @@ export function PhoneMatchReview({
         {matches.map((match) => (
           <li
             key={match.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-white p-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3"
           >
             <div className="space-y-1 text-sm">
               <p>
@@ -181,7 +181,7 @@ export function PhoneMatchReview({
                 <Code>{match.phoneE164 ?? "—"}</Code>
               </p>
               {match.phoneChanged ? (
-                <p className="font-semibold text-red-700">
+                <p className="font-semibold text-danger">
                   {t(locale, "phoneChanged")}
                 </p>
               ) : null}
@@ -242,14 +242,14 @@ export function PhoneMatchReview({
           trigger={<span className="hidden" />}
         >
           <div className="space-y-4">
-            <p className="text-sm text-slate-700">
+            <p className="text-sm">
               {t(locale, "bookingCode")}:{" "}
               <Code>{confirming.match.bookingCode}</Code> ·{" "}
               {confirming.match.newPatientName ?? "—"} →{" "}
               {confirming.match.matchedPatientName ?? "—"}
             </p>
             {errorMessage ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-danger">
                 {errorMessage}
               </p>
             ) : null}
