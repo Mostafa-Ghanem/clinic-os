@@ -3,10 +3,8 @@ import { direction, featureTranslator, translate } from "@clinic-os/i18n"
 import {
   type Appointment,
   type AppointmentBookingOptions,
-  type AppointmentList,
   type AppointmentSlots,
   type AppointmentStatus,
-  appointmentListSchema,
   appointmentSchema,
   appointmentSlotsSchema,
   transitionDecision,
@@ -15,6 +13,7 @@ import { cairoDate } from "@clinic-os/shared/free-slots"
 import { type Patient, patientListSchema } from "@clinic-os/shared/patients"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { ErrorState, Loading } from "@clinic-os/ui/states"
 import {
   type QueryClient,
   useMutation,
@@ -28,22 +27,22 @@ import {
   formatCairoTime,
   type ResponseSchema,
 } from "../../lib/client.ts"
-import { Code } from "../../lib/text.tsx"
-import { ConfirmCancel } from "../confirm-cancel.tsx"
+import { Code, LocalDate } from "../../lib/text.tsx"
 import {
   type DayChoice,
   type DayMembership,
   getAppointmentOptions,
+  getBranchDay,
   INITIAL_DAY_CHOICE,
   isPlanningDate,
-  patchAppointment,
   withDayChoice,
 } from "./api.ts"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
 import arMessages from "./reception/ar.json" with { type: "json" }
+import { DayBoard } from "./reception/day-board.tsx"
 import enMessages from "./reception/en.json" with { type: "json" }
-import { NotesAction, RescheduleAction, rescheduleT } from "./reschedule.tsx"
+import { rescheduleT } from "./reschedule.tsx"
 
 const receptionT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -200,15 +199,19 @@ export function statusActions(
   })
 }
 
-export function receptionDayKey(clinicId: string, query: ReceptionDayQuery) {
+// The whole day of one branch, or of the clinic. The doctor filter is applied
+// to the loaded rows, so every page is read once.
+export function receptionDayKey(
+  clinicId: string,
+  query: Pick<ReceptionDayQuery, "date" | "branchId">,
+) {
   return [
     "appointments",
     clinicId,
     "day",
+    "board",
     query.date,
     query.branchId,
-    query.providerId,
-    query.page,
   ] as const
 }
 
@@ -248,25 +251,6 @@ function dataEnvelope<T>(schema: ResponseSchema<T>): ResponseSchema<T> {
       return schema.parse(input.data)
     },
   }
-}
-
-export function getReceptionDay(
-  clinicId: string,
-  query: ReceptionDayQuery,
-  signal?: AbortSignal,
-): Promise<AppointmentList> {
-  const params = new URLSearchParams({
-    date: query.date,
-    page: String(query.page),
-    pageSize: String(PAGE_SIZE),
-  })
-  if (query.branchId !== null) params.set("branchId", query.branchId)
-  if (query.providerId !== null) params.set("providerId", query.providerId)
-  return apiRequest(
-    `${clinicPath(clinicId)}/appointments?${params.toString()}`,
-    appointmentListSchema,
-    { signal },
-  )
 }
 
 export function getOfferedSlots(
@@ -344,16 +328,6 @@ function byStartsAt(
   return a.startsAt < b.startsAt ? -1 : 1
 }
 
-// Buttons name the action; the status column names the state.
-function actionLabel(to: AppointmentStatus, locale: Locale): string {
-  if (to === "confirmed") return receptionT(locale, "confirmAction")
-  if (to === "arrived") return receptionT(locale, "arrivedAction")
-  if (to === "no_show") return receptionT(locale, "noShowAction")
-  if (to === "in_room") return calendarT(locale, "enterRoom")
-  if (to === "done") return calendarT(locale, "finish")
-  return receptionT(locale, "cancelAction")
-}
-
 export function ReceptionAppointments(props: ReceptionAppointmentsProps) {
   // A clinic switch remounts the screen, which resets every choice.
   return <ReceptionScreen key={props.membership.clinicId} {...props} />
@@ -394,8 +368,11 @@ function ReceptionScreen({
   const listValid = isPlanningDate(listQuery.date)
   const dayQuery = useQuery({
     queryKey: receptionDayKey(clinicId, listQuery),
-    queryFn: ({ signal }) => getReceptionDay(clinicId, listQuery, signal),
+    queryFn: ({ signal }) =>
+      getBranchDay(clinicId, listQuery.branchId, listQuery.date, signal),
     enabled: canRead && listValid,
+    // The doctor ends visits elsewhere; the board follows.
+    refetchInterval: 30_000,
   })
 
   const slotScope =
@@ -468,21 +445,6 @@ function ReceptionScreen({
     },
   })
 
-  const act = useMutation({
-    mutationFn: (variables: {
-      readonly id: string
-      readonly status: AppointmentStatus
-    }) =>
-      patchAppointment(clinicId, variables.id, {
-        action: "transition",
-        status: variables.status,
-      }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ["appointments", clinicId, "day"],
-      }),
-  })
-
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const q = draft.trim()
@@ -497,30 +459,39 @@ function ReceptionScreen({
     book.mutate(body)
   }
 
-  const page = listChoice.page
-  const rows = dayQuery.data?.data.toSorted(byStartsAt) ?? []
-  const total = dayQuery.data?.total ?? 0
+  const rows = (dayQuery.data ?? [])
+    .filter(
+      (row) =>
+        listQuery.providerId === null ||
+        row.providerId === listQuery.providerId,
+    )
+    .toSorted(byStartsAt)
   const bookingReady = bookingRequest(booking, offered) !== null
   const matches = searchQuery.data?.data ?? []
 
   return (
-    <div
-      className="mx-auto max-w-4xl space-y-6 p-6 text-start"
-      lang={locale}
-      dir={direction(locale)}
-    >
-      <h1 className="text-2xl font-semibold text-slate-900">
-        {t("reception")}
-      </h1>
+    <div className="space-y-4 text-start" lang={locale} dir={direction(locale)}>
+      <header>
+        <h1 className="text-[1.75rem] font-semibold">{t("reception")}</h1>
+        {listValid ? (
+          <p className="text-muted">
+            <LocalDate
+              locale={locale}
+              value={listQuery.date}
+              format="calendar"
+            />
+          </p>
+        ) : null}
+      </header>
 
       {!canRead ? (
         <p role="status">{base("errors.forbidden")}</p>
       ) : (
         <>
           {options === undefined ? null : (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3">
               <Select
-                label={c("provider")}
+                label={t("doctorFilter")}
                 chooseLabel={t("allProviders")}
                 options={options.providers.map((p) => ({
                   value: p.id,
@@ -582,151 +553,27 @@ function ReceptionScreen({
           {!listValid ? (
             <p role="alert">{c("invalidDate")}</p>
           ) : dayQuery.isPending ? (
-            <p role="status">{base("services.loading")}</p>
+            <Loading label={base("services.loading")} />
           ) : dayQuery.isError ? (
-            <div role="alert" className="space-y-2">
-              <p>{base(receptionErrorKey(dayQuery.error))}</p>
-              <Button
-                variant="secondary"
-                onClick={() => void dayQuery.refetch()}
-              >
-                {c(RETRY_KEY)}
-              </Button>
-            </div>
-          ) : rows.length === 0 ? (
-            <p role="status">{base("ui.noRows")}</p>
+            <ErrorState
+              title={t("loadFailed")}
+              detail={base(receptionErrorKey(dayQuery.error))}
+              retryLabel={c(RETRY_KEY)}
+              onRetry={() => void dayQuery.refetch()}
+            />
           ) : (
-            <table className="old-rows w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  <th scope="col" className="py-2 text-start font-medium">
-                    {c("time")}
-                  </th>
-                  <th scope="col" className="py-2 text-start font-medium">
-                    {c("patient")}
-                  </th>
-                  <th scope="col" className="py-2 text-start font-medium">
-                    {t("bookingCode")}
-                  </th>
-                  <th scope="col" className="py-2 text-start font-medium">
-                    {c("status")}
-                  </th>
-                  {canWrite ? (
-                    <th scope="col" className="py-2 text-start font-medium">
-                      {t("actions")}
-                    </th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((appointment) => {
-                  const actions = canWrite
-                    ? statusActions(appointment, now)
-                    : []
-                  const pending =
-                    act.isPending && act.variables?.id === appointment.id
-                  return (
-                    <tr
-                      key={appointment.id}
-                      className="border-b border-slate-100"
-                    >
-                      <td className="py-2" dir="auto">
-                        {formatCairoTime(appointment.startsAt, locale)}–
-                        {formatCairoTime(appointment.endsAt, locale)}
-                      </td>
-                      <td className="py-2">
-                        {canLinkPatient ? (
-                          <a
-                            className="underline"
-                            href={`/reception/patients/${appointment.patientId}`}
-                          >
-                            {appointment.patientName}
-                          </a>
-                        ) : (
-                          appointment.patientName
-                        )}
-                      </td>
-                      <td className="py-2" dir="ltr">
-                        {appointment.bookingCode}
-                      </td>
-                      <td className="py-2">{c(appointment.status)}</td>
-                      {canWrite ? (
-                        <td className="space-x-2 py-2 space-x-reverse">
-                          {actions.map((status) => {
-                            const change = () =>
-                              act.mutate({ id: appointment.id, status })
-                            return status === "cancelled" ? (
-                              <ConfirmCancel
-                                key={status}
-                                triggerLabel={actionLabel(status, locale)}
-                                title={t("cancelTitle")}
-                                description={`${appointment.patientName} · ${formatCairoTime(appointment.startsAt, locale)} · ${t("cancelWarning")}`}
-                                confirmLabel={t("cancelYes")}
-                                keepLabel={t("cancelNo")}
-                                disabled={pending}
-                                onConfirm={change}
-                              />
-                            ) : (
-                              <Button
-                                key={status}
-                                variant="secondary"
-                                disabled={pending}
-                                onClick={change}
-                              >
-                                {actionLabel(status, locale)}
-                              </Button>
-                            )
-                          })}
-                          <RescheduleAction
-                            locale={locale}
-                            clinicId={clinicId}
-                            appointment={appointment}
-                          />
-                          <NotesAction
-                            locale={locale}
-                            clinicId={clinicId}
-                            appointment={appointment}
-                          />
-                        </td>
-                      ) : null}
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          )}
-
-          {act.isError ? (
-            <p role="alert" className="text-sm text-red-700">
-              {base(receptionErrorKey(act.error))}
-            </p>
-          ) : null}
-
-          {!listValid || dayQuery.data === undefined ? null : (
-            <nav className="flex items-center justify-between gap-2">
-              <Button
-                variant="secondary"
-                disabled={page <= 1}
-                onClick={() =>
-                  setListChoice((prev) =>
-                    withDayChoice(prev, { page: page - 1 }),
-                  )
-                }
-              >
-                {base("services.previous")}
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={page * PAGE_SIZE >= total}
-                onClick={() =>
-                  setListChoice((prev) =>
-                    withDayChoice(prev, { page: page + 1 }),
-                  )
-                }
-              >
-                {base("services.next")}
-              </Button>
-            </nav>
+            <DayBoard
+              // A new day or branch starts a board of its own, and sends what waits.
+              key={`${listQuery.date}|${listQuery.branchId ?? ""}`}
+              locale={locale}
+              clinicId={clinicId}
+              now={now}
+              appointments={rows}
+              options={options}
+              canWrite={canWrite}
+              canLinkPatient={canLinkPatient}
+              statusesOf={(appointment) => statusActions(appointment, now)}
+            />
           )}
 
           {canBook && options !== undefined ? (

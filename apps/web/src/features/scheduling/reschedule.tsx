@@ -7,11 +7,13 @@ import {
   canReschedule,
 } from "@clinic-os/shared/appointments"
 import { cairoDate } from "@clinic-os/shared/free-slots"
-import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { Choice } from "@clinic-os/ui/choice"
+import { Button, Input, TextArea } from "@clinic-os/ui/controls"
 import { Dialog } from "@clinic-os/ui/overlays"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useRef, useState } from "react"
 import { ApiError, apiRequest, formatCairoTime } from "../../lib/client.ts"
+import { Code } from "../../lib/text.tsx"
 import { isPlanningDate, patchAppointment } from "./api.ts"
 import arMessages from "./reschedule/ar.json" with { type: "json" }
 import enMessages from "./reschedule/en.json" with { type: "json" }
@@ -198,26 +200,28 @@ function RescheduleForm({
       ) : scope !== null && offered.length === 0 ? (
         <p role="status">{t("noSlots")}</p>
       ) : (
-        <Select
-          label={t("confirm")}
-          chooseLabel={base("ui.choose")}
+        <Choice
+          legend={t("freeTimes")}
           options={offered.map((slot) => ({
             value: slot.startsAt,
-            label: `${formatCairoTime(slot.startsAt, locale)}–${formatCairoTime(slot.endsAt, locale)}`,
+            label: (
+              <Code>
+                {formatCairoTime(slot.startsAt, locale)}–
+                {formatCairoTime(slot.endsAt, locale)}
+              </Code>
+            ),
           }))}
           value={startsAt ?? ""}
-          onChange={(event) =>
-            setStartsAt(event.target.value === "" ? null : event.target.value)
-          }
+          onChange={setStartsAt}
         />
       )}
       {conflict ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {t("slotTaken")}
         </p>
       ) : null}
       {move.isError && !conflict ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {base(rescheduleErrorKey(move.error))}
         </p>
       ) : null}
@@ -228,28 +232,33 @@ function RescheduleForm({
   )
 }
 
-export function RescheduleAction({
+type DialogControl = ActionProps & {
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
+}
+
+// Opened from the card's menu, so neither dialog has a trigger of its own.
+export function RescheduleDialog({
   locale,
   clinicId,
   appointment,
-}: ActionProps) {
-  const [open, setOpen] = useState(false)
-  if (!canOfferReschedule(appointment)) return null
+  open,
+  onOpenChange,
+}: DialogControl) {
   const t = (key: RescheduleKey) => rescheduleT(locale, key)
   return (
     <Dialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       title={t("title")}
-      description={t("title")}
+      description={appointment.patientName}
       closeLabel={translate(locale, "ui.close")}
-      trigger={<Button variant="secondary">{t("title")}</Button>}
     >
       <RescheduleForm
         locale={locale}
         clinicId={clinicId}
         appointment={appointment}
-        onDone={() => setOpen(false)}
+        onDone={() => onOpenChange(false)}
       />
     </Dialog>
   )
@@ -294,17 +303,14 @@ function NotesForm({
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">{t("notes")}</span>
-        <textarea
-          className="min-h-24 w-full rounded-md border border-slate-300 p-2 text-sm"
-          maxLength={NOTES_LIMIT}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <TextArea
+        label={t("notes")}
+        maxLength={NOTES_LIMIT}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
       {save.isError ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {base(rescheduleErrorKey(save.error))}
         </p>
       ) : null}
@@ -315,23 +321,27 @@ function NotesForm({
   )
 }
 
-export function NotesAction({ locale, clinicId, appointment }: ActionProps) {
-  const [open, setOpen] = useState(false)
+export function NotesDialog({
+  locale,
+  clinicId,
+  appointment,
+  open,
+  onOpenChange,
+}: DialogControl) {
   const t = (key: RescheduleKey) => rescheduleT(locale, key)
   return (
     <Dialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       title={t("notes")}
-      description={t("notes")}
+      description={appointment.patientName}
       closeLabel={translate(locale, "ui.close")}
-      trigger={<Button variant="secondary">{t("notes")}</Button>}
     >
       <NotesForm
         locale={locale}
         clinicId={clinicId}
         appointment={appointment}
-        onDone={() => setOpen(false)}
+        onDone={() => onOpenChange(false)}
       />
     </Dialog>
   )

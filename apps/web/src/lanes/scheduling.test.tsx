@@ -1,6 +1,7 @@
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import { createRootRoute, createRouter } from "@tanstack/react-router"
 import { describe, expect, it } from "vitest"
+import { cardActions } from "../features/scheduling/reception/day-board.tsx"
 import { receptionDayKey } from "../features/scheduling/reception.tsx"
 import {
   APP_CLINIC,
@@ -41,13 +42,8 @@ function seededClient() {
     },
   })
   client.setQueryData(
-    receptionDayKey(APP_CLINIC, {
-      date: today,
-      branchId: null,
-      page: 1,
-      providerId: null,
-    }),
-    { data: [row], page: 1, pageSize: 20, total: 1 },
+    receptionDayKey(APP_CLINIC, { date: today, branchId: null }),
+    [row],
   )
   return client
 }
@@ -79,15 +75,22 @@ describe("scheduling lane routes", () => {
     expect(hrefs.filter((href) => !routeExists(href))).toEqual([])
   })
 
-  it("names row buttons as actions and puts cancel behind a dialog", async () => {
+  it("names card buttons as actions and keeps cancel out of reach", async () => {
     const markup = await renderApp(
       `/reception/clinics/${APP_CLINIC}/appointments`,
       seededClient(),
     )
-    expect(markup).toContain(">أكّد الموعد</button>")
     expect(markup).toContain(">سجّل الوصول</button>")
-    expect(markup).not.toContain(">ملغى</button>")
-    expect(markup).toMatch(/aria-haspopup="dialog"[^>]*>إلغاء الموعد</)
+    // Confirm and cancel sit in the card's menu; cancel then asks again.
+    expect(markup).toContain('aria-haspopup="menu"')
+    expect(markup).not.toContain("إلغاء الموعد")
+    expect(cardActions("booked", ["confirmed", "cancelled"])).toEqual([
+      "confirm",
+      "reschedule",
+      "notes",
+      "cancel",
+    ])
+    expect(markup.match(/<h1[ >]/g)).toHaveLength(1)
   })
 })
 
