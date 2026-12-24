@@ -119,7 +119,7 @@ function VisitsListPage({ shell }: { readonly shell: PatientShell }) {
           membership={membership}
           renderVisitLink={(visit) => (
             <a
-              className="underline"
+              className="inline-flex min-h-11 items-center underline"
               href={patientSectionHref(
                 shell,
                 patientId,
