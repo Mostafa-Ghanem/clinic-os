@@ -19,6 +19,7 @@ import {
 } from "../features/scheduling/doctor-home.tsx"
 import homeAr from "../features/scheduling/home/ar.json" with { type: "json" }
 import homeEn from "../features/scheduling/home/en.json" with { type: "json" }
+import { useNow } from "../lib/clock.ts"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
@@ -45,7 +46,7 @@ function ScheduleScreen({
 }) {
   const { clinicId } = useParams({ strict: false })
   const locale = documentLocale()
-  const now = new Date().toISOString()
+  const now = useNow()
   return (
     <Shell locale={locale} section="doctor" layout="page">
       <ClinicSession

@@ -30,6 +30,7 @@ import {
   WaitlistPage,
   waitlistT,
 } from "../features/waitlist/page.tsx"
+import { useNow } from "../lib/clock.ts"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { Shell } from "../shell.tsx"
@@ -57,7 +58,7 @@ function ScheduleScreen({
 }) {
   const { clinicId } = useParams({ strict: false })
   const locale = documentLocale()
-  const now = new Date().toISOString()
+  const now = useNow()
   return (
     <Shell locale={locale} section="reception" layout="page">
       <ClinicSession
