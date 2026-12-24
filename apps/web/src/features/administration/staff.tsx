@@ -20,6 +20,7 @@ import {
   formatCairoDateTime,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { InlineConfirm } from "./inline-confirm.tsx"
 import arMessages from "./staff/ar.json" with { type: "json" }
 import enMessages from "./staff/en.json" with { type: "json" }
 
@@ -366,6 +367,7 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
     onSuccess: () => {
       setActionError(null)
       setPendingRevokeId(null)
+      document.getElementById("pending-invitations")?.focus()
       invalidatePending()
     },
     onError: (error) => {
@@ -378,7 +380,8 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
       readonly membershipId: string
       readonly patch: StaffPatch
     }) => patchStaffMember(membership.clinicId, args.membershipId, args.patch),
-    onSuccess: () => {
+    onSuccess: (_result, args) => {
+      document.getElementById(`member-${args.membershipId}`)?.focus()
       setPendingConfirm(null)
       setActionError(null)
       invalidateStaff()
@@ -411,11 +414,9 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
 
   if (!allowed) {
     return (
-      <section dir={dir} className="space-y-4">
-        <h1 className="text-start text-xl font-semibold text-slate-900">
-          {title}
-        </h1>
-        <p role="alert" className="text-sm text-red-700">
+      <section dir={dir} className="mx-auto max-w-4xl space-y-4">
+        <h1 className="text-start text-2xl font-semibold">{title}</h1>
+        <p role="alert" className="text-sm text-danger">
           {translate(locale, "errors.forbidden")}
         </p>
       </section>
@@ -446,13 +447,11 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
   }
 
   return (
-    <section dir={dir} className="space-y-6">
-      <h1 className="text-start text-xl font-semibold text-slate-900">
-        {title}
-      </h1>
+    <section dir={dir} className="mx-auto max-w-4xl space-y-6">
+      <h1 className="text-start text-2xl font-semibold">{title}</h1>
 
       {actionError !== null ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {actionError}
         </p>
       ) : null}
@@ -461,17 +460,17 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
         <div
           role="dialog"
           aria-label={staffT(locale, "oneTimeLinkTitle")}
-          className="space-y-3 rounded-lg border border-sky-200 bg-sky-50 p-4"
+          className="space-y-3 rounded-lg border border-pri bg-pri-soft p-4"
         >
-          <h2 className="text-start text-base font-semibold text-slate-900">
+          <h2 className="text-start text-xl font-semibold">
             {staffT(locale, "oneTimeLinkTitle")}
           </h2>
-          <p className="text-start text-sm text-slate-700">
+          <p className="text-start text-sm text-muted">
             {staffT(locale, "oneTimeLinkHint")}
           </p>
           <code
             dir="ltr"
-            className="block overflow-x-auto rounded border border-slate-200 bg-white p-2 text-sm text-slate-900"
+            className="block overflow-x-auto rounded border border-line bg-surface p-2 text-sm text-ink"
           >
             {issuedLink}
           </code>
@@ -494,9 +493,9 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
 
       <form
         onSubmit={handleInviteSubmit}
-        className="space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+        className="space-y-4 rounded-lg border border-line bg-surface p-4"
       >
-        <h2 className="text-start text-base font-semibold text-slate-900">
+        <h2 className="text-start text-xl font-semibold">
           {staffT(locale, "invite")}
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -521,15 +520,16 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
             }}
           />
         </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-900">
+        <label className="flex min-h-11 items-center gap-3 font-semibold">
           <input
             type="checkbox"
+            className="size-5 flex-none"
             checked={managed}
             onChange={(event) => setManaged(event.currentTarget.checked)}
           />
           <span>{staffT(locale, "managed")}</span>
         </label>
-        <p className="text-start text-sm text-slate-600">
+        <p className="text-start text-sm text-muted">
           {staffT(locale, "managedHint")}
         </p>
         <Button type="submit" disabled={inviteMutation.isPending}>
@@ -538,16 +538,14 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
       </form>
 
       <div className="space-y-3">
-        <h2 className="text-start text-base font-semibold text-slate-900">
-          {title}
-        </h2>
+        <h2 className="text-start text-xl font-semibold">{title}</h2>
         {staffQuery.isPending ? (
-          <p role="status" className="text-sm text-slate-600">
+          <p role="status" className="text-sm text-muted">
             {translate(locale, "services.loading")}
           </p>
         ) : staffQuery.error !== null ? (
           <div role="alert" className="space-y-2">
-            <p className="text-sm text-red-700">
+            <p className="text-sm text-danger">
               {translate(locale, errorKeyFor(staffQuery.error))}
             </p>
             <Button
@@ -558,7 +556,7 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
             </Button>
           </div>
         ) : staffQuery.data.data.length === 0 ? (
-          <p className="text-sm text-slate-600">{staffT(locale, "noStaff")}</p>
+          <p className="text-sm text-muted">{staffT(locale, "noStaff")}</p>
         ) : (
           <div className="space-y-3">
             {staffQuery.data.data.map((member) => {
@@ -574,14 +572,14 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
               return (
                 <div
                   key={member.membershipId}
-                  className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+                  id={`member-${member.membershipId}`}
+                  tabIndex={-1}
+                  className="space-y-3 rounded-xl border border-line bg-surface p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-medium text-slate-900">
-                        {member.name}
-                      </p>
-                      <p className="text-sm text-slate-600">
+                      <p className="font-medium text-ink">{member.name}</p>
+                      <p className="text-sm text-muted">
                         {roleLabel(locale, member.role)} ·{" "}
                         {staffT(locale, member.active ? "active" : "inactive")}
                       </p>
@@ -664,7 +662,7 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
                             </Button>
                           </div>
                           {rowNotice?.membershipId === member.membershipId ? (
-                            <p role="status" className="text-sm text-amber-800">
+                            <p role="status" className="text-sm text-warn">
                               {rowNotice.message}
                             </p>
                           ) : null}
@@ -685,37 +683,24 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
                       )}
 
                       {confirming !== null ? (
-                        <div
-                          role="alertdialog"
-                          className="flex flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50 p-3"
-                        >
-                          <span className="text-sm font-medium text-slate-900">
-                            {staffT(
-                              locale,
-                              confirming === "deactivate"
-                                ? "confirmDeactivate"
-                                : "confirmReactivate",
-                            )}
-                          </span>
-                          <Button
-                            variant="danger"
-                            disabled={staffPatchMutation.isPending}
-                            onClick={() =>
-                              staffPatchMutation.mutate({
-                                membershipId: member.membershipId,
-                                patch: { action: confirming },
-                              })
-                            }
-                          >
-                            {staffT(locale, "confirm")}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            onClick={() => setPendingConfirm(null)}
-                          >
-                            {staffT(locale, "cancel")}
-                          </Button>
-                        </div>
+                        <InlineConfirm
+                          message={staffT(
+                            locale,
+                            confirming === "deactivate"
+                              ? "confirmDeactivate"
+                              : "confirmReactivate",
+                          )}
+                          confirmLabel={staffT(locale, "confirm")}
+                          cancelLabel={staffT(locale, "cancel")}
+                          busy={staffPatchMutation.isPending}
+                          onConfirm={() =>
+                            staffPatchMutation.mutate({
+                              membershipId: member.membershipId,
+                              patch: { action: confirming },
+                            })
+                          }
+                          onCancel={() => setPendingConfirm(null)}
+                        />
                       ) : null}
                     </div>
                   ) : null}
@@ -727,33 +712,35 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
       </div>
 
       <div className="space-y-3">
-        <h2 className="text-start text-base font-semibold text-slate-900">
+        <h2
+          id="pending-invitations"
+          tabIndex={-1}
+          className="text-start text-xl font-semibold"
+        >
           {staffT(locale, "pending")}
         </h2>
         {pendingQuery.isPending ? (
-          <p role="status" className="text-sm text-slate-600">
+          <p role="status" className="text-sm text-muted">
             {translate(locale, "services.loading")}
           </p>
         ) : pendingQuery.error !== null ? (
-          <p role="alert" className="text-sm text-red-700">
+          <p role="alert" className="text-sm text-danger">
             {translate(locale, errorKeyFor(pendingQuery.error))}
           </p>
         ) : pendingQuery.data.data.length === 0 ? (
-          <p className="text-sm text-slate-600">
-            {staffT(locale, "noPending")}
-          </p>
+          <p className="text-sm text-muted">{staffT(locale, "noPending")}</p>
         ) : (
           <div className="space-y-2">
             {pendingQuery.data.data.map((inv) => (
               <div
                 key={inv.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface p-3"
               >
                 <div className="space-y-1">
-                  <p dir="ltr" className="text-sm font-medium text-slate-900">
+                  <p dir="ltr" className="text-sm font-medium text-ink">
                     {inv.email}
                   </p>
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-muted">
                     {roleLabel(locale, inv.role)} ·{" "}
                     {inv.managed ? `${staffT(locale, "managed")} · ` : ""}
                     {staffT(locale, "expires")}:{" "}
@@ -770,27 +757,14 @@ export function StaffPage({ locale = "ar", membership }: StaffPageProps) {
                   {staffT(locale, "revoke")}
                 </Button>
                 {pendingRevokeId === inv.id ? (
-                  <div
-                    role="alertdialog"
-                    className="flex w-full flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50 p-3"
-                  >
-                    <span className="text-sm font-medium text-slate-900">
-                      {staffT(locale, "confirmRevoke")}
-                    </span>
-                    <Button
-                      variant="danger"
-                      disabled={revokeMutation.isPending}
-                      onClick={() => revokeMutation.mutate(inv.id)}
-                    >
-                      {staffT(locale, "confirm")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => setPendingRevokeId(null)}
-                    >
-                      {staffT(locale, "cancel")}
-                    </Button>
-                  </div>
+                  <InlineConfirm
+                    message={staffT(locale, "confirmRevoke")}
+                    confirmLabel={staffT(locale, "confirm")}
+                    cancelLabel={staffT(locale, "cancel")}
+                    busy={revokeMutation.isPending}
+                    onConfirm={() => revokeMutation.mutate(inv.id)}
+                    onCancel={() => setPendingRevokeId(null)}
+                  />
                 ) : null}
               </div>
             ))}
