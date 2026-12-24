@@ -200,15 +200,13 @@ export function DoctorDay({ locale, membership, now }: DoctorDayProps) {
   const page = query?.page ?? 1
 
   return (
-    <div
-      className="mx-auto max-w-3xl space-y-6 p-6 text-start"
-      lang={locale}
-      dir={direction(locale)}
-    >
-      <h1 className="text-2xl font-semibold text-slate-900">{t("calendar")}</h1>
+    <div className="space-y-5 text-start" lang={locale} dir={direction(locale)}>
+      <h1 className="text-2xl font-semibold wide:text-[1.75rem]">
+        {t("calendar")}
+      </h1>
 
       {options === undefined ? null : (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-3 wide:grid-cols-3">
           <Select
             label={t("provider")}
             options={options.providers.map((p) => ({
@@ -283,33 +281,45 @@ export function DoctorDay({ locale, membership, now }: DoctorDayProps) {
       ) : rows.length === 0 ? (
         <p role="status">{base("ui.noRows")}</p>
       ) : (
-        <table className="old-rows w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-slate-200">
-              <th scope="col" className="py-2 text-start font-medium">
+        <table className="w-full border-collapse rounded-xl border border-line bg-surface max-wide:block">
+          <thead className="max-wide:sr-only">
+            <tr className="border-b border-line">
+              <th
+                scope="col"
+                className="px-3 py-2 text-start font-semibold text-muted"
+              >
                 {t("time")}
               </th>
-              <th scope="col" className="py-2 text-start font-medium">
+              <th
+                scope="col"
+                className="px-3 py-2 text-start font-semibold text-muted"
+              >
                 {t("patient")}
               </th>
-              <th scope="col" className="py-2 text-start font-medium">
+              <th
+                scope="col"
+                className="px-3 py-2 text-start font-semibold text-muted"
+              >
                 {t("status")}
               </th>
-              <th scope="col" className="py-2 text-start font-medium" />
+              <th scope="col" className="px-3 py-2" />
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-wide:block">
             {rows.map((appointment) => {
               const action = doctorAction(appointment, selfProviderId, role)
               const pending =
                 act.isPending && act.variables?.id === appointment.id
               return (
-                <tr key={appointment.id} className="border-b border-slate-100">
-                  <td className="py-2" dir="auto">
+                <tr
+                  key={appointment.id}
+                  className="border-b border-line max-wide:flex max-wide:flex-wrap max-wide:items-center max-wide:py-2"
+                >
+                  <td className="px-3 py-2 font-semibold" dir="auto">
                     {formatCairoTime(appointment.startsAt, locale)}–
                     {formatCairoTime(appointment.endsAt, locale)}
                   </td>
-                  <td className="py-2">
+                  <td className="px-3 py-2">
                     {canShowPatientLink(role) ? (
                       <a
                         className="underline"
@@ -321,11 +331,10 @@ export function DoctorDay({ locale, membership, now }: DoctorDayProps) {
                       appointment.patientName
                     )}
                   </td>
-                  <td className="py-2">{t(appointment.status)}</td>
-                  <td className="py-2">
+                  <td className="px-3 py-2">{t(appointment.status)}</td>
+                  <td className="px-3 py-2">
                     {action === null ? null : (
                       <Button
-                        variant="secondary"
                         disabled={pending}
                         onClick={() =>
                           act.mutate({
@@ -346,7 +355,7 @@ export function DoctorDay({ locale, membership, now }: DoctorDayProps) {
       )}
 
       {act.isError ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-danger">
           {base(dayErrorKey(act.error))}
         </p>
       ) : null}

@@ -47,7 +47,7 @@ function ScheduleScreen({
   const locale = documentLocale()
   const now = new Date().toISOString()
   return (
-    <Shell locale={locale} section="doctor">
+    <Shell locale={locale} section="doctor" layout="page">
       <ClinicSession
         locale={locale}
         renderSelectedClinic={(membership) =>

@@ -7,22 +7,27 @@ import type {
 } from "@clinic-os/shared/appointments"
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
+import type { Visit } from "@clinic-os/shared/visits"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
-import { useQuery } from "@tanstack/react-query"
+import { EmptyState, ErrorState, Loading } from "@clinic-os/ui/states"
+import { Tag } from "@clinic-os/ui/tag"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
-import { formatCairoTime } from "../../lib/client.ts"
-import { Code } from "../../lib/text.tsx"
+import { Code, LocalDate } from "../../lib/text.tsx"
+import { HeaderFacts } from "../patients/header-facts.tsx"
 import { AllergyBanner } from "../patients/health.tsx"
+import { createVisit, listVisits } from "../visits/api.ts"
 import {
   canShowPatientLink,
   type DayMembership,
   getAppointmentOptions,
   getDayAppointments,
   isPlanningDate,
+  patchAppointment,
 } from "./api.ts"
 import calendarAr from "./calendar/ar.json" with { type: "json" }
 import calendarEn from "./calendar/en.json" with { type: "json" }
-import { activeProviderId } from "./doctor-day.tsx"
+import { activeProviderId, dayErrorKey, doctorAction } from "./doctor-day.tsx"
 import arMessages from "./home/ar.json" with { type: "json" }
 import enMessages from "./home/en.json" with { type: "json" }
 
@@ -127,20 +132,29 @@ export type DoctorHomeViewProps = {
   readonly phase: "forbidden" | "loading" | "error" | "ready"
   readonly counts: DayCounts | null
   readonly next: Appointment | null
+  // The whole day, for the waiting, later and finished lists.
+  readonly rows?: readonly Appointment[] | undefined
   readonly allergies?: ReactNode
+  // The one main button for the patient shown, when this user has one.
+  readonly action?: ReactNode
   readonly showPatientLink: boolean
   readonly onRetry: () => void
   readonly controls: ReactNode
 }
 
-// Presentational home: counts, next appointment and scoped navigation.
+const byStart = (a: Appointment, b: Appointment) =>
+  Date.parse(a.startsAt) - Date.parse(b.startsAt)
+
+// Presentational home: the patient to see, then who is waiting and coming.
 export function DoctorHomeView({
   locale,
   clinicId,
   phase,
   counts,
   next,
+  rows = [],
   allergies,
+  action,
   showPatientLink,
   onRetry,
   controls,
@@ -149,91 +163,165 @@ export function DoctorHomeView({
   const c = (key: CalendarKey) => calendarT(locale, key)
   const base = (key: TranslationKey) => translate(locale, key)
 
-  return (
-    <div
-      className="mx-auto max-w-3xl space-y-6 p-6 text-start"
-      lang={locale}
-      dir={direction(locale)}
-    >
-      <h1 className="text-2xl font-semibold text-slate-900">
-        {t("doctorHome")}
-      </h1>
+  const name = (row: Appointment) =>
+    showPatientLink ? (
+      <a className="underline" href={`/app/patients/${row.patientId}`}>
+        {row.patientName}
+      </a>
+    ) : (
+      row.patientName
+    )
+  const others = rows.filter((row) => row.id !== next?.id).sort(byStart)
+  const list = (heading: string, statuses: readonly AppointmentStatus[]) => {
+    const found = others.filter((row) => statuses.includes(row.status))
+    return found.length === 0 ? null : (
+      <section className="space-y-1">
+        <h2 className="text-xl font-semibold">
+          {heading} <span className="text-muted">{found.length}</span>
+        </h2>
+        <ul>
+          {found.map((row) => (
+            <li
+              key={row.id}
+              className="flex min-h-13 flex-wrap items-center gap-x-3 border-b border-line py-2"
+            >
+              <span className="font-semibold">
+                <LocalDate locale={locale} value={row.startsAt} format="time" />
+              </span>
+              <span className="min-w-0 flex-1 font-semibold">{name(row)}</span>
+              <Tag tone={row.status === "arrived" ? "waiting" : "quiet"}>
+                {c(row.status)}
+              </Tag>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
+  }
 
-      <nav className="flex flex-wrap gap-4 text-sm">
-        <a className="underline" href={`/app/clinics/${clinicId}/calendar`}>
-          {c("calendar")}
-        </a>
-        {showPatientLink ? (
-          <a className="underline" href="/app/patients">
-            {t("patients")}
+  return (
+    <div className="space-y-5 text-start" lang={locale} dir={direction(locale)}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-2xl font-semibold wide:text-[1.75rem]">
+          {t("doctorHome")}
+        </h1>
+        <nav className="flex flex-wrap gap-4">
+          <a
+            className="inline-flex min-h-11 items-center underline"
+            href={`/app/clinics/${clinicId}/calendar`}
+          >
+            {c("calendar")}
           </a>
-        ) : null}
-      </nav>
+          {showPatientLink ? (
+            <a
+              className="inline-flex min-h-11 items-center underline"
+              href="/app/patients"
+            >
+              {t("patients")}
+            </a>
+          ) : null}
+        </nav>
+      </div>
 
       {controls}
 
       {phase === "forbidden" ? (
         <p role="status">{base("errors.forbidden")}</p>
       ) : phase === "loading" ? (
-        <p role="status">{base("services.loading")}</p>
+        <Loading label={base("services.loading")} />
       ) : phase === "error" ? (
-        <div role="alert" className="space-y-2">
-          <p>{base("errors.internal")}</p>
-          <Button variant="secondary" onClick={onRetry}>
-            {c("retry")}
-          </Button>
-        </div>
+        <ErrorState
+          title={base("errors.internal")}
+          retryLabel={c("retry")}
+          onRetry={onRetry}
+        />
       ) : counts === null ? null : (
         <>
-          <dl className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-md border border-slate-200 p-4">
-              <dt className="text-sm text-slate-600">{t("upcoming")}</dt>
-              <dd className="text-2xl font-semibold" dir="ltr">
-                {counts.upcoming}
-              </dd>
-            </div>
-            <div className="rounded-md border border-slate-200 p-4">
-              <dt className="text-sm text-slate-600">{t("waiting")}</dt>
-              <dd className="text-2xl font-semibold" dir="ltr">
-                {counts.waiting}
-              </dd>
-            </div>
-            <div className="rounded-md border border-slate-200 p-4">
-              <dt className="text-sm text-slate-600">{t("completed")}</dt>
-              <dd className="text-2xl font-semibold" dir="ltr">
-                {counts.completed}
-              </dd>
-            </div>
+          <dl className="flex flex-wrap gap-x-5 gap-y-1 text-muted">
+            {(["upcoming", "waiting", "completed"] as const).map((key) => (
+              <div key={key} className="flex gap-1.5">
+                <dt>{t(key)}</dt>
+                <dd className="font-semibold text-ink" dir="ltr">
+                  {counts[key]}
+                </dd>
+              </div>
+            ))}
           </dl>
 
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold">{t("next")}</h2>
-            {next === null ? (
-              <p role="status">{t("noNext")}</p>
-            ) : (
-              <p>
-                <span dir="auto">
-                  {formatCairoTime(next.startsAt, locale)}–
-                  {formatCairoTime(next.endsAt, locale)}
-                </span>{" "}
-                {showPatientLink ? (
-                  <a
-                    className="underline"
-                    href={`/app/patients/${next.patientId}`}
-                  >
-                    {next.patientName}
-                  </a>
-                ) : (
-                  next.patientName
-                )}{" "}
-                <Code>{next.bookingCode}</Code> <span>{c(next.status)}</span>
-              </p>
-            )}
-            {next === null ? null : allergies}
-          </section>
+          <div className="grid items-start gap-6 wide:grid-cols-[1.6fr_1fr]">
+            <section className="space-y-3 rounded-xl border border-line bg-surface p-4 wide:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-muted">
+                  {t(next?.status === "in_room" ? "inRoom" : "next")}
+                </h2>
+                {next === null ? null : (
+                  <Tag tone={next.status === "arrived" ? "waiting" : "quiet"}>
+                    {c(next.status)}
+                  </Tag>
+                )}
+              </div>
+              {next === null ? (
+                <EmptyState
+                  title={t("noNext")}
+                  detail={t(rows.length === 0 ? "noDayDetail" : "noNextDetail")}
+                />
+              ) : (
+                <>
+                  <p className="text-[1.875rem] font-semibold leading-snug">
+                    {name(next)}
+                  </p>
+                  <p className="text-muted">
+                    <LocalDate
+                      locale={locale}
+                      value={next.startsAt}
+                      format="time"
+                    />
+                    {" · "}
+                    <Code>{next.bookingCode}</Code>
+                  </p>
+                  {next.notes ? (
+                    <p>
+                      <span className="text-muted">{t("note")}: </span>
+                      {next.notes}
+                    </p>
+                  ) : null}
+                  {allergies}
+                  {action}
+                </>
+              )}
+            </section>
+            <div className="space-y-5">
+              {list(t("waiting"), WAITING_STATUSES)}
+              {list(t("later"), UPCOMING_STATUSES)}
+              {list(t("completed"), COMPLETED_STATUSES)}
+            </div>
+          </div>
         </>
       )}
     </div>
+  )
+}
+
+// Brings the patient in when they have only arrived, then returns the visit of
+// this appointment, starting one if there is none yet.
+export async function openVisitFor(
+  clinicId: string,
+  appointment: Pick<Appointment, "id" | "patientId" | "providerId" | "status">,
+): Promise<Visit> {
+  if (appointment.status === "arrived") {
+    await patchAppointment(clinicId, appointment.id, {
+      action: "transition",
+      status: "in_room",
+    })
+  }
+  const { patientId } = appointment
+  const visits = await listVisits(clinicId, patientId, { page: 1 })
+  return (
+    visits.data.find((visit) => visit.appointmentId === appointment.id) ??
+    createVisit(clinicId, patientId, {
+      providerId: appointment.providerId,
+      appointmentId: appointment.id,
+    })
   )
 }
 
@@ -279,13 +367,26 @@ export function DoctorHome({
   else if (!ready || dayQuery.isPending) phase = "loading"
   else phase = "ready"
 
+  const queryClient = useQueryClient()
+  const open = useMutation({
+    mutationFn: (appointment: Appointment) =>
+      openVisitFor(clinicId, appointment),
+    onSuccess: (visit, appointment) => {
+      window.location.assign(
+        `/app/patients/${encodeURIComponent(appointment.patientId)}/visits/${encodeURIComponent(visit.id)}`,
+      )
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ["appointments", clinicId] }),
+  })
+
   const rows = dayQuery.data ?? []
   const counts = phase === "ready" ? countsOf(rows) : null
   const next = phase === "ready" ? patientToSee(rows, now) : null
 
   const controls =
     options === undefined || !access ? null : (
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3 wide:max-w-md">
         <Select
           label={c("provider")}
           options={options.providers.map((p) => ({
@@ -305,6 +406,13 @@ export function DoctorHome({
       </div>
     )
 
+  // Only the doctor of this appointment gets a step to take.
+  const selfProviderId = options?.providers.find((p) => p.isSelf)?.id ?? null
+  const step =
+    next === null || membership === null
+      ? null
+      : doctorAction(next, selfProviderId, membership.role)
+
   return (
     <DoctorHomeView
       locale={locale}
@@ -312,15 +420,47 @@ export function DoctorHome({
       phase={phase}
       counts={counts}
       next={next}
+      rows={rows}
       allergies={
         next !== null ? (
-          <AllergyBanner
-            clinicId={clinicId}
-            patientId={next.patientId}
-            locale={locale}
-            membership={membership}
-          />
+          <div className="space-y-2">
+            <AllergyBanner
+              clinicId={clinicId}
+              patientId={next.patientId}
+              locale={locale}
+              membership={membership}
+            />
+            <HeaderFacts
+              locale={locale}
+              clinicId={clinicId}
+              patientId={next.patientId}
+              membership={
+                membership === null ? null : { ...membership, clinicName: "" }
+              }
+            />
+          </div>
         ) : null
+      }
+      action={
+        next === null || step === null ? null : (
+          <div className="space-y-2">
+            <Button
+              size="big"
+              className="max-wide:w-full"
+              disabled={open.isPending}
+              onClick={() => open.mutate(next)}
+            >
+              {step.status === "in_room"
+                ? c("enterRoom")
+                : homeT(locale, "back")}
+            </Button>
+            {open.isError ? (
+              <p role="alert" className="text-danger">
+                {translate(locale, dayErrorKey(open.error))}
+              </p>
+            ) : null}
+          </div>
+        )
       }
       showPatientLink={
         membership !== null && canShowPatientLink(membership.role)

@@ -9,6 +9,7 @@ import {
   DoctorHomeView,
   loadProviderDay,
   nextAppointment,
+  openVisitFor,
 } from "./doctor-home.tsx"
 
 const CLINIC = "0195f2a0-6c1d-7a00-8000-0000000000c1"
@@ -147,17 +148,17 @@ describe("doctor home rendering", () => {
   it("renders Arabic RTL with the three counts and the LTR booking code", () => {
     const markup = view("ar")
     expect(markup).toContain('lang="ar" dir="rtl"')
-    expect(markup).toContain(">الصفحة الرئيسية للطبيب</h1>")
-    expect(markup).toContain("المواعيد القادمة")
-    expect(markup).toContain("قائمة الانتظار")
-    expect(markup).toContain("المواعيد المكتملة")
+    expect(markup).toContain(">يومي</h1>")
+    expect(markup).toContain("قادمون")
+    expect(markup).toContain("في الانتظار")
+    expect(markup).toContain("انتهوا")
     expect(markup).toContain(`dir="ltr">${CODE}<`)
   })
 
   it("renders English LTR", () => {
     const markup = view("en")
     expect(markup).toContain('lang="en" dir="ltr"')
-    expect(markup).toContain("Upcoming appointments")
+    expect(markup).toContain("Coming up")
   })
 
   it("shows the scoped calendar link and the patient link only when allowed", () => {
@@ -171,7 +172,7 @@ describe("doctor home rendering", () => {
     expect(view("ar", { next: null })).toContain("لا يوجد موعد قادم")
     const failed = view("ar", { phase: "error", counts: null })
     expect(failed).toContain("إعادة المحاولة")
-    expect(failed).not.toContain("المواعيد القادمة")
+    expect(failed).not.toContain("قادمون")
   })
 })
 
@@ -200,5 +201,32 @@ describe("doctor home guards", () => {
       expect(markup).toContain("ليس لديك صلاحية")
     }
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("bring patient in", () => {
+  it("saves no visit when the patient could not be brought in", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("{}", { status: 500 }))
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(
+      openVisitFor(CLINIC, appt(2, "arrived", NOW)),
+    ).rejects.toThrow()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, init] = fetchMock.mock.calls[0] ?? []
+    expect(init?.method).toBe("PATCH")
+    expect(String(init?.body)).toContain('"status":"in_room"')
+  })
+
+  it("does not move a patient who is already in the room", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("{}", { status: 500 }))
+    vi.stubGlobal("fetch", fetchMock)
+    await expect(
+      openVisitFor(CLINIC, appt(2, "in_room", NOW)),
+    ).rejects.toThrow()
+    expect(fetchMock.mock.calls[0]?.[1]?.method ?? "GET").toBe("GET")
   })
 })

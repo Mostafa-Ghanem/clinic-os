@@ -1,9 +1,15 @@
 {
-  "doctorHome": "Doctor home",
-  "upcoming": "Upcoming appointments",
+  "doctorHome": "My day",
+  "upcoming": "Coming up",
   "waiting": "Waiting",
-  "completed": "Completed appointments",
-  "next": "Next appointment",
+  "completed": "Finished",
+  "next": "Next patient",
   "noNext": "No upcoming appointment",
-  "patients": "Patients"
+  "patients": "Patients",
+  "inRoom": "In the room now",
+  "later": "Coming up",
+  "note": "Note from reception",
+  "back": "Back to the visit",
+  "noNextDetail": "A patient shows here once reception marks them as arrived.",
+  "noDayDetail": "No appointments on this day."
 }
