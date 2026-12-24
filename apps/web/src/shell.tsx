@@ -16,6 +16,8 @@ type ShellProps = {
   // "panel" is the old layout: the whole screen on one white panel. A screen
   // moves to "page" when it is redesigned.
   layout?: "panel" | "page" | undefined
+  // For a page that can change language without reloading.
+  onLocale?: ((next: Locale) => void) | undefined
   children?: ReactNode
 }
 
@@ -70,6 +72,7 @@ export function Shell({
   locale,
   section,
   layout = "panel",
+  onLocale,
   children,
 }: ShellProps) {
   const [activeLocale, setActiveLocale] = useState(locale)
@@ -105,7 +108,15 @@ export function Shell({
             variant="ghost"
             lang={other}
             className="flex-none wide:ms-auto"
-            onClick={() => changeLocale(other, setActiveLocale)}
+            onClick={() => {
+              if (onLocale === undefined) {
+                changeLocale(other, setActiveLocale)
+                return
+              }
+              saveLocale(other)
+              setActiveLocale(other)
+              onLocale(other)
+            }}
           >
             {/* Each language is named in itself, for whoever needs it. */}
             {translate(other, other === "ar" ? "app.ar" : "app.en")}

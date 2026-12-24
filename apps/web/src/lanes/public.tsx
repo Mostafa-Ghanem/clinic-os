@@ -1,14 +1,40 @@
 import type { Locale } from "@clinic-os/i18n"
 import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
+import type { ReactNode } from "react"
+import { useState } from "react"
 import { BookingPage } from "../features/booking/page.tsx"
-import { Shell } from "../shell.tsx"
+import { PrevisitFormPage } from "../features/previsit-form/page.tsx"
+import { type Section, Shell } from "../shell.tsx"
+
+// A patient's page changes language where it stands: a reload would lose a
+// half-finished booking, and the link token already removed from the address.
+function PublicRoute({
+  locale,
+  section,
+  render,
+}: {
+  readonly locale: Locale
+  readonly section: Section
+  readonly render: (locale: Locale) => ReactNode
+}) {
+  const [active, setActive] = useState(locale)
+  return (
+    <Shell locale={active} section={section} layout="page" onLocale={setActive}>
+      {render(active)}
+    </Shell>
+  )
+}
 
 function BookingRoute({ locale }: { readonly locale: Locale }) {
   const { clinicSlug } = useParams({ strict: false })
   return (
-    <Shell locale={locale} section="booking" layout="page">
-      <BookingPage locale={locale} slug={clinicSlug ?? ""} />
-    </Shell>
+    <PublicRoute
+      locale={locale}
+      section="booking"
+      render={(active) => (
+        <BookingPage locale={active} slug={clinicSlug ?? ""} />
+      )}
+    />
   )
 }
 
@@ -22,6 +48,17 @@ export function buildPublicRoutes(
       getParentRoute: () => root,
       path: "/book/$clinicSlug",
       component: () => <BookingRoute locale={locale} />,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/previsit",
+      component: () => (
+        <PublicRoute
+          locale={locale}
+          section="account"
+          render={(active) => <PrevisitFormPage locale={active} />}
+        />
+      ),
     }),
   ]
 }
