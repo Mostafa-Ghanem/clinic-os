@@ -21,6 +21,7 @@ import { registerPendingSend } from "../../../lib/unsaved.ts"
 import previsitAr from "../../previsit-desk/ar.json" with { type: "json" }
 import previsitEn from "../../previsit-desk/en.json" with { type: "json" }
 import { PrevisitLinkDialog } from "../../previsit-desk/link-dialog.tsx"
+import { EndedLine } from "../../visits/ended.tsx"
 import calendarAr from "../calendar/ar.json" with { type: "json" }
 import calendarEn from "../calendar/en.json" with { type: "json" }
 import { NotesDialog, RescheduleDialog, rescheduleT } from "../reschedule.tsx"
@@ -105,7 +106,7 @@ export type DayBoardProps = {
 }
 
 type Open = {
-  readonly kind: "cancel" | "reschedule" | "previsit" | "notes"
+  readonly kind: "cancel" | "reschedule" | "previsit" | "notes" | "end"
   readonly appointment: Appointment
 }
 
@@ -217,6 +218,22 @@ export function DayBoard({
     setOpen({ kind, appointment })
   }
 
+  // The server records who did this; the board only asks first.
+  async function endVisit(appointment: Appointment) {
+    closeDialog(appointment)
+    await queue.flush()
+    try {
+      await sendStatus(clinicId, { id: appointment.id, to: "done" }, false)
+      setNotice(fill("ended", { name: appointment.patientName }))
+    } catch (error) {
+      setFailure({
+        name: appointment.patientName,
+        key: error instanceof ApiError ? error.messageKey : "errors.internal",
+      })
+    }
+    await refresh()
+  }
+
   async function cancel(appointment: Appointment) {
     closeDialog(appointment)
     await queue.flush()
@@ -237,11 +254,15 @@ export function DayBoard({
     if (appointment === undefined) return
     const status = statusOf(appointment)
     const next = nextColumn(status)
+    if (to === "done" && status === "in_room" && canWrite) {
+      void openDialog("end", appointment)
+      return
+    }
     if (to === next) {
       step(appointment, next)
       return
     }
-    if (to === "done") setNotice(t("doctorEnds"))
+    if (to === "done") setNotice(t("endNeedsRoom"))
     else if (next === null) setNotice(t("finished"))
     else setNotice(fill("stepOnly", { column: c(next) }))
   }
@@ -260,40 +281,53 @@ export function DayBoard({
     const status = statusOf(appointment)
     const upcoming = Date.parse(appointment.startsAt) > Date.parse(now)
     const statuses = statusesOf({ ...appointment, status })
-    return cardActions(status, statuses, upcoming).map((key) => {
-      if (key === "previsit") {
-        return {
-          key,
-          label: previsitT(locale, "linkAction"),
-          onSelect: () => void openDialog("previsit", appointment),
+    const items: MenuItem[] =
+      status === "in_room"
+        ? [
+            {
+              key: "end",
+              label: t("endForDoctor"),
+              onSelect: () => void openDialog("end", appointment),
+            },
+          ]
+        : []
+    const others: MenuItem[] = cardActions(status, statuses, upcoming).map(
+      (key) => {
+        if (key === "previsit") {
+          return {
+            key,
+            label: previsitT(locale, "linkAction"),
+            onSelect: () => void openDialog("previsit", appointment),
+          }
         }
-      }
-      if (key === "confirm" || key === "noShow") {
-        const to = key === "confirm" ? "confirmed" : "no_show"
+        if (key === "confirm" || key === "noShow") {
+          const to = key === "confirm" ? "confirmed" : "no_show"
+          return {
+            key,
+            label: t(ACTION_LABEL[key]),
+            onSelect: () => {
+              step(appointment, to)
+              // A no-show takes the card, and its menu, off the board.
+              focusCard(appointment.id)
+            },
+          }
+        }
+        if (key === "reschedule" || key === "notes") {
+          return {
+            key,
+            label: rescheduleT(locale, key === "notes" ? "notes" : "title"),
+            onSelect: () => void openDialog(key, appointment),
+          }
+        }
         return {
           key,
           label: t(ACTION_LABEL[key]),
-          onSelect: () => {
-            step(appointment, to)
-            // A no-show takes the card, and its menu, off the board.
-            focusCard(appointment.id)
-          },
+          danger: true,
+          onSelect: () => void openDialog("cancel", appointment),
         }
-      }
-      if (key === "reschedule" || key === "notes") {
-        return {
-          key,
-          label: rescheduleT(locale, key === "notes" ? "notes" : "title"),
-          onSelect: () => void openDialog(key, appointment),
-        }
-      }
-      return {
-        key,
-        label: t(ACTION_LABEL[key]),
-        danger: true,
-        onSelect: () => void openDialog("cancel", appointment),
-      }
-    })
+      },
+    )
+    return [...items, ...others]
   }
 
   const sharedNames = namesSharedByPatients(appointments)
@@ -374,7 +408,8 @@ export function DayBoard({
     return {
       id: appointment.id,
       column,
-      next,
+      // A card in the room can be moved to done, which asks first.
+      next: canWrite && status === "in_room" ? "done" : next,
       name: appointment.patientName,
       content: (
         <BoardCard
@@ -389,7 +424,15 @@ export function DayBoard({
             )
           }
           note={
-            column === "done" ? undefined : (appointment.notes ?? undefined)
+            column === "done" ? (
+              <EndedLine
+                locale={locale}
+                clinicId={clinicId}
+                appointmentId={appointment.id}
+              />
+            ) : (
+              (appointment.notes ?? undefined)
+            )
           }
           menu={
             canWrite ? (
@@ -531,6 +574,29 @@ export function DayBoard({
         durationMs={600_000}
         action={{ label: t("undo"), onAction: undo }}
       />
+
+      {open?.kind === "end" ? (
+        <Dialog
+          open
+          onOpenChange={() => closeDialog(open.appointment)}
+          title={fill("endTitle", { name: open.appointment.patientName })}
+          description={fill("endText", {
+            name: open.appointment.patientName,
+            doctor: nameOf.provider.get(open.appointment.providerId) ?? "—",
+          })}
+          closeLabel={t("endNo")}
+          focusClose
+        >
+          <ReviewGuard className="contents">
+            <Button
+              variant="danger"
+              onClick={() => void endVisit(open.appointment)}
+            >
+              {t("endYes")}
+            </Button>
+          </ReviewGuard>
+        </Dialog>
+      ) : null}
 
       {open?.kind === "cancel" ? (
         <Dialog

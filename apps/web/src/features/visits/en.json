@@ -42,5 +42,8 @@
   "saveAndEnd": "Save and finish visit",
   "endWithoutSaving": "Finish without saving",
   "keepEditing": "Keep editing",
-  "endSaveFailed": "The prescription was not saved, so the visit is still open"
+  "endSaveFailed": "The prescription was not saved, so the visit is still open",
+  "endedBy": "Visit ended by {name} at {time}",
+  "endedElsewhere": "What you typed is still on screen. Save anything not saved yet.",
+  "understood": "OK"
 }

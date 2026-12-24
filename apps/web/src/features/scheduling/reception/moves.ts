@@ -17,8 +17,8 @@ export function columnOf(status: AppointmentStatus): BoardColumnKey | null {
   return status === "confirmed" ? "booked" : status
 }
 
-// The one step reception may take. The doctor ends the visit, so a card in the
-// room has none.
+// The step on a card's own button. Ending a visit for the doctor is never one
+// press, so a card in the room has none here.
 export function nextColumn(status: AppointmentStatus): BoardColumnKey | null {
   const column = columnOf(status)
   const target =

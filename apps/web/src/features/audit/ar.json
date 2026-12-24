@@ -168,5 +168,6 @@
   "kind_lab": "تحليل",
   "kind_consent": "موافقة",
   "kind_other": "أخرى",
-  "kind_unknown": "نوع آخر"
+  "kind_unknown": "نوع آخر",
+  "action_visit_ended": "إنهاء الكشف"
 }

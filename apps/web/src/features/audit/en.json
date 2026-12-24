@@ -168,5 +168,6 @@
   "kind_lab": "Lab",
   "kind_consent": "Consent",
   "kind_other": "Other",
-  "kind_unknown": "Other kind"
+  "kind_unknown": "Other kind",
+  "action_visit_ended": "Visit ended"
 }

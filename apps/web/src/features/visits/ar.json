@@ -42,5 +42,8 @@
   "saveAndEnd": "احفظ وأنهِ الكشف",
   "endWithoutSaving": "أنهِ بدون حفظ",
   "keepEditing": "تابع التعديل",
-  "endSaveFailed": "لم تُحفظ الروشتة، فلم ينتهِ الكشف"
+  "endSaveFailed": "لم تُحفظ الروشتة، فلم ينتهِ الكشف",
+  "endedBy": "أنهى الكشف {name} الساعة {time}",
+  "endedElsewhere": "ما كتبته ما زال على الشاشة. احفظ ما لم يُحفظ بعد.",
+  "understood": "حسنًا"
 }

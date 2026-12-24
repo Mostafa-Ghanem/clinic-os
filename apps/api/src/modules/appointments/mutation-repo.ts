@@ -12,7 +12,7 @@ import {
 import { providers } from "@clinic-os/db/schema/staff"
 import type { Id, Instant } from "@clinic-os/shared/base"
 import { cairoDate, cairoDayBounds } from "@clinic-os/shared/free-slots"
-import { and, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm"
+import { and, desc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import type { TenantContext } from "../../lib/tenancy.ts"
 import type { AppointmentWriteScope } from "./repo.ts"
 
@@ -244,6 +244,29 @@ async function appendAuditWithActor(
     diffJson: event.diffJson,
     createdAt: event.createdAt,
   })
+}
+
+// The newest move to done in this clinic's log: who, in what role, and when.
+export async function findEnding(scope: TenantContext, appointmentId: Id) {
+  const [row] = await scope.orm
+    .select({
+      actorId: auditLog.actorId,
+      diffJson: auditLog.diffJson,
+      at: auditLog.createdAt,
+    })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.clinicId, scope.clinicId),
+        eq(auditLog.entity, "appointment"),
+        eq(auditLog.entityId, appointmentId),
+        eq(auditLog.action, "status_change"),
+        sql`${auditLog.diffJson} ->> 'toStatus' = 'done'`,
+      ),
+    )
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(1)
+  return row
 }
 
 export interface EnqueueInput {

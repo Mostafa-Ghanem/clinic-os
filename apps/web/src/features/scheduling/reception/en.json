@@ -33,7 +33,6 @@
   "confirmedMove": "{name}’s appointment confirmed",
   "noShowMove": "{name} marked as no-show",
   "cancelled": "{name}’s appointment cancelled",
-  "doctorEnds": "The doctor ends the visit",
   "stepOnly": "The next step is “{column}”",
   "finished": "This appointment is finished",
   "notSaved": "The step for {name} was not saved.",
@@ -58,5 +57,12 @@
   "freeTimes": "Free times",
   "pickScope": "Choose a branch, doctor and service to see times",
   "retryTimes": "Times could not load",
-  "waitsLong": "Waiting over 3 hours"
+  "waitsLong": "Waiting over 3 hours",
+  "endForDoctor": "End visit for the doctor",
+  "endTitle": "End the visit of {name}",
+  "endText": "The visit of {name} will end on behalf of doctor {doctor} and move to payment. Your name and the time are recorded.",
+  "endYes": "End the visit for the doctor",
+  "endNo": "No, keep it open",
+  "ended": "The visit of {name} has ended",
+  "endNeedsRoom": "A visit can end once the patient is in the room"
 }

@@ -16,7 +16,7 @@ Every packet stays within the repo limit of five written files and about 300 aut
 
 - The look is approved.
 - Doctors do not see payments. The owner role keeps both views.
-- The doctor ends the visit. Reception collects the payment.
+- The doctor ends the visit and reception collects the payment. Reception may also end a visit for the doctor, after a confirmation that names the patient and the doctor. The server records who ended it, in what role and when.
 - The medicine list stays marked as a sample until the clinic supplies an approved one.
 
 ## What changed since the audit

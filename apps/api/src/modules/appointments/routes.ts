@@ -11,6 +11,7 @@ import type { Handler, Hono } from "hono"
 import { type GuardedHandler, requirePermission } from "../../lib/guard.ts"
 import { AppError, type HttpEnv, jsonBody, parseInput } from "../../lib/http.ts"
 import type { AuthConfig } from "../auth/instance.ts"
+import { readUserNames } from "../staff-admin/service.ts"
 import {
   type AppointmentDepositPort,
   createAppointmentsService,
@@ -98,6 +99,40 @@ export function registerAppointmentRoutes(
       )
       return context.json({ data: await appointments.get(scope, id) })
     }),
+  )
+
+  // Who ended a visit, when and in what role: names only, nothing medical.
+  app.get(
+    `${base}/appointments/:appointmentId/ended`,
+    async (context, next) => {
+      let found: Awaited<ReturnType<typeof appointments.ending>> = null
+      await guarded("appointments:read", false, async (ctx, scope) => {
+        const id = parseInput(
+          idSchema,
+          ctx.req.param("appointmentId"),
+          "path.appointmentId",
+        )
+        found = await appointments.ending(scope, id)
+        return ctx.body(null)
+      })(context, next)
+      // The name is read after the clinic's transaction has finished.
+      const ending = found as Awaited<ReturnType<typeof appointments.ending>>
+      const actorId = ending?.actorId ?? null
+      const names = await readUserNames(
+        deps.database,
+        actorId === null ? [] : [actorId],
+      )
+      return context.json({
+        data:
+          ending === null
+            ? null
+            : {
+                name: actorId === null ? "" : (names.get(actorId) ?? ""),
+                role: ending.role,
+                at: ending.at,
+              },
+      })
+    },
   )
 
   app.get(

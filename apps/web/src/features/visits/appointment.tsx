@@ -19,6 +19,7 @@ import calendarEn from "../scheduling/calendar/en.json" with { type: "json" }
 import { createVisit, listVisits } from "./api.ts"
 import ar from "./ar.json" with { type: "json" }
 import en from "./en.json" with { type: "json" }
+import { endedText, useEnded } from "./ended.tsx"
 
 const visitT = featureTranslator(ar, en)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -119,7 +120,14 @@ export function VisitAppointment({
   const query = useQuery({
     queryKey: appointmentKey(clinicId, appointmentId),
     queryFn: ({ signal }) => getAppointment(clinicId, appointmentId, signal),
+    // Reception may end the visit while this screen is open.
+    refetchInterval: (state) =>
+      state.state.data?.status === "in_room" ? 10_000 : false,
   })
+  const [wasInRoom, setWasInRoom] = useState(false)
+  if (!wasInRoom && query.data?.status === "in_room") setWasInRoom(true)
+  const ended = useEnded(clinicId, appointmentId, query.data?.status === "done")
+  const [dismissed, setDismissed] = useState(false)
   const finish = useMutation({
     mutationFn: () =>
       patchAppointment(clinicId, appointmentId, {
@@ -149,6 +157,26 @@ export function VisitAppointment({
           · {calendarT(locale, appointment.status)}
         </span>
       )}
+      {appointment?.status === "done" && ended.data ? (
+        <span className="text-muted">{endedText(locale, ended.data)}</span>
+      ) : null}
+      {wasInRoom &&
+      !dismissed &&
+      finish.isIdle &&
+      appointment?.status === "done" &&
+      ended.data ? (
+        // Fixed, so it is seen wherever the doctor has scrolled to.
+        <div
+          role="alert"
+          className="fixed inset-x-3 top-16 z-30 mx-auto max-w-md space-y-2 rounded-lg border border-warn bg-warn-soft px-4 py-3 font-semibold text-warn shadow-lift"
+        >
+          <p>{endedText(locale, ended.data)}</p>
+          <p>{visitT(locale, "endedElsewhere")}</p>
+          <Button variant="secondary" onClick={() => setDismissed(true)}>
+            {visitT(locale, "understood")}
+          </Button>
+        </div>
+      ) : null}
       {error === null ? null : (
         <span role="alert" className="text-danger">
           {translate(

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { dateSchema, idSchema, instantSchema, pageQuerySchema } from "./base.ts"
+import { roleSchema } from "./permissions.ts"
 
 const appointmentNotesSchema = z.string().trim().min(1).max(500)
 const bookingCodePattern = /^[A-Z0-9]{12}$/
@@ -121,6 +122,19 @@ export const appointmentSchema = z.strictObject({
   createdAt: instantSchema,
   updatedAt: instantSchema,
 })
+
+// Who ended a visit, as the server recorded it. The role is null for a visit
+// ended before it was stored.
+export const appointmentEndedSchema = z.strictObject({
+  data: z
+    .strictObject({
+      name: z.string().max(160),
+      role: roleSchema.nullable(),
+      at: instantSchema,
+    })
+    .nullable(),
+})
+export type AppointmentEnded = z.infer<typeof appointmentEndedSchema>["data"]
 
 export const appointmentListSchema = z.strictObject({
   data: z.array(appointmentSchema),

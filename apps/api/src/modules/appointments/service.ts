@@ -16,7 +16,7 @@ import {
 } from "@clinic-os/shared/appointments"
 import type { Id, Instant } from "@clinic-os/shared/base"
 import { cairoDate, freeSlots } from "@clinic-os/shared/free-slots"
-import { hasPermission } from "@clinic-os/shared/permissions"
+import { hasPermission, roleSchema } from "@clinic-os/shared/permissions"
 import { eq } from "drizzle-orm"
 import { v7 as uuidv7 } from "uuid"
 import { AppError } from "../../lib/http.ts"
@@ -33,6 +33,7 @@ import {
   appendEvent,
   enqueue,
   enter,
+  findEnding,
   finish,
   type LockedAppointment,
   lockAppointment,
@@ -233,6 +234,21 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
       return requireAppointmentDto(scope, id)
     },
 
+    // Null until the appointment is done. The name is read separately.
+    async ending(scope: TenantContext, id: Id) {
+      await requireAppointmentDto(scope, id)
+      const row = await findEnding(scope, id)
+      if (row === undefined) return null
+      const role = roleSchema.safeParse(
+        (row.diffJson as { readonly role?: unknown } | null)?.role,
+      )
+      return {
+        actorId: row.actorId,
+        role: role.success ? role.data : null,
+        at: new Date(row.at).toISOString(),
+      }
+    },
+
     options(scope: TenantContext): Promise<AppointmentBookingOptions["data"]> {
       return bookingOptions(scope)
     },
@@ -409,7 +425,12 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
           id: newId(),
           entityId: id,
           action: "status_change",
-          diffJson: { fromStatus: locked.status, toStatus: input.status },
+          // Who ended a visit is shown later, so their role is kept too.
+          diffJson: {
+            fromStatus: locked.status,
+            toStatus: input.status,
+            ...(input.status === "done" ? { role: scope.role } : {}),
+          },
           createdAt: now,
         })
         await reconcile(scope, {

@@ -554,4 +554,56 @@ describe("appointments HTTP routes", () => {
     )
     expect(crossBranchConflict.status).toBe(409)
   })
+
+  it("records who ended a visit and tells only this clinic's appointment readers", async () => {
+    const base = `/v1/clinics/${CLINIC_A}/appointments`
+    const move = (id: string, cookie: string, status: string) =>
+      send(`${base}/${id}`, {
+        method: "PATCH",
+        cookie,
+        body: { action: "transition", status },
+      })
+    const ended = async (id: string, cookie: string) => {
+      const res = await send(`${base}/${id}/ended`, { cookie })
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { data: unknown }).data
+    }
+
+    expect(await ended(createdId, secACookie)).toBeNull()
+    expect((await move(createdId, secACookie, "done")).status).toBe(200)
+    expect(await ended(createdId, docACookie)).toEqual({
+      name: "سكرتيرة أ",
+      role: "secretary",
+      at: nowIso,
+    })
+
+    // The same visit, put back in the room, ended this time by its doctor.
+    await testDb.admin.query(
+      "UPDATE public.appointments SET status = 'in_room' WHERE id = $1",
+      [createdId],
+    )
+    await testDb.admin.query(
+      "UPDATE public.queue_entries SET left_at = NULL WHERE appointment_id = $1",
+      [createdId],
+    )
+    await testDb.admin.query(
+      "DELETE FROM public.audit_log WHERE entity_id = $1 AND diff_json ->> 'toStatus' = 'done'",
+      [createdId],
+    )
+    expect((await move(createdId, docACookie, "done")).status).toBe(200)
+    expect(await ended(createdId, secACookie)).toMatchObject({
+      name: "طبيب أ",
+      role: "doctor",
+    })
+
+    const path = `${base}/${createdId}/ended`
+    expect((await send(path)).status).toBe(401)
+    expect((await send(path, { cookie: accACookie })).status).toBe(403)
+    expect((await send(path, { cookie: ownerBCookie })).status).toBe(403)
+    const other = await send(
+      `/v1/clinics/${CLINIC_B}/appointments/${createdId}/ended`,
+      { cookie: ownerBCookie },
+    )
+    expect(other.status).toBe(404)
+  })
 })

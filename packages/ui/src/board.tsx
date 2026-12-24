@@ -427,7 +427,7 @@ export interface BoardCardProps {
   // Time, service and doctor on one line.
   readonly facts: ReactNode
   readonly tags?: ReactNode
-  readonly note?: string | undefined
+  readonly note?: ReactNode
   // Rare and dangerous actions, such as cancelling. Use Menu.
   readonly menu?: ReactNode
   // The one next step.

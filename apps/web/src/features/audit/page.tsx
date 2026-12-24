@@ -526,7 +526,10 @@ export function AuditHistory({ locale = "ar", membership }: AuditHistoryProps) {
     {
       key: "action",
       label: auditT(locale, "action"),
-      cell: (row) => actionLabel(locale, row.action),
+      cell: (row) =>
+        row.entity === "appointment" && row.summary.toStatus === "done"
+          ? auditT(locale, "action_visit_ended")
+          : actionLabel(locale, row.action),
     },
     {
       key: "summary",
