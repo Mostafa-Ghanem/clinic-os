@@ -24,6 +24,7 @@ import {
 } from "../../lib/client.ts"
 import arMessages from "./hours/ar.json" with { type: "json" }
 import enMessages from "./hours/en.json" with { type: "json" }
+import { InlineConfirm } from "./inline-confirm.tsx"
 
 const hoursT = featureTranslator(arMessages, enMessages)
 export type HoursKey = keyof typeof arMessages
@@ -406,7 +407,7 @@ export function SaveErrorNotice({
     return null
   }
   return (
-    <p role="alert" className="text-sm text-red-700">
+    <p role="alert" className="text-sm text-danger">
       {message}
     </p>
   )
@@ -428,7 +429,7 @@ export function BookedWarningNotice({
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn bg-warn-soft p-3 text-sm text-warn"
     >
       <span>{countText}</span>
       <a
@@ -453,20 +454,14 @@ export function RemovalConfirm({
   readonly onCancel: () => void
 }) {
   return (
-    <div
-      role="alertdialog"
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3"
-    >
-      <span className="text-sm font-medium text-slate-900">
-        {hoursT(locale, "confirmRemove")}
-      </span>
-      <Button variant="danger" disabled={busy} onClick={onConfirm}>
-        {hoursT(locale, "confirm")}
-      </Button>
-      <Button variant="secondary" onClick={onCancel}>
-        {hoursT(locale, "cancel")}
-      </Button>
-    </div>
+    <InlineConfirm
+      message={hoursT(locale, "confirmRemove")}
+      confirmLabel={hoursT(locale, "confirm")}
+      cancelLabel={hoursT(locale, "cancel")}
+      busy={busy}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
   )
 }
 
@@ -525,6 +520,7 @@ export function ScheduleFields({
         <Input
           label={hoursT(locale, "start")}
           value={values.startTime}
+          dir="ltr"
           placeholder="09:00"
           onChange={(event) =>
             onChange({ startTime: event.currentTarget.value })
@@ -533,6 +529,7 @@ export function ScheduleFields({
         <Input
           label={hoursT(locale, "end")}
           value={values.endTime}
+          dir="ltr"
           placeholder="24:00"
           list="clinic-hours-end-options"
           onChange={(event) => onChange({ endTime: event.currentTarget.value })}
@@ -550,7 +547,7 @@ export function ScheduleFields({
       <datalist id="clinic-hours-end-options">
         <option value="24:00" />
       </datalist>
-      <p className="text-start text-xs text-slate-600">
+      <p className="text-start text-xs text-muted">
         {hoursT(locale, "midnight")}
       </p>
     </>
@@ -734,11 +731,9 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
 
   if (!allowed) {
     return (
-      <section dir={dir} className="space-y-4">
-        <h1 className="text-start text-xl font-semibold text-slate-900">
-          {title}
-        </h1>
-        <p role="alert" className="text-sm text-red-700">
+      <section dir={dir} className="mx-auto max-w-4xl space-y-4">
+        <h1 className="text-start text-2xl font-semibold">{title}</h1>
+        <p role="alert" className="text-sm text-danger">
           {translate(locale, "errors.forbidden")}
         </p>
       </section>
@@ -791,10 +786,8 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
   }))
 
   return (
-    <section dir={dir} className="space-y-6">
-      <h1 className="text-start text-xl font-semibold text-slate-900">
-        {title}
-      </h1>
+    <section dir={dir} className="mx-auto max-w-4xl space-y-6">
+      <h1 className="text-start text-2xl font-semibold">{title}</h1>
 
       <SaveErrorNotice message={saveError} />
       <BookedWarningNotice
@@ -804,12 +797,12 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
       />
 
       {profileQuery.isPending ? (
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-muted">
           {translate(locale, "services.loading")}
         </p>
       ) : profileQuery.error !== null ? (
         <div role="alert" className="space-y-2">
-          <p className="text-sm text-red-700">
+          <p className="text-sm text-danger">
             {translate(locale, errorKeyFor(profileQuery.error))}
           </p>
           <Button
@@ -856,9 +849,13 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
         <>
           <form
             onSubmit={handleScheduleSubmit}
-            className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+            className="space-y-3 rounded-xl border border-line bg-surface p-4"
           >
-            <h2 className="text-start text-base font-semibold text-slate-900">
+            <h2
+              id="weekly-hours"
+              tabIndex={-1}
+              className="text-start text-xl font-semibold"
+            >
               {title}
             </h2>
             <ScheduleFields
@@ -881,12 +878,12 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
           </form>
 
           {schedulesQuery.isPending ? (
-            <p role="status" className="text-sm text-slate-600">
+            <p role="status" className="text-sm text-muted">
               {translate(locale, "services.loading")}
             </p>
           ) : schedulesQuery.data !== undefined &&
             schedulesQuery.data.data.length === 0 ? (
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted">
               {hoursT(locale, "noSchedules")}
             </p>
           ) : schedulesQuery.data !== undefined ? (
@@ -894,9 +891,9 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
               {schedulesQuery.data.data.map((row) => (
                 <div
                   key={row.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface p-3"
                 >
-                  <div className="text-sm text-slate-900">
+                  <div className="text-sm text-ink">
                     <span className="font-medium">
                       {weekdayDisplay(locale, row.weekday)}
                     </span>{" "}
@@ -934,6 +931,18 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
                       {hoursT(locale, "remove")}
                     </Button>
                   </div>
+                  {confirmRemove?.kind === "schedule" &&
+                  confirmRemove.id === row.id ? (
+                    <RemovalConfirm
+                      locale={locale}
+                      busy={busy}
+                      onConfirm={() => {
+                        document.getElementById("weekly-hours")?.focus()
+                        removeScheduleMutation.mutate(row.id)
+                      }}
+                      onCancel={() => setConfirmRemove(null)}
+                    />
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -941,9 +950,13 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
 
           <form
             onSubmit={handleExceptionSubmit}
-            className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+            className="space-y-3 rounded-xl border border-line bg-surface p-4"
           >
-            <h2 className="text-start text-base font-semibold text-slate-900">
+            <h2
+              id="day-exceptions"
+              tabIndex={-1}
+              className="text-start text-xl font-semibold"
+            >
               {hoursT(locale, "exceptions")}
             </h2>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -983,6 +996,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
                 <Input
                   label={hoursT(locale, "start")}
                   value={exceptionForm.startTime}
+                  dir="ltr"
                   onChange={(event) => {
                     const startTime = event.currentTarget.value
                     setExceptionForm((prev) => ({ ...prev, startTime }))
@@ -991,6 +1005,7 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
                 <Input
                   label={hoursT(locale, "end")}
                   value={exceptionForm.endTime}
+                  dir="ltr"
                   list="clinic-hours-end-options"
                   onChange={(event) => {
                     const endTime = event.currentTarget.value
@@ -1020,12 +1035,12 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
           </form>
 
           {exceptionsQuery.isPending ? (
-            <p role="status" className="text-sm text-slate-600">
+            <p role="status" className="text-sm text-muted">
               {translate(locale, "services.loading")}
             </p>
           ) : exceptionsQuery.data !== undefined &&
             exceptionsQuery.data.data.length === 0 ? (
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted">
               {hoursT(locale, "noExceptions")}
             </p>
           ) : exceptionsQuery.data !== undefined ? (
@@ -1033,9 +1048,9 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
               {exceptionsQuery.data.data.map((row) => (
                 <div
                   key={row.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface p-3"
                 >
-                  <div className="text-sm text-slate-900">
+                  <div className="text-sm text-ink">
                     <span className="font-medium">
                       {formatCalendarDate(row.date, locale)}
                     </span>{" "}
@@ -1079,24 +1094,21 @@ export function WorkingHours({ locale = "ar", membership }: WorkingHoursProps) {
                       {hoursT(locale, "remove")}
                     </Button>
                   </div>
+                  {confirmRemove?.kind === "exception" &&
+                  confirmRemove.id === row.id ? (
+                    <RemovalConfirm
+                      locale={locale}
+                      busy={busy}
+                      onConfirm={() => {
+                        document.getElementById("day-exceptions")?.focus()
+                        removeExceptionMutation.mutate(row.id)
+                      }}
+                      onCancel={() => setConfirmRemove(null)}
+                    />
+                  ) : null}
                 </div>
               ))}
             </div>
-          ) : null}
-
-          {confirmRemove !== null ? (
-            <RemovalConfirm
-              locale={locale}
-              busy={busy}
-              onConfirm={() => {
-                if (confirmRemove.kind === "schedule") {
-                  removeScheduleMutation.mutate(confirmRemove.id)
-                } else {
-                  removeExceptionMutation.mutate(confirmRemove.id)
-                }
-              }}
-              onCancel={() => setConfirmRemove(null)}
-            />
           ) : null}
         </>
       ) : null}
