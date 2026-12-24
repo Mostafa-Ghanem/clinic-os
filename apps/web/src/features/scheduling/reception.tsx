@@ -189,7 +189,13 @@ function ReceptionScreen({
     <div className="space-y-4 text-start" lang={locale} dir={direction(locale)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[1.75rem] font-semibold">{t("reception")}</h1>
+          <h1
+            data-page-title=""
+            tabIndex={-1}
+            className="text-[1.75rem] font-semibold"
+          >
+            {t("reception")}
+          </h1>
           {listValid ? (
             <p className="text-muted">
               <LocalDate

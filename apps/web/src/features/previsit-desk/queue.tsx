@@ -15,7 +15,7 @@ import { useState } from "react"
 import { ApiError, formatCalendarDate } from "../../lib/client.ts"
 import { LocalDate } from "../../lib/text.tsx"
 import { getPatient } from "../patients/api.ts"
-import { focusHere } from "../scheduling/reception/focus.ts"
+import { focusAfterClose, focusHere } from "../scheduling/reception/focus.ts"
 import { getPrevisitQueue, previsitQueueKey, reviewPrevisit } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
@@ -241,7 +241,11 @@ function QueueRow({
             clinicId={clinicId}
             form={form}
             patient={patient.data}
-            onDone={() => setOpen(false)}
+            onDone={() => {
+              setOpen(false)
+              // The row leaves the queue, taking its button with it.
+              focusAfterClose("[data-page-title]")
+            }}
           />
         </Dialog>
       ) : null}
