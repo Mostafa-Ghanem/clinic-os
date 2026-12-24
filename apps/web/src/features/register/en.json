@@ -1,0 +1,21 @@
+{
+  "title": "Create the clinic owner account",
+  "intro": "You need the setup code from whoever installed the system. One code creates one owner.",
+  "code": "Setup code",
+  "name": "Your name",
+  "email": "Email",
+  "password": "Password",
+  "passwordHint": "12 to 128 characters",
+  "clinicName": "Clinic name",
+  "slug": "Short name for the booking link",
+  "slugHint": "Small English letters, digits and single dashes, 3 to 63",
+  "bookingAddress": "Your clinic's booking address",
+  "submit": "Create account",
+  "sending": "Creating",
+  "invalid": "Check the fields: all are required, the password needs 12 characters, and the short name is in English.",
+  "refused": "The setup code is wrong or was already used.",
+  "taken": "That email or short name is already in use.",
+  "rateLimited": "Too many attempts. Wait, then try again.",
+  "failed": "Could not create the account. Check the connection and try again.",
+  "again": "Type the setup code and password again to retry."
+}

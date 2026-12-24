@@ -68,6 +68,7 @@ import {
 import numbersAr from "../features/numbers/ar.json" with { type: "json" }
 import numbersEn from "../features/numbers/en.json" with { type: "json" }
 import { ClinicNumbersPage } from "../features/numbers/page.tsx"
+import { RegisterOwnerPage } from "../features/register/page.tsx"
 import { apiRequest, type ResponseSchema } from "../lib/client.ts"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
@@ -385,6 +386,16 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
       />
     ),
   })
+  // Nothing public links here: the owner gets the address with the setup code.
+  const registerRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/staff/register",
+    component: () => (
+      <Shell locale={documentLocale()} section="account" layout="page">
+        <RegisterOwnerPage locale={documentLocale()} />
+      </Shell>
+    ),
+  })
   const acceptInviteRoute = createRoute({
     getParentRoute: () => root,
     path: "/staff/accept-invite",
@@ -419,6 +430,7 @@ export function buildAdministrationRoutes(root: AnyRoute): readonly AnyRoute[] {
     hoursRoute,
     staffRoute,
     auditRoute,
+    registerRoute,
     acceptInviteRoute,
     resetPasswordRoute,
     ownPasswordRoute,
