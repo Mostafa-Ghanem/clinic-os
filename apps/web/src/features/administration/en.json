@@ -35,5 +35,6 @@
   "settings.empty": "Nothing here yet",
   "settings.denied": "This screen is for the owner only",
   "settings.retry": "Try again",
-  "settings.invalid": "Check the entered values"
+  "settings.invalid": "Check the entered values",
+  "settings.index": "Settings sections"
 }

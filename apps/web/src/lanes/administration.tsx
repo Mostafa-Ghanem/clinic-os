@@ -266,7 +266,7 @@ function ClinicRoute({
   const params = useParams({ strict: false })
   const clinicId = params.clinicId
   return (
-    <Shell locale={documentLocale()} section="doctor">
+    <Shell locale={documentLocale()} section="doctor" layout="page">
       <ClinicSession
         locale={documentLocale()}
         renderSelectedClinic={(membership) =>

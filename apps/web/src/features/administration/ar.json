@@ -35,5 +35,6 @@
   "settings.empty": "لا توجد بيانات بعد",
   "settings.denied": "هذه الشاشة للمالك فقط",
   "settings.retry": "إعادة المحاولة",
-  "settings.invalid": "تحقق من القيم المدخلة"
+  "settings.invalid": "تحقق من القيم المدخلة",
+  "settings.index": "أقسام الإعدادات"
 }
