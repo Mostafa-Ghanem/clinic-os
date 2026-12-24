@@ -6,6 +6,7 @@ import type {
   PaymentCreate,
   PaymentDto,
 } from "@clinic-os/shared/billing"
+import { Choice } from "@clinic-os/ui/choice"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useEffect, useReducer, useState } from "react"
@@ -27,6 +28,7 @@ import {
   defaultMintKey,
   type IntentKey,
   nextIntentKey,
+  PaymentLabel,
   type PrintWindow,
   parseAmount,
   Receipt,
@@ -244,13 +246,13 @@ export function QuickPay({
 
   return (
     <div
-      className="mx-auto max-w-4xl space-y-6 p-6 text-start"
+      className="mx-auto max-w-2xl space-y-4 text-start"
       lang={locale}
       dir={direction(locale)}
     >
-      <h1 className="text-2xl font-semibold text-slate-900">{t("title")}</h1>
+      <h1 className="text-[1.75rem] font-semibold">{t("title")}</h1>
       {picked === null ? (
-        <section className="space-y-4">
+        <section className="space-y-4 rounded-xl border border-line bg-surface p-4">
           <h2 className="text-lg font-semibold">{t("choosePatient")}</h2>
           <form onSubmit={search} className="flex flex-wrap items-end gap-2">
             <Input
@@ -322,7 +324,7 @@ type PatientProps = {
   readonly printWindow: PrintWindow
 }
 
-function QuickPayPatient({
+export function QuickPayPatient({
   locale,
   clinicId,
   patientId,
@@ -442,12 +444,12 @@ function QuickPayPatient({
 
       <form
         onSubmit={submit}
-        className="grid gap-4 border-t border-slate-200 pt-6 sm:grid-cols-2"
+        className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2"
         lang={locale}
         dir={direction(locale)}
       >
         <h3 className="text-lg font-semibold sm:col-span-2">{b("payment")}</h3>
-        <p className="text-sm text-slate-600 sm:col-span-2">{t("onAccount")}</p>
+        <p className="text-sm text-muted sm:col-span-2">{t("onAccount")}</p>
         <Select
           label={b("branch")}
           chooseLabel={base("ui.choose")}
@@ -461,19 +463,19 @@ function QuickPayPatient({
             onChange()
           }}
         />
-        <Select
-          label={b("method")}
-          options={(
-            ["cash", "card", "transfer", "wallet", "instapay"] as const
-          ).map((method) => ({ value: method, label: b(method) }))}
-          value={draft.method}
-          onChange={(event) => {
-            controller.edit({
-              method: event.target.value as PaymentMethod,
-            })
-            onChange()
-          }}
-        />
+        <div className="sm:col-span-2">
+          <Choice
+            legend={b("method")}
+            options={(
+              ["cash", "card", "transfer", "wallet", "instapay"] as const
+            ).map((method) => ({ value: method, label: b(method) }))}
+            value={draft.method}
+            onChange={(method) => {
+              controller.edit({ method: method as PaymentMethod })
+              onChange()
+            }}
+          />
+        </div>
         <Select
           label={t("unpaid")}
           chooseLabel={t("onAccount")}
@@ -509,7 +511,7 @@ function QuickPayPatient({
         {isCash && draft.branchId !== "" && boxQuery.data === null ? (
           <p role="status" className="sm:col-span-2">
             <a
-              className="underline"
+              className="inline-flex min-h-11 items-center underline"
               href={`/reception/clinics/${clinicId}/cashbox`}
             >
               {b("openCashbox")}
@@ -517,18 +519,18 @@ function QuickPayPatient({
           </p>
         ) : null}
         {amountInvalid ? (
-          <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+          <p role="alert" className="text-sm text-danger sm:col-span-2">
             {b("invalidAmount")}
           </p>
         ) : null}
         {failure === null ? null : (
-          <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+          <p role="alert" className="text-sm text-danger sm:col-span-2">
             {billingErrorText(failure, locale)}
           </p>
         )}
         <div className="sm:col-span-2">
           <Button type="submit" disabled={!canSubmit}>
-            {b("payment")}
+            <PaymentLabel locale={locale} piastres={amountPiastres} />
           </Button>
         </div>
       </form>

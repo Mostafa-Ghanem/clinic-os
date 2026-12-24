@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "../../lib/client.ts"
 import { patchAppointment } from "./api.ts"
+import { cardActions } from "./reception/day-board.tsx"
 import { hasMoreMatches, ReceptionAppointments } from "./reception.tsx"
 import {
   canOfferReschedule,
@@ -70,8 +71,8 @@ function renderReception(role: Role, status: Appointment["status"]): string {
   const client = new QueryClient()
   client.setQueryData(["appointments", CLINIC, "options"], options())
   client.setQueryData(
-    ["appointments", CLINIC, "day", "2026-01-07", null, null, 1],
-    { data: [appointment(status)], page: 1, pageSize: 20, total: 1 },
+    ["appointments", CLINIC, "day", "board", "2026-01-07", null],
+    [appointment(status)],
   )
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
@@ -92,25 +93,22 @@ function jsonResponse(body: unknown, status: number): Response {
 }
 
 describe("reschedule and notes offers", () => {
-  it("offers تغيير الموعد on a booked row to a secretary", () => {
-    const markup = renderReception("secretary", "booked")
-
-    expect(markup).toContain(">تغيير الموعد</button>")
-    expect(markup).toContain(">ملاحظات الموعد</button>")
+  // Both now sit in the card's menu, which the server renders closed.
+  it("offers the card menu to a secretary and no menu to a doctor", () => {
+    expect(renderReception("secretary", "booked")).toContain(
+      'aria-haspopup="menu"',
+    )
+    const doctor = renderReception("doctor", "booked")
+    expect(doctor).not.toContain('aria-haspopup="menu"')
+    expect(doctor).not.toContain("تغيير الموعد")
+    expect(doctor).not.toContain("ملاحظات الموعد")
   })
 
-  it("does not offer تغيير الموعد on an arrived row but keeps notes", () => {
-    const markup = renderReception("secretary", "arrived")
-
-    expect(markup).not.toContain(">تغيير الموعد</button>")
-    expect(markup).toContain(">ملاحظات الموعد</button>")
-  })
-
-  it("shows a doctor neither action", () => {
-    const markup = renderReception("doctor", "booked")
-
-    expect(markup).not.toContain("تغيير الموعد")
-    expect(markup).not.toContain("ملاحظات الموعد")
+  it("lists change time on a booked card and only notes once arrived", () => {
+    expect(cardActions("booked", [])).toEqual(["reschedule", "notes"])
+    expect(cardActions("arrived", [])).toEqual(["notes"])
+    expect(cardActions("confirmed", [], true)).toContain("previsit")
+    expect(cardActions("arrived", [], true)).not.toContain("previsit")
   })
 
   it("allows reschedule only for booked and confirmed", () => {

@@ -1,6 +1,7 @@
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import { createRootRoute, createRouter } from "@tanstack/react-router"
 import { describe, expect, it } from "vitest"
+import { cardActions } from "../features/scheduling/reception/day-board.tsx"
 import { receptionDayKey } from "../features/scheduling/reception.tsx"
 import {
   APP_CLINIC,
@@ -41,19 +42,14 @@ function seededClient() {
     },
   })
   client.setQueryData(
-    receptionDayKey(APP_CLINIC, {
-      date: today,
-      branchId: null,
-      page: 1,
-      providerId: null,
-    }),
-    { data: [row], page: 1, pageSize: 20, total: 1 },
+    receptionDayKey(APP_CLINIC, { date: today, branchId: null }),
+    [row],
   )
   return client
 }
 
 describe("scheduling lane routes", () => {
-  it("registers the two reception screens under their final paths", () => {
+  it("registers the three reception screens under their final paths", () => {
     const root = createRootRoute()
     const router = createRouter({
       routeTree: root.addChildren(buildSchedulingRoutes(root)),
@@ -61,6 +57,7 @@ describe("scheduling lane routes", () => {
     for (const [path, url] of [
       [SCHEDULING_PATHS.reception, "/reception/clinics/c1/appointments"],
       [SCHEDULING_PATHS.waitingRoom, "/reception/clinics/c1/waiting-room"],
+      [SCHEDULING_PATHS.waitlist, "/reception/clinics/c1/waitlist"],
     ] as const) {
       expect(router.matchRoutes(url).map((match) => match.routeId)).toContain(
         path,
@@ -79,15 +76,22 @@ describe("scheduling lane routes", () => {
     expect(hrefs.filter((href) => !routeExists(href))).toEqual([])
   })
 
-  it("names row buttons as actions and puts cancel behind a dialog", async () => {
+  it("names card buttons as actions and keeps cancel out of reach", async () => {
     const markup = await renderApp(
       `/reception/clinics/${APP_CLINIC}/appointments`,
       seededClient(),
     )
-    expect(markup).toContain(">أكّد الموعد</button>")
     expect(markup).toContain(">سجّل الوصول</button>")
-    expect(markup).not.toContain(">ملغى</button>")
-    expect(markup).toMatch(/aria-haspopup="dialog"[^>]*>إلغاء الموعد</)
+    // Confirm and cancel sit in the card's menu; cancel then asks again.
+    expect(markup).toContain('aria-haspopup="menu"')
+    expect(markup).not.toContain("إلغاء الموعد")
+    expect(cardActions("booked", ["confirmed", "cancelled"])).toEqual([
+      "confirm",
+      "reschedule",
+      "notes",
+      "cancel",
+    ])
+    expect(markup.match(/<h1[ >]/g)).toHaveLength(1)
   })
 })
 
@@ -97,6 +101,7 @@ describe("scheduling lane navigation", () => {
     expect(links.map((link) => link.href)).toEqual([
       `/reception/clinics/${APP_CLINIC}/appointments`,
       `/reception/clinics/${APP_CLINIC}/waiting-room`,
+      `/reception/clinics/${APP_CLINIC}/waitlist`,
     ])
     expect(links.every((link) => link.shell === "reception")).toBe(true)
   })

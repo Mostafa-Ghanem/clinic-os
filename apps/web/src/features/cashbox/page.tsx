@@ -31,6 +31,7 @@ import {
   parseEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { focusAfterClose, focusHere } from "../scheduling/reception/focus.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
 
@@ -58,6 +59,11 @@ type StaffEntry = {
   readonly active: boolean
 }
 type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]
+
+// The drawer's controls appear only after the server answers and the list reloads.
+function focusDrawer(control: "opening" | "counted" | "close") {
+  focusAfterClose(`[data-drawer="${control}"]`)
+}
 
 export function canReadCashbox(role: Role): boolean {
   return hasPermission(role, "billing:read")
@@ -380,6 +386,7 @@ function CashboxScreen({
     onSuccess: () => {
       setOpeningText("")
       invalidateCashbox(queryClient, clinicId)
+      focusDrawer("counted")
     },
     onError: () => invalidateCashbox(queryClient, clinicId),
   })
@@ -415,6 +422,7 @@ function CashboxScreen({
       setCloseReview(false)
       setCountedText("")
       invalidateCashbox(queryClient, clinicId)
+      focusDrawer("opening")
     },
     onError: () => invalidateCashbox(queryClient, clinicId),
   })
@@ -437,7 +445,7 @@ function CashboxScreen({
   if (!access) {
     return (
       <div
-        className="mx-auto max-w-3xl p-6 text-start"
+        className="mx-auto max-w-3xl text-start"
         lang={locale}
         dir={direction(locale)}
       >
@@ -492,11 +500,11 @@ function CashboxScreen({
 
   return (
     <div
-      className="mx-auto max-w-4xl space-y-8 p-6 text-start"
+      className="mx-auto max-w-4xl space-y-4 text-start"
       lang={locale}
       dir={direction(locale)}
     >
-      <h1 className="text-2xl font-semibold text-slate-900">{t("title")}</h1>
+      <h1 className="text-[1.75rem] font-semibold">{t("title")}</h1>
 
       {profileQuery.isPending ? (
         <p role="status">{base("services.loading")}</p>
@@ -535,7 +543,10 @@ function CashboxScreen({
 
       {branchId === null ? null : (
         <>
-          <section className="space-y-4" aria-labelledby="own-drawer">
+          <section
+            className="space-y-4 rounded-xl border border-line bg-surface p-4"
+            aria-labelledby="own-drawer"
+          >
             <h2 id="own-drawer" className="text-lg font-semibold">
               {t("title")}
             </h2>
@@ -554,6 +565,7 @@ function CashboxScreen({
             ) : openBox === null ? (
               <form onSubmit={submitOpen} className="grid gap-4 sm:grid-cols-2">
                 <Input
+                  data-drawer="opening"
                   label={t("opening")}
                   inputMode="decimal"
                   value={openingText}
@@ -570,18 +582,12 @@ function CashboxScreen({
                   </Button>
                 </div>
                 {openingText.trim() !== "" && openingPiastres === null ? (
-                  <p
-                    role="alert"
-                    className="text-sm text-red-700 sm:col-span-2"
-                  >
+                  <p role="alert" className="text-sm text-danger sm:col-span-2">
                     {t("invalidAmount")}
                   </p>
                 ) : null}
                 {open.isError ? (
-                  <p
-                    role="alert"
-                    className="text-sm text-red-700 sm:col-span-2"
-                  >
+                  <p role="alert" className="text-sm text-danger sm:col-span-2">
                     {base(cashboxErrorKey(open.error))}
                   </p>
                 ) : null}
@@ -589,20 +595,30 @@ function CashboxScreen({
             ) : (
               <dl className="grid gap-4 sm:grid-cols-4">
                 <div>
-                  <dt className="text-sm text-slate-600">{t("status")}</dt>
+                  <dt className="text-sm text-muted">{t("status")}</dt>
                   <dd>{t("statusOpen")}</dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-slate-600">{t("opening")}</dt>
-                  <dd dir="ltr">{signed(openBox.openingPiastres, locale)}</dd>
+                  <dt className="text-sm text-muted">{t("opening")}</dt>
+                  <dd>
+                    <bdi dir="ltr">
+                      {signed(openBox.openingPiastres, locale)}
+                    </bdi>
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-slate-600">{t("expected")}</dt>
-                  <dd dir="ltr">{signed(openBox.expectedPiastres, locale)}</dd>
+                  <dt className="text-sm text-muted">{t("expected")}</dt>
+                  <dd>
+                    <bdi dir="ltr">
+                      {signed(openBox.expectedPiastres, locale)}
+                    </bdi>
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-sm text-slate-600">{t("counted")}</dt>
-                  <dd dir="ltr">—</dd>
+                  <dt className="text-sm text-muted">{t("counted")}</dt>
+                  <dd>
+                    <bdi dir="ltr">—</bdi>
+                  </dd>
                 </div>
               </dl>
             )}
@@ -646,18 +662,12 @@ function CashboxScreen({
                 />
                 {expenseAmount.trim() !== "" &&
                 (expensePiastres === null || expensePiastres <= 0) ? (
-                  <p
-                    role="alert"
-                    className="text-sm text-red-700 sm:col-span-2"
-                  >
+                  <p role="alert" className="text-sm text-danger sm:col-span-2">
                     {t("invalidAmount")}
                   </p>
                 ) : null}
                 {expense.isError ? (
-                  <p
-                    role="alert"
-                    className="text-sm text-red-700 sm:col-span-2"
-                  >
+                  <p role="alert" className="text-sm text-danger sm:col-span-2">
                     {base(cashboxErrorKey(expense.error))}
                   </p>
                 ) : null}
@@ -677,7 +687,7 @@ function CashboxScreen({
             )}
 
             {openBox === null || !canAct ? null : closeReview ? (
-              <div className="space-y-2 rounded-md border border-slate-200 p-3">
+              <div className="space-y-2 rounded-lg border border-line p-3">
                 <p role="status">
                   {t("counted")}:{" "}
                   <span dir="ltr">
@@ -697,8 +707,12 @@ function CashboxScreen({
                     {t("confirm")}
                   </Button>
                   <Button
+                    ref={focusHere}
                     variant="secondary"
-                    onClick={() => setCloseReview(false)}
+                    onClick={() => {
+                      setCloseReview(false)
+                      focusDrawer("close")
+                    }}
                   >
                     {t("cancel")}
                   </Button>
@@ -707,6 +721,7 @@ function CashboxScreen({
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
+                  data-drawer="counted"
                   label={t("counted")}
                   inputMode="decimal"
                   value={countedText}
@@ -714,6 +729,7 @@ function CashboxScreen({
                 />
                 <div className="sm:col-span-2">
                   <Button
+                    data-drawer="close"
                     variant="secondary"
                     disabled={countedPiastres === null}
                     onClick={() => setCloseReview(true)}
@@ -722,17 +738,14 @@ function CashboxScreen({
                   </Button>
                 </div>
                 {countedText.trim() !== "" && countedPiastres === null ? (
-                  <p
-                    role="alert"
-                    className="text-sm text-red-700 sm:col-span-2"
-                  >
+                  <p role="alert" className="text-sm text-danger sm:col-span-2">
                     {t("invalidAmount")}
                   </p>
                 ) : null}
               </div>
             )}
             {close.isError ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-danger">
                 {base(cashboxErrorKey(close.error))}
               </p>
             ) : null}
@@ -740,27 +753,31 @@ function CashboxScreen({
               <div role="status" className="space-y-2">
                 <dl className="grid gap-4 sm:grid-cols-4">
                   <div>
-                    <dt className="text-sm text-slate-600">{t("expected")}</dt>
-                    <dd dir="ltr">
-                      {signed(closedNow.expectedPiastres, locale)}
+                    <dt className="text-sm text-muted">{t("expected")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(closedNow.expectedPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-slate-600">{t("counted")}</dt>
-                    <dd dir="ltr">
-                      {closedNow.countedPiastres === null
-                        ? "—"
-                        : signed(closedNow.countedPiastres, locale)}
+                    <dt className="text-sm text-muted">{t("counted")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {closedNow.countedPiastres === null
+                          ? "—"
+                          : signed(closedNow.countedPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-slate-600">
-                      {t("difference")}
-                    </dt>
-                    <dd dir="ltr">
-                      {closedNow.differencePiastres === null
-                        ? "—"
-                        : signed(closedNow.differencePiastres, locale)}
+                    <dt className="text-sm text-muted">{t("difference")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {closedNow.differencePiastres === null
+                          ? "—"
+                          : signed(closedNow.differencePiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                 </dl>
@@ -768,7 +785,10 @@ function CashboxScreen({
             )}
           </section>
 
-          <section className="space-y-4" aria-labelledby="daily-report">
+          <section
+            className="space-y-4 rounded-xl border border-line bg-surface p-4"
+            aria-labelledby="daily-report"
+          >
             <h2 id="daily-report" className="text-lg font-semibold">
               {t("report")}
             </h2>
@@ -790,228 +810,223 @@ function CashboxScreen({
               <>
                 <dl className="grid gap-4 sm:grid-cols-3">
                   <div>
-                    <dt className="text-sm text-slate-600">
-                      {t("cashPayments")}
-                    </dt>
-                    <dd dir="ltr">
-                      {signed(report.cashPaymentPiastres, locale)}
+                    <dt className="text-sm text-muted">{t("cashPayments")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.cashPaymentPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-slate-600">
-                      {t("cashRefunds")}
-                    </dt>
-                    <dd dir="ltr">
-                      {signed(report.cashRefundPiastres, locale)}
+                    <dt className="text-sm text-muted">{t("cashRefunds")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.cashRefundPiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-slate-600">{t("expenses")}</dt>
-                    <dd dir="ltr">{signed(report.expensePiastres, locale)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-slate-600">{t("net")}</dt>
-                    <dd dir="ltr">
-                      {signed(report.netCashMovementPiastres, locale)}
+                    <dt className="text-sm text-muted">{t("expenses")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.expensePiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-slate-600">{t("opened")}</dt>
-                    <dd dir="ltr">{report.openedCount}</dd>
+                    <dt className="text-sm text-muted">{t("net")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.netCashMovementPiastres, locale)}
+                      </bdi>
+                    </dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-slate-600">{t("closed")}</dt>
-                    <dd dir="ltr">{report.closedCount}</dd>
+                    <dt className="text-sm text-muted">{t("opened")}</dt>
+                    <dd>
+                      <bdi dir="ltr">{report.openedCount}</bdi>
+                    </dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-slate-600">
-                      {t("difference")}
-                    </dt>
-                    <dd dir="ltr">
-                      {signed(report.closedDifferencePiastres, locale)}
+                    <dt className="text-sm text-muted">{t("closed")}</dt>
+                    <dd>
+                      <bdi dir="ltr">{report.closedCount}</bdi>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted">{t("difference")}</dt>
+                    <dd>
+                      <bdi dir="ltr">
+                        {signed(report.closedDifferencePiastres, locale)}
+                      </bdi>
                     </dd>
                   </div>
                 </dl>
-                <table className="w-full border-collapse text-sm">
-                  <caption className="text-start font-medium">
-                    {t("nonCash")}
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th scope="col" className="py-2 text-start">
-                        {t("category")}
-                      </th>
-                      <th scope="col" className="py-2 text-start">
-                        {t("payments")}
-                      </th>
-                      <th scope="col" className="py-2 text-start">
-                        {t("refunds")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.nonCash.map((row) => (
-                      <tr
-                        key={row.method}
-                        className="border-b border-slate-100"
-                      >
-                        <td className="py-2">{t(row.method)}</td>
-                        <td className="py-2" dir="ltr">
+                <h3 className="font-semibold">{t("nonCash")}</h3>
+                <ul className="space-y-2">
+                  {report.nonCash.map((row) => (
+                    <li
+                      key={row.method}
+                      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line py-2"
+                    >
+                      <span className="font-semibold">{t(row.method)}</span>
+                      <span>
+                        {t("payments")}:{" "}
+                        <bdi dir="ltr">
                           {signed(row.paymentPiastres, locale)}
-                        </td>
-                        <td className="py-2" dir="ltr">
+                        </bdi>
+                      </span>
+                      <span>
+                        {t("refunds")}:{" "}
+                        <bdi dir="ltr">
                           {signed(row.refundPiastres, locale)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </bdi>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </>
             )}
           </section>
 
           {report === undefined ? null : (
-            <section className="space-y-4" aria-labelledby="drawers">
+            <section
+              className="space-y-4 rounded-xl border border-line bg-surface p-4"
+              aria-labelledby="drawers"
+            >
               <h2 id="drawers" className="text-lg font-semibold">
                 {t("drawers")}
               </h2>
               {report.drawers.length === 0 ? (
                 <p role="status">{base("ui.noRows")}</p>
               ) : (
-                <table className="w-full border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th scope="col" className="py-2 text-start">
-                        {t("staff")}
-                      </th>
-                      <th scope="col" className="py-2 text-start">
-                        {t("expected")}
-                      </th>
-                      <th scope="col" className="py-2 text-start">
-                        {t("counted")}
-                      </th>
-                      <th scope="col" className="py-2 text-start">
-                        {t("difference")}
-                      </th>
-                      <th scope="col" className="py-2 text-start" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.drawers.map((drawer) => (
-                      <tr
-                        key={drawer.id}
-                        className="border-b border-slate-100 align-top"
-                      >
-                        <td className="py-2">
-                          {staffNameOf(staff, drawer.userId, t("unknownStaff"))}{" "}
-                          <span className="text-slate-600">
-                            {drawer.closedAt === null
-                              ? t("statusOpen")
-                              : t("statusClosed")}
-                          </span>
-                        </td>
-                        <td className="py-2" dir="ltr">
-                          {signed(drawer.expectedPiastres, locale)}
-                        </td>
-                        <td className="py-2" dir="ltr">
-                          {drawer.countedPiastres === null
-                            ? "—"
-                            : signed(drawer.countedPiastres, locale)}
-                        </td>
-                        <td className="py-2" dir="ltr">
-                          {drawer.differencePiastres === null
-                            ? "—"
-                            : signed(drawer.differencePiastres, locale)}
-                        </td>
-                        <td className="py-2">
-                          {closeOtherVisible(
-                            role ?? "owner",
-                            drawer,
-                            openBox,
-                          ) && closingOther !== drawer.id ? (
-                            <Button
-                              variant="secondary"
-                              onClick={() => setClosingOther(drawer.id)}
-                            >
-                              {t("closeOther")}
-                            </Button>
-                          ) : null}
-                          {closingOther === drawer.id && isOwner ? (
-                            <form
-                              className="space-y-2"
-                              onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                                event.preventDefault()
-                                if (
-                                  otherCountedPiastres === null ||
-                                  !otherConfirmed ||
-                                  closeOther.isPending
-                                )
-                                  return
-                                closeOther.mutate({
-                                  cashboxId: drawer.id,
-                                  countedPiastres: otherCountedPiastres,
-                                })
-                              }}
-                            >
-                              <Input
-                                label={t("counted")}
-                                inputMode="decimal"
-                                value={otherCounted}
+                <ul className="space-y-2">
+                  {report.drawers.map((drawer) => (
+                    <li
+                      key={drawer.id}
+                      className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-b border-line py-2"
+                    >
+                      <p className="font-semibold">
+                        {staffNameOf(staff, drawer.userId, t("unknownStaff"))}{" "}
+                        <span className="font-normal text-muted">
+                          {drawer.closedAt === null
+                            ? t("statusOpen")
+                            : t("statusClosed")}
+                        </span>
+                      </p>
+                      <dl className="flex flex-wrap gap-x-6">
+                        <div>
+                          <dt className="text-sm text-muted">
+                            {t("expected")}
+                          </dt>
+                          <dd>
+                            <bdi dir="ltr">
+                              {signed(drawer.expectedPiastres, locale)}
+                            </bdi>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-sm text-muted">{t("counted")}</dt>
+                          <dd>
+                            <bdi dir="ltr">
+                              {drawer.countedPiastres === null
+                                ? "—"
+                                : signed(drawer.countedPiastres, locale)}
+                            </bdi>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-sm text-muted">
+                            {t("difference")}
+                          </dt>
+                          <dd>
+                            <bdi dir="ltr">
+                              {drawer.differencePiastres === null
+                                ? "—"
+                                : signed(drawer.differencePiastres, locale)}
+                            </bdi>
+                          </dd>
+                        </div>
+                      </dl>
+                      <div>
+                        {closeOtherVisible(role ?? "owner", drawer, openBox) &&
+                        closingOther !== drawer.id ? (
+                          <Button
+                            variant="secondary"
+                            onClick={() => setClosingOther(drawer.id)}
+                          >
+                            {t("closeOther")}
+                          </Button>
+                        ) : null}
+                        {closingOther === drawer.id && isOwner ? (
+                          <form
+                            className="space-y-2"
+                            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                              event.preventDefault()
+                              if (
+                                otherCountedPiastres === null ||
+                                !otherConfirmed ||
+                                closeOther.isPending
+                              )
+                                return
+                              closeOther.mutate({
+                                cashboxId: drawer.id,
+                                countedPiastres: otherCountedPiastres,
+                              })
+                            }}
+                          >
+                            <Input
+                              label={t("counted")}
+                              inputMode="decimal"
+                              value={otherCounted}
+                              onChange={(event) =>
+                                setOtherCounted(event.target.value)
+                              }
+                            />
+                            <label className="flex min-h-11 items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={otherConfirmed}
                                 onChange={(event) =>
-                                  setOtherCounted(event.target.value)
+                                  setOtherConfirmed(event.target.checked)
                                 }
                               />
-                              <label className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={otherConfirmed}
-                                  onChange={(event) =>
-                                    setOtherConfirmed(event.target.checked)
-                                  }
-                                />
-                                <span>
-                                  {t("confirmOwner")}:{" "}
-                                  {staffNameOf(
-                                    staff,
-                                    drawer.userId,
-                                    t("unknownStaff"),
-                                  )}
-                                </span>
-                              </label>
-                              {otherCounted.trim() !== "" &&
-                              otherCountedPiastres === null ? (
-                                <p
-                                  role="alert"
-                                  className="text-sm text-red-700"
-                                >
-                                  {t("invalidAmount")}
-                                </p>
-                              ) : null}
-                              {closeOther.isError ? (
-                                <p
-                                  role="alert"
-                                  className="text-sm text-red-700"
-                                >
-                                  {base(cashboxErrorKey(closeOther.error))}
-                                </p>
-                              ) : null}
-                              <Button
-                                type="submit"
-                                disabled={
-                                  otherCountedPiastres === null ||
-                                  !otherConfirmed ||
-                                  closeOther.isPending
-                                }
-                              >
-                                {t("close")}
-                              </Button>
-                            </form>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                              <span>
+                                {t("confirmOwner")}:{" "}
+                                {staffNameOf(
+                                  staff,
+                                  drawer.userId,
+                                  t("unknownStaff"),
+                                )}
+                              </span>
+                            </label>
+                            {otherCounted.trim() !== "" &&
+                            otherCountedPiastres === null ? (
+                              <p role="alert" className="text-sm text-danger">
+                                {t("invalidAmount")}
+                              </p>
+                            ) : null}
+                            {closeOther.isError ? (
+                              <p role="alert" className="text-sm text-danger">
+                                {base(cashboxErrorKey(closeOther.error))}
+                              </p>
+                            ) : null}
+                            <Button
+                              type="submit"
+                              disabled={
+                                otherCountedPiastres === null ||
+                                !otherConfirmed ||
+                                closeOther.isPending
+                              }
+                            >
+                              {t("close")}
+                            </Button>
+                          </form>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               )}
             </section>
           )}

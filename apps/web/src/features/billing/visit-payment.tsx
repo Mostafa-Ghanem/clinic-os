@@ -1,0 +1,277 @@
+import type { Locale, TranslationKey } from "@clinic-os/i18n"
+import { featureTranslator, translate } from "@clinic-os/i18n"
+import type { Appointment } from "@clinic-os/shared/appointments"
+import type { Ledger } from "@clinic-os/shared/billing"
+import type { Role } from "@clinic-os/shared/permissions"
+import { Button } from "@clinic-os/ui/controls"
+import { Dialog } from "@clinic-os/ui/overlays"
+import { ErrorState, Loading } from "@clinic-os/ui/states"
+import { Tag } from "@clinic-os/ui/tag"
+import { useQuery } from "@tanstack/react-query"
+import { useEffect, useReducer, useRef, useState } from "react"
+import { formatEgp } from "../../lib/client.ts"
+import { focusCard } from "../scheduling/reception/focus.ts"
+import { createPayment, getLedger } from "./api.ts"
+import arMessages from "./ar.json" with { type: "json" }
+import enMessages from "./en.json" with { type: "json" }
+import {
+  billingErrorKey,
+  ChargeForm,
+  canReadBilling,
+  canWriteBilling,
+  defaultMintKey,
+  piastresToInput,
+} from "./page.tsx"
+import {
+  createQuickPayController,
+  type QuickPayController,
+  QuickPayPatient,
+} from "./quick-pay.tsx"
+
+const billingT = featureTranslator(arMessages, enMessages)
+type Key = keyof typeof arMessages
+
+// How many finished patients' ledgers are read at once.
+export const LEDGERS_AT_ONCE = 3
+
+export function createLimiter(max: number) {
+  let running = 0
+  const queue: (() => void)[] = []
+  return async function run<T>(task: () => Promise<T>): Promise<T> {
+    if (running >= max) await new Promise<void>((go) => queue.push(go))
+    else running += 1
+    try {
+      return await task()
+    } finally {
+      const next = queue.shift()
+      if (next === undefined) running -= 1
+      else next()
+    }
+  }
+}
+
+const limit = createLimiter(LEDGERS_AT_ONCE)
+
+export type VisitDue =
+  | {
+      readonly state: "due"
+      readonly piastres: number
+      // The first unpaid charge of the visit, and what it still needs.
+      readonly chargeId: string
+      readonly chargePiastres: number
+    }
+  | { readonly state: "paid" }
+  // No fee recorded for this visit, or not on the newest page of the ledger.
+  | { readonly state: "noCharge" | "unknown" }
+
+export function visitDue(ledger: Ledger, appointmentId: string): VisitDue {
+  const charges = ledger.charges.filter(
+    (charge) => charge.appointmentId === appointmentId && !charge.voided,
+  )
+  if (charges.length === 0) {
+    return ledger.charges.length >= ledger.pageSize
+      ? { state: "unknown" }
+      : { state: "noCharge" }
+  }
+  const unpaid = charges.find((charge) => charge.outstandingPiastres > 0)
+  const outstanding = charges.reduce(
+    (sum, charge) => sum + charge.outstandingPiastres,
+    0,
+  )
+  // Money paid on account also covers the visit.
+  const piastres = Math.min(outstanding, Math.max(ledger.balancePiastres, 0))
+  if (unpaid === undefined || piastres === 0) return { state: "paid" }
+  return {
+    state: "due",
+    piastres,
+    chargeId: unpaid.id,
+    chargePiastres: Math.min(unpaid.outstandingPiastres, piastres),
+  }
+}
+
+// The same cache entry as page 1 of the patient's billing page.
+function useLedger(clinicId: string, patientId: string) {
+  return useQuery({
+    queryKey: ["billing", clinicId, "ledger", patientId, 1],
+    queryFn: ({ signal }) =>
+      limit(() => getLedger(clinicId, patientId, 1, signal)),
+  })
+}
+
+type CardProps = {
+  readonly locale: Locale
+  readonly clinicId: string
+  readonly appointment: Appointment
+}
+
+// Never says "paid" until the ledger has answered.
+export function VisitDueTag({ locale, clinicId, appointment }: CardProps) {
+  const t = (key: Key) => billingT(locale, key)
+  const ledger = useLedger(clinicId, appointment.patientId)
+  if (ledger.isPending) return <Tag>{t("loadingDue")}</Tag>
+  if (ledger.isError) return <Tag tone="danger">{t("dueFailed")}</Tag>
+  const due = visitDue(ledger.data, appointment.id)
+  if (due.state === "paid") return <Tag tone="good">{t("paid")}</Tag>
+  if (due.state === "due") {
+    return (
+      <Tag tone="waiting">
+        {t("due")} <bdi dir="ltr">{formatEgp(due.piastres, locale)}</bdi>
+      </Tag>
+    )
+  }
+  return <Tag>{t(due.state === "noCharge" ? "noFee" : "seeLedger")}</Tag>
+}
+
+function VisitDueAction({
+  locale,
+  clinicId,
+  appointment,
+  onCollect,
+}: CardProps & { readonly onCollect: () => void }) {
+  const t = (key: Key) => billingT(locale, key)
+  const ledger = useLedger(clinicId, appointment.patientId)
+  if (ledger.isPending) return null
+  if (ledger.isError) {
+    return (
+      <Button variant="secondary" onClick={() => void ledger.refetch()}>
+        {t("retry")}
+      </Button>
+    )
+  }
+  const { state } = visitDue(ledger.data, appointment.id)
+  return state === "due" || state === "noCharge" ? (
+    <Button onClick={onCollect}>{t("collect")}</Button>
+  ) : null
+}
+
+// The fee first, when the visit has none; then the same payment as quick pay.
+function VisitPayment({
+  locale,
+  clinicId,
+  appointment,
+  controller,
+}: CardProps & { readonly controller: QuickPayController }) {
+  const t = (key: Key) => billingT(locale, key)
+  const base = (key: TranslationKey) => translate(locale, key)
+  const ledger = useLedger(clinicId, appointment.patientId)
+  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  const filled = useRef(false)
+  const due =
+    ledger.data === undefined
+      ? undefined
+      : visitDue(ledger.data, appointment.id)
+  const chargeId = due?.state === "due" ? due.chargeId : null
+  const amount = due?.state === "due" ? due.chargePiastres : 0
+
+  // Offers what the visit still needs, once, and never over typed text.
+  useEffect(() => {
+    if (filled.current || chargeId === null) return
+    filled.current = true
+    if (controller.draft().amount !== "") return
+    controller.edit({ chargeId, amount: piastresToInput(amount) })
+    rerender()
+  }, [chargeId, amount, controller])
+
+  if (ledger.isPending) {
+    return <Loading label={base("services.loading")} />
+  }
+  if (ledger.isError) {
+    return (
+      <ErrorState
+        title={t("dueFailed")}
+        detail={base(billingErrorKey(ledger.error))}
+        retryLabel={t("retry")}
+        onRetry={() => void ledger.refetch()}
+      />
+    )
+  }
+  return (
+    <div className="space-y-4">
+      {due?.state === "noCharge" ? (
+        <ChargeForm
+          locale={locale}
+          clinicId={clinicId}
+          patientId={appointment.patientId}
+          mintKey={defaultMintKey}
+          appointmentId={appointment.id}
+          initialServiceId={appointment.serviceId}
+          onSaved={() => undefined}
+        />
+      ) : null}
+      {due?.state === "noCharge" && ledger.data.balancePiastres <= 0 ? null : (
+        <QuickPayPatient
+          locale={locale}
+          clinicId={clinicId}
+          patientId={appointment.patientId}
+          controller={controller}
+          onChange={rerender}
+          printWindow={{ print: () => globalThis.print() }}
+        />
+      )}
+    </div>
+  )
+}
+
+// What a finished visit's card shows, and the dialog that collects it. A role
+// that cannot read billing gets neither, and sends no billing request.
+export function useVisitPayments(locale: Locale, clinicId: string, role: Role) {
+  const [open, setOpen] = useState<Appointment | null>(null)
+  // One controller per visit, so a retry after closing keeps its request key.
+  const controllers = useRef(new Map<string, QuickPayController>())
+
+  function controllerFor(appointment: Appointment): QuickPayController {
+    const existing = controllers.current.get(appointment.id)
+    if (existing !== undefined) return existing
+    const controller = createQuickPayController({
+      clinicId,
+      patientId: appointment.patientId,
+      post: createPayment,
+      mintKey: defaultMintKey,
+    })
+    controller.edit({ branchId: appointment.branchId })
+    controllers.current.set(appointment.id, controller)
+    return controller
+  }
+
+  if (!canReadBilling(role)) return { doneExtra: undefined, dialog: null }
+  const canCollect = canWriteBilling(role)
+  return {
+    doneExtra: (appointment: Appointment) => ({
+      tags: (
+        <VisitDueTag
+          locale={locale}
+          clinicId={clinicId}
+          appointment={appointment}
+        />
+      ),
+      action: canCollect ? (
+        <VisitDueAction
+          locale={locale}
+          clinicId={clinicId}
+          appointment={appointment}
+          onCollect={() => setOpen(appointment)}
+        />
+      ) : undefined,
+    }),
+    dialog:
+      open === null ? null : (
+        <Dialog
+          open
+          onOpenChange={() => {
+            setOpen(null)
+            focusCard(open.id)
+          }}
+          title={`${billingT(locale, "collect")}: ${open.patientName}`}
+          description={billingT(locale, "collectHint")}
+          closeLabel={translate(locale, "ui.close")}
+        >
+          <VisitPayment
+            locale={locale}
+            clinicId={clinicId}
+            appointment={open}
+            controller={controllerFor(open)}
+          />
+        </Dialog>
+      ),
+  }
+}

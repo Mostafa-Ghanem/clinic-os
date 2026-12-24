@@ -19,6 +19,7 @@ import {
   nextIntentKey,
   PatientBilling,
   PaymentForm,
+  PaymentLabel,
   parseAmount,
   patientBillingKey,
   piastresToInput,
@@ -197,6 +198,23 @@ describe("outstanding and request keys", () => {
     const changed = nextIntentKey(retry, '{"amount":2000}', mint)
     expect(retry.key).toBe(first.key)
     expect(changed.key).not.toBe(first.key)
+  })
+})
+
+describe("payment button", () => {
+  it.each([
+    ["ar", "تسجيل دفعة بمبلغ", "تسجيل دفعة"],
+    ["en", "Record payment of", "Record payment"],
+  ] as const)("names the action and the amount in %s", (locale, of, bare) => {
+    const withAmount = renderToStaticMarkup(
+      <PaymentLabel locale={locale} piastres={15_000} />,
+    )
+    expect(withAmount).toBe(
+      `${of}<bdi dir="ltr">${formatEgp(15_000, locale)}</bdi>`,
+    )
+    expect(
+      renderToStaticMarkup(<PaymentLabel locale={locale} piastres={null} />),
+    ).toBe(bare)
   })
 })
 

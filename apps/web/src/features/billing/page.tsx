@@ -10,6 +10,7 @@ import type {
 } from "@clinic-os/shared/billing"
 import { hasPermission, type Role } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { Tag } from "@clinic-os/ui/tag"
 import {
   type QueryClient,
   useMutation,
@@ -23,6 +24,11 @@ import {
   formatEgp,
   parseEgp,
 } from "../../lib/client.ts"
+import {
+  focusAfterClose,
+  focusFirstField,
+  focusHere,
+} from "../scheduling/reception/focus.ts"
 import {
   createCharge,
   createPayment,
@@ -162,7 +168,7 @@ export function ReceiptPrint({
         }
       `}</style>
       <section
-        className="receipt mx-auto max-w-sm space-y-3 border border-slate-300 p-4 text-start print:border-0 print:p-0"
+        className="receipt mx-auto max-w-sm space-y-3 border border-line bg-surface p-4 text-start print:border-0 print:p-0"
         lang={locale}
         dir={direction(locale)}
       >
@@ -284,7 +290,7 @@ function FailureNotice({
   readonly error: unknown
 }) {
   return (
-    <p role="alert" className="text-sm text-red-700">
+    <p role="alert" className="text-sm text-danger">
       {billingErrorText(error, locale)}
     </p>
   )
@@ -296,11 +302,18 @@ export function ChargeForm({
   patientId,
   mintKey,
   onSaved,
-}: FormCommon & { readonly onSaved: () => void }) {
+  appointmentId = null,
+  initialServiceId = "",
+}: FormCommon & {
+  readonly onSaved: () => void
+  // Set when the fee belongs to one visit.
+  readonly appointmentId?: string | null | undefined
+  readonly initialServiceId?: string | undefined
+}) {
   const queryClient = useQueryClient()
   const t = (key: BillingKey) => billingT(locale, key)
   const base = (key: TranslationKey) => translate(locale, key)
-  const [serviceId, setServiceId] = useState("")
+  const [serviceId, setServiceId] = useState(initialServiceId)
   const [discount, setDiscount] = useState("")
   const intent = useRef<IntentKey | null>(null)
   const inFlight = useRef(false)
@@ -322,7 +335,7 @@ export function ChargeForm({
   const save = useMutation({
     mutationFn: (body: {
       serviceId: string
-      appointmentId: null
+      appointmentId: string | null
       discountPiastres: number
       requestKey: string
     }) => createCharge(clinicId, patientId, body),
@@ -352,13 +365,14 @@ export function ChargeForm({
       return
     const signature = JSON.stringify({
       serviceId: service.id,
+      appointmentId,
       discountPiastres,
     })
     intent.current = nextIntentKey(intent.current, signature, mintKey)
     inFlight.current = true
     save.mutate({
       serviceId: service.id,
-      appointmentId: null,
+      appointmentId,
       discountPiastres,
       requestKey: intent.current.key,
     })
@@ -394,7 +408,7 @@ export function ChargeForm({
         )}
       </p>
       {discountPiastres === null || (service !== undefined && !discountOk) ? (
-        <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+        <p role="alert" className="text-sm text-danger sm:col-span-2">
           {service !== undefined && discountPiastres !== null
             ? t("discountTooHigh")
             : t("invalidAmount")}
@@ -561,7 +575,7 @@ export function PaymentForm({
       {isCash && branchId !== "" && boxQuery.data === null ? (
         <p role="status" className="sm:col-span-2">
           <a
-            className="underline"
+            className="inline-flex min-h-11 items-center underline"
             href={`/reception/clinics/${clinicId}/cashbox`}
           >
             {t("openCashbox")}
@@ -569,7 +583,7 @@ export function PaymentForm({
         </p>
       ) : null}
       {amount.trim() !== "" && amountPiastres === null ? (
-        <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+        <p role="alert" className="text-sm text-danger sm:col-span-2">
           {t("invalidAmount")}
         </p>
       ) : null}
@@ -580,10 +594,29 @@ export function PaymentForm({
       ) : null}
       <div className="sm:col-span-2">
         <Button type="submit" disabled={!canSubmit || save.isPending}>
-          {t("payment")}
+          <PaymentLabel locale={locale} piastres={amountPiastres} />
         </Button>
       </div>
     </form>
+  )
+}
+
+// The button that takes money says what it will record.
+export function PaymentLabel({
+  locale,
+  piastres,
+}: {
+  readonly locale: Locale
+  readonly piastres: number | null
+}) {
+  if (piastres === null || piastres <= 0) {
+    return billingT(locale, "recordPayment")
+  }
+  return (
+    <>
+      {billingT(locale, "recordPaymentOf")}
+      <bdi dir="ltr">{formatEgp(piastres, locale)}</bdi>
+    </>
   )
 }
 
@@ -674,6 +707,11 @@ export function CorrectionPanel({
     if (inFlight.current || reasonText === "") return
     if (target.kind === "refund" && !refundValid) return
     if (!refundReady) return
+    // Enter in the only field of the void form must not skip the review.
+    if (!reviewing) {
+      setReviewing(true)
+      return
+    }
     const signature = JSON.stringify({
       kind: target.kind,
       id: target.kind === "refund" ? target.payment.id : target.charge.id,
@@ -688,8 +726,9 @@ export function CorrectionPanel({
 
   return (
     <form
+      ref={focusFirstField}
       onSubmit={confirm}
-      className="space-y-2 rounded-md border border-slate-200 p-3"
+      className="space-y-3 rounded-xl border border-line bg-surface p-4"
     >
       {target.kind === "refund" ? (
         <Input
@@ -710,6 +749,18 @@ export function CorrectionPanel({
           setReviewing(false)
         }}
       />
+      {target.kind === "refund" &&
+      target.payment.method === "cash" &&
+      boxQuery.data === null ? (
+        <p role="status">
+          <a
+            className="inline-flex min-h-11 items-center underline"
+            href={`/reception/clinics/${clinicId}/cashbox`}
+          >
+            {t("openCashbox")}
+          </a>
+        </p>
+      ) : null}
       {reviewing ? (
         <p role="status" className="text-sm">
           {target.kind === "refund"
@@ -721,9 +772,22 @@ export function CorrectionPanel({
         <FailureNotice locale={locale} error={save.error} />
       ) : null}
       {reviewing ? (
-        <Button type="submit" disabled={save.isPending}>
-          {target.kind === "refund" ? t("confirmRefund") : t("confirmVoid")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            key="keep"
+            ref={focusHere}
+            variant="secondary"
+            onClick={(event) => {
+              event.currentTarget.form?.querySelector("input")?.focus()
+              setReviewing(false)
+            }}
+          >
+            {target.kind === "refund" ? t("keepPayment") : t("keepCharge")}
+          </Button>
+          <Button key="confirm" type="submit" disabled={save.isPending}>
+            {target.kind === "refund" ? t("confirmRefund") : t("confirmVoid")}
+          </Button>
+        </div>
       ) : (
         <Button
           type="button"
@@ -745,6 +809,24 @@ export function CorrectionPanel({
 // ---- page ----------------------------------------------------------------
 
 const PAGE_SIZE = 20
+
+// One labelled amount or number; digits read left to right.
+function Figure({
+  label,
+  children,
+}: {
+  readonly label: string
+  readonly children: string
+}) {
+  return (
+    <div>
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="font-semibold">
+        <bdi dir="ltr">{children}</bdi>
+      </dd>
+    </div>
+  )
+}
 
 // Typed amounts and request keys belong to one patient: a new patient remounts the screen.
 export function patientBillingKey(
@@ -819,87 +901,63 @@ function PatientBillingScreen({
       </h2>
       {ledger === undefined ? null : (
         <>
-          <table className="w-full border-collapse text-sm">
-            <caption className="text-start font-medium">{t("charge")}</caption>
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th scope="col" className="py-2 text-start">
-                  {t("amount")}
-                </th>
-                <th scope="col" className="py-2 text-start">
-                  {t("discount")}
-                </th>
-                <th scope="col" className="py-2 text-start">
-                  {t("net")}
-                </th>
-                {canCorrect ? <th scope="col" className="py-2" /> : null}
-              </tr>
-            </thead>
-            <tbody>
+          <section className="space-y-2">
+            <h3 className="font-semibold">{t("charge")}</h3>
+            <ul className="space-y-2">
               {ledger.charges.map((charge) => (
-                <tr key={charge.id} className="border-b border-slate-100">
-                  <td className="py-2" dir="ltr">
-                    {formatEgp(charge.amountPiastres, locale)}
-                  </td>
-                  <td className="py-2" dir="ltr">
-                    {formatEgp(charge.discountPiastres, locale)}
-                  </td>
-                  <td className="py-2" dir="ltr">
-                    {formatEgp(charge.netPiastres, locale)}
-                    {charge.voided ? ` · ${t("voided")}` : ""}
-                  </td>
-                  {canCorrect ? (
-                    <td className="py-2">
-                      {charge.voided ? null : (
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            setCorrection({ kind: "void", chargeId: charge.id })
-                          }
-                        >
-                          {t("void")}
-                        </Button>
-                      )}
-                    </td>
+                <li
+                  key={charge.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2"
+                >
+                  <dl className="flex flex-wrap gap-x-6 gap-y-1">
+                    <Figure label={t("amount")}>
+                      {formatEgp(charge.amountPiastres, locale)}
+                    </Figure>
+                    <Figure label={t("discount")}>
+                      {formatEgp(charge.discountPiastres, locale)}
+                    </Figure>
+                    <Figure label={t("net")}>
+                      {formatEgp(charge.netPiastres, locale)}
+                    </Figure>
+                  </dl>
+                  {charge.voided ? <Tag>{t("voided")}</Tag> : null}
+                  {canCorrect && !charge.voided ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        setCorrection({ kind: "void", chargeId: charge.id })
+                      }
+                    >
+                      {t("void")}
+                    </Button>
                   ) : null}
-                </tr>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+          </section>
 
-          <table className="w-full border-collapse text-sm">
-            <caption className="text-start font-medium">{t("payment")}</caption>
-            <thead>
-              <tr className="border-b border-slate-200">
-                <th scope="col" className="py-2 text-start">
-                  {t("method")}
-                </th>
-                <th scope="col" className="py-2 text-start">
-                  {t("amount")}
-                </th>
-                <th scope="col" className="py-2 text-start">
-                  {t("refunded")}
-                </th>
-                <th scope="col" className="py-2 text-start">
-                  {t("receiptNo")}
-                </th>
-                <th scope="col" className="py-2" />
-              </tr>
-            </thead>
-            <tbody>
+          <section className="space-y-2">
+            <h3 className="font-semibold">{t("payment")}</h3>
+            <ul className="space-y-2">
               {ledger.payments.map((payment) => (
-                <tr key={payment.id} className="border-b border-slate-100">
-                  <td className="py-2">{t(methodLabelKey(payment.method))}</td>
-                  <td className="py-2" dir="ltr">
-                    {formatEgp(payment.amountPiastres, locale)}
-                  </td>
-                  <td className="py-2" dir="ltr">
-                    {formatEgp(payment.refundedPiastres, locale)}
-                  </td>
-                  <td className="py-2" dir="ltr">
-                    {payment.receiptNo}
-                  </td>
-                  <td className="space-x-2 py-2">
+                <li
+                  key={payment.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-2"
+                >
+                  <dl className="flex flex-wrap gap-x-6 gap-y-1">
+                    <div>
+                      <dt className="text-sm text-muted">{t("method")}</dt>
+                      <dd>{t(methodLabelKey(payment.method))}</dd>
+                    </div>
+                    <Figure label={t("amount")}>
+                      {formatEgp(payment.amountPiastres, locale)}
+                    </Figure>
+                    <Figure label={t("refunded")}>
+                      {formatEgp(payment.refundedPiastres, locale)}
+                    </Figure>
+                    <Figure label={t("receiptNo")}>{payment.receiptNo}</Figure>
+                  </dl>
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       variant="secondary"
                       onClick={() => setReceiptFor(payment.id)}
@@ -920,11 +978,11 @@ function PatientBillingScreen({
                         {t("refund")}
                       </Button>
                     ) : null}
-                  </td>
-                </tr>
+                  </div>
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ul>
+          </section>
 
           <nav className="flex items-center justify-between gap-2">
             <Button
@@ -959,11 +1017,15 @@ function PatientBillingScreen({
 
   return (
     <div
-      className="mx-auto max-w-4xl space-y-6 p-6 text-start"
+      className="mx-auto max-w-4xl space-y-4 text-start"
       lang={locale}
       dir={direction(locale)}
     >
-      <Title className="text-2xl font-semibold text-slate-900">
+      <Title
+        data-billing-title=""
+        tabIndex={-1}
+        className="text-[1.75rem] font-semibold"
+      >
         {t("title")}
       </Title>
       {ledgerQuery.isPending ? (
@@ -996,6 +1058,12 @@ function PatientBillingScreen({
       correctionTarget === undefined ||
       correction === null ? null : (
         <CorrectionPanel
+          // Another row starts clean: no typed reason, amount or review carries over.
+          key={
+            correction.kind === "refund"
+              ? correction.paymentId
+              : correction.chargeId
+          }
           locale={locale}
           clinicId={clinicId}
           patientId={patientId}
@@ -1005,12 +1073,15 @@ function PatientBillingScreen({
               ? { kind: "refund", payment: correctionTarget as PaymentDto }
               : { kind: "void", charge: correctionTarget as ChargeDto }
           }
-          onSaved={() => setCorrection(null)}
+          onSaved={() => {
+            setCorrection(null)
+            focusAfterClose("[data-billing-title]")
+          }}
         />
       )}
 
       {canWrite && ledger !== undefined && profileQuery.data !== undefined ? (
-        <section className="grid gap-8 border-t border-slate-200 pt-6">
+        <section className="grid gap-8 rounded-xl border border-line bg-surface p-4">
           <ChargeForm
             locale={locale}
             clinicId={clinicId}

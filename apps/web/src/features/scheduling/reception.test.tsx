@@ -8,6 +8,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "../../lib/client.ts"
+import { namesSharedByPatients } from "./reception/day-board.tsx"
+import {
+  columnOf,
+  createMoveQueue,
+  nextColumn,
+  sendStatus,
+} from "./reception/moves.ts"
+import { BookingForm } from "./reception/new-booking.tsx"
 import {
   afterBooked,
   afterSlotConflict,
@@ -109,13 +117,8 @@ function seededClient(): QueryClient {
   const client = new QueryClient()
   client.setQueryData(["appointments", CLINIC, "options"], options())
   client.setQueryData(
-    ["appointments", CLINIC, "day", "2026-01-07", null, null, 1],
-    {
-      data: [appointment("booked")],
-      page: 1,
-      pageSize: 20,
-      total: 1,
-    },
+    ["appointments", CLINIC, "day", "board", "2026-01-07", null],
+    [appointment("booked")],
   )
   return client
 }
@@ -154,30 +157,74 @@ function requestUrl(fetchMock: ReturnType<typeof stubFetch>, index = 0) {
 }
 
 describe("reception appointments SSR", () => {
-  it("renders the Arabic RTL heading and the LTR booking code", () => {
+  it("renders the Arabic RTL heading, with no file code for a unique name", () => {
     const markup = render("secretary")
 
     expect(markup).toContain('lang="ar" dir="rtl"')
     expect(markup).toContain(">مواعيد الاستقبال</h1>")
-    expect(markup).toContain(`dir="ltr">${SYNTHETIC_CODE}<`)
+    expect(markup).not.toContain(SYNTHETIC_CODE)
   })
 
-  it("shows phone booking to a secretary with status actions", () => {
-    const markup = render("secretary")
+  it("shows the code only for names that two different patients share", () => {
+    const row = (patientId: string, patientName: string) => ({
+      patientId,
+      patientName,
+    })
+    expect([
+      ...namesSharedByPatients([
+        row("1", "مريض أ"),
+        row("2", "مريض أ"),
+        row("3", "مريض ب"),
+        row("3", "مريض ب"),
+      ]),
+    ]).toEqual(["مريض أ"])
+  })
+
+  it("opens new booking from the header for a secretary only", () => {
+    expect(render("secretary")).toMatch(/aria-haspopup="dialog"[^>]*>حجز جديد</)
+    expect(render("doctor")).not.toContain("حجز جديد")
+  })
+
+  it("offers phone and walk-in booking in the dialog's form", () => {
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <BookingForm
+          locale="ar"
+          clinicId={CLINIC}
+          staffRole="secretary"
+          options={options().data}
+          booking={initialBooking(NOW)}
+          onChange={() => undefined}
+          onBooked={() => undefined}
+        />
+      </QueryClientProvider>,
+    )
 
     expect(markup).toContain(">حجز هاتفي<")
     expect(markup).toContain(">حضور مباشر<")
+    expect(markup).toContain('role="combobox"')
     expect(markup).toContain('type="submit"')
+    // Nothing can be booked before a patient, service, doctor and time.
+    expect(markup).toMatch(/type="submit" disabled=""/)
+  })
+
+  it("shows four columns with the booked card and its next step", () => {
+    const markup = render("secretary")
+
+    for (const column of ["محجوز", "وصل", "داخل الكشف", "تمّ"]) {
+      expect(markup).toContain(`aria-label="${column}"`)
+    }
+    expect(markup).toContain(">سجّل الوصول</button>")
   })
 
   it("shows no booking or transition controls to a doctor", () => {
     const markup = render("doctor")
 
     expect(markup).toContain(">مواعيد الاستقبال</h1>")
-    expect(markup).not.toContain(">حجز هاتفي<")
     expect(markup).not.toContain('type="submit"')
-    expect(markup).not.toContain(">وصل</button>")
-    expect(markup).not.toContain(">ملغى</button>")
+    expect(markup).not.toContain(">سجّل الوصول</button>")
+    expect(markup).not.toContain('aria-haspopup="menu"')
+    expect(markup).not.toContain("data-board-handle")
   })
 
   it("makes zero requests for a role without appointments:read", () => {
@@ -187,6 +234,28 @@ describe("reception appointments SSR", () => {
 
     expect(markup).toContain("ليس لديك صلاحية")
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("money on a finished card", () => {
+  function done(): QueryClient {
+    const client = seededClient()
+    client.setQueryData(
+      ["appointments", CLINIC, "day", "board", "2026-01-07", null],
+      [appointment("done")],
+    )
+    return client
+  }
+
+  it("is looked up for billing roles only", () => {
+    expect(render("secretary", done())).toContain("جارٍ تحميل المستحق")
+    for (const role of ["doctor", "nurse"] as const) {
+      const client = done()
+      expect(render(role, client)).not.toContain("المستحق")
+      expect(client.getQueryCache().findAll({ queryKey: ["billing"] })).toEqual(
+        [],
+      )
+    }
   })
 })
 
@@ -291,6 +360,91 @@ describe("status actions", () => {
   it("offers no action for terminal statuses", () => {
     expect(statusActions(appointment("done"), NOW)).toEqual([])
     expect(statusActions(appointment("cancelled"), NOW)).toEqual([])
+  })
+})
+
+describe("board moves", () => {
+  it("takes the next step from the transition rules, and never ends a visit", () => {
+    expect(nextColumn("booked")).toBe("arrived")
+    expect(nextColumn("confirmed")).toBe("arrived")
+    expect(nextColumn("arrived")).toBe("in_room")
+    expect(nextColumn("in_room")).toBeNull()
+    expect(nextColumn("done")).toBeNull()
+    expect(columnOf("confirmed")).toBe("booked")
+    expect(columnOf("cancelled")).toBeNull()
+  })
+
+  const move = { id: APPT, name: "مريض تجريبي", to: "arrived" } as const
+
+  function queue(send = vi.fn(async () => undefined)) {
+    const events = { sent: vi.fn(), failed: vi.fn(), waiting: vi.fn() }
+    return {
+      send,
+      events,
+      moves: createMoveQueue({
+        send,
+        onSent: events.sent,
+        onFailed: events.failed,
+        onWaiting: events.waiting,
+      }),
+    }
+  }
+
+  it("waits six seconds, and sends nothing when undone", async () => {
+    vi.useFakeTimers()
+    const { moves, send } = queue()
+
+    moves.add(move)
+    await vi.advanceTimersByTimeAsync(5999)
+    expect(send).not.toHaveBeenCalled()
+    expect(moves.undo()).toEqual(move)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(send).not.toHaveBeenCalled()
+
+    moves.add(move)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(send).toHaveBeenCalledExactlyOnceWith(move, false)
+    vi.useRealTimers()
+  })
+
+  it("sends the waiting move at once when another card moves", async () => {
+    vi.useFakeTimers()
+    const { moves, send } = queue()
+
+    moves.add(move)
+    moves.add({ ...move, id: PATIENT })
+    expect(send).toHaveBeenCalledExactlyOnceWith(move, false)
+    await moves.flush(true)
+    expect(send).toHaveBeenLastCalledWith({ ...move, id: PATIENT }, true)
+    vi.useRealTimers()
+  })
+
+  it("reports a refusal so the card can go back", async () => {
+    const refusal = new ApiError(409, "CONFLICT", "errors.conflict")
+    const { moves, events } = queue(
+      vi.fn(async () => {
+        throw refusal
+      }),
+    )
+
+    moves.add(move)
+    await moves.flush()
+
+    expect(events.failed).toHaveBeenCalledExactlyOnceWith(move, refusal)
+    expect(events.sent).not.toHaveBeenCalled()
+  })
+
+  it("sends the step with keepalive when the page is leaving", async () => {
+    const fetchMock = stubFetch(jsonResponse({}, 200))
+
+    await sendStatus(CLINIC, move, true)
+
+    const init = fetchMock.mock.calls[0]?.[1]
+    expect(init).toMatchObject({ method: "PATCH", keepalive: true })
+    expect(JSON.parse(String(init?.body))).toEqual({
+      action: "transition",
+      status: "arrived",
+    })
   })
 })
 
