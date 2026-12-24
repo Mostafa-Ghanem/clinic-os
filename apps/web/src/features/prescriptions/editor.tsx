@@ -8,14 +8,14 @@ import {
   type PrescriptionPut,
   prescriptionPutSchema,
 } from "@clinic-os/shared/prescriptions"
-import { Button, Input } from "@clinic-os/ui/controls"
+import { Combobox } from "@clinic-os/ui/combobox"
+import { Button, Input, TextArea } from "@clinic-os/ui/controls"
 import {
   type QueryClient,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import type { FormEvent } from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCairoDateTime } from "../../lib/client.ts"
 import {
@@ -411,6 +411,8 @@ export type PrescriptionEditorProps = {
   readonly membership: StaffMembership | null
   // Shown once a prescription is saved.
   readonly printHref?: string | undefined
+  // Told when the screen shows something the saved prescription does not.
+  readonly onUnsavedChange?: ((unsaved: boolean) => void) | undefined
 }
 
 function itemDrugDisplay(
@@ -432,6 +434,7 @@ export function PrescriptionEditor({
   visitId,
   membership,
   printHref,
+  onUnsavedChange,
 }: PrescriptionEditorProps) {
   const queryClient = useQueryClient()
   const allowed = canAccessPrescription(membership, clinicId)
@@ -486,6 +489,7 @@ export function PrescriptionEditor({
       initialPrescription={rxQuery.data ?? null}
       queryClient={queryClient}
       printHref={printHref}
+      onUnsavedChange={onUnsavedChange}
     />
   )
 }
@@ -498,7 +502,9 @@ function PrescriptionForm({
   initialPrescription,
   queryClient,
   printHref,
+  onUnsavedChange,
 }: {
+  readonly onUnsavedChange: ((unsaved: boolean) => void) | undefined
   readonly printHref: string | undefined
   readonly locale: Locale
   readonly clinicId: string
@@ -527,69 +533,69 @@ function PrescriptionForm({
     controller.getSnapshot(),
   )
   const [drugQuery, setDrugQuery] = useState("")
-  const [drugResults, setDrugResults] = useState<readonly DrugOption[]>([])
-  const [searchingDrugs, setSearchingDrugs] = useState(false)
-  const [drugSearchError, setDrugSearchError] = useState<TranslationKey | null>(
-    null,
-  )
+  const searched = drugQuery.trim()
+  const drugSearch = useQuery({
+    queryKey: ["drugs", clinicId, searched],
+    queryFn: ({ signal }) => searchDrugs(clinicId, { q: searched }, signal),
+    enabled: searched !== "",
+  })
+  const drugResults = searched === "" ? [] : (drugSearch.data?.data ?? [])
+  const drugName = (drug: DrugOption) =>
+    locale === "ar"
+      ? (drug.nameAr ?? drug.nameEn ?? drug.id)
+      : (drug.nameEn ?? drug.nameAr ?? drug.id)
 
-  async function handleDrugSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const trimmed = drugQuery.trim()
-    if (trimmed === "") return
-    setSearchingDrugs(true)
-    setDrugSearchError(null)
-    try {
-      const result = await searchDrugs(clinicId, { q: trimmed })
-      setDrugResults(result.data)
-    } catch (error: unknown) {
-      setDrugSearchError(
-        error instanceof ApiError ? error.messageKey : "errors.internal",
-      )
-    } finally {
-      setSearchingDrugs(false)
+  const unsaved = hasUnsavedPrescription(snap)
+  useEffect(() => onUnsavedChange?.(unsaved), [unsaved, onUnsavedChange])
+
+  function pickDrug(id: string) {
+    const drug = drugResults.find((found) => found.id === id)
+    if (drug === undefined) return
+    // The untouched first row would otherwise stay empty and fail the save.
+    const [only, second] = controller.getSnapshot().draft.items
+    if (
+      only !== undefined &&
+      second === undefined &&
+      only.drugId === null &&
+      `${only.freeText}${only.dose}${only.frequency}${only.duration}${only.route}` ===
+        ""
+    ) {
+      controller.removeItem(0)
     }
+    controller.addItem(drug)
+    setDrugQuery("")
   }
 
   const warnChecks = snap.checks.filter((c) => c.severity === "warn")
   const blockChecks = snap.checks.filter((c) => c.severity === "block")
 
   return (
-    <section lang={locale} dir={direction(locale)} className="grid gap-6">
-      <div
-        role="note"
-        className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-medium text-sky-900"
-      >
-        {rxT(locale, "synthetic")}
-      </div>
-
+    <section lang={locale} dir={direction(locale)} className="grid gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">
-            {rxT(locale, "title")}
-          </h2>
+          <h2 className="text-xl font-semibold">{rxT(locale, "title")}</h2>
           {snap.savedStamp !== null && (
-            <p className="text-xs text-slate-600" dir="auto">
+            <p className="text-sm text-muted" dir="auto">
               {formatCairoDateTime(snap.savedStamp, locale)}
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {snap.savedSuccess && (
-            <span role="status" className="text-sm text-emerald-700">
+            <span role="status" className="text-sm font-semibold text-ok">
               {rxT(locale, "saved")}
             </span>
           )}
           {/* The print page shows the saved copy, so an edited dose must be
               saved before it can be printed. */}
           {snap.savedStamp === null ||
-          printHref === undefined ? null : hasUnsavedPrescription(snap) ? (
-            <span role="status" className="text-sm text-amber-900">
+          printHref === undefined ? null : unsaved ? (
+            <span role="status" className="text-sm text-warn">
               {rxT(locale, "saveBeforePrint")}
             </span>
           ) : (
             <a
-              className="inline-flex min-h-11 items-center underline"
+              className="inline-flex min-h-11 items-center font-semibold underline"
               href={printHref}
             >
               {rxT(locale, "print")}
@@ -609,7 +615,7 @@ function PrescriptionForm({
       {snap.errorKey && (
         <p
           role="alert"
-          className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+          className="rounded-md border border-danger bg-danger-soft p-3 text-danger"
         >
           {translate(locale, snap.errorKey)}
         </p>
@@ -618,9 +624,9 @@ function PrescriptionForm({
       {snap.inConflict && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 p-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn bg-warn-soft p-4"
         >
-          <span className="text-sm font-medium text-amber-900">
+          <span className="text-sm font-medium text-warn">
             {rxT(locale, "conflict")}
           </span>
           <div className="flex gap-2">
@@ -640,7 +646,7 @@ function PrescriptionForm({
       {blockChecks.length > 0 && (
         <div
           role="alert"
-          className="grid gap-1 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+          className="grid gap-1 rounded-md border border-danger bg-danger-soft p-3 text-danger"
         >
           <strong className="font-semibold">
             {rxT(locale, "blockBanner")}
@@ -657,7 +663,7 @@ function PrescriptionForm({
       {warnChecks.length > 0 && (
         <div
           role="status"
-          className="grid gap-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+          className="grid gap-1 rounded-md border border-warn bg-warn-soft p-3 text-warn"
         >
           <strong className="font-semibold">{rxT(locale, "warnBanner")}</strong>
           {warnChecks.map((check) => (
@@ -669,54 +675,46 @@ function PrescriptionForm({
         </div>
       )}
 
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={handleDrugSearch}
-      >
-        <Input
+      <div className="space-y-2">
+        <Combobox
           label={rxT(locale, "drugSearch")}
-          value={drugQuery}
-          onChange={(event) => setDrugQuery(event.currentTarget.value)}
+          query={drugQuery}
+          onQueryChange={setDrugQuery}
+          options={drugResults.map((drug) => ({
+            id: drug.id,
+            label: drugName(drug),
+            disabled: snap.draft.items.length >= MAX_ITEMS,
+          }))}
+          onPick={pickDrug}
+          emptyLabel={
+            searched === ""
+              ? rxT(locale, "drugHint")
+              : drugSearch.isError
+                ? translate(
+                    locale,
+                    drugSearch.error instanceof ApiError
+                      ? drugSearch.error.messageKey
+                      : "errors.internal",
+                  )
+                : rxT(locale, "noDrug")
+          }
+          busyLabel={
+            drugSearch.isFetching
+              ? translate(locale, "services.loading")
+              : undefined
+          }
         />
-        <Button type="submit" variant="secondary" disabled={searchingDrugs}>
-          {translate(locale, "ui.select")}
-        </Button>
-      </form>
-
-      {drugSearchError && (
-        <p role="status" className="text-sm text-red-700">
-          {translate(locale, drugSearchError)}
+        <p
+          role="note"
+          className="rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn"
+        >
+          {rxT(locale, "synthetic")}
         </p>
-      )}
-
-      {drugResults.length > 0 && (
-        <ul className="grid gap-2">
-          {drugResults.map((drug) => (
-            <li
-              key={drug.id}
-              className="flex items-center justify-between gap-2 rounded border border-slate-200 p-2 text-sm"
-            >
-              <span>
-                {locale === "ar"
-                  ? (drug.nameAr ?? drug.nameEn ?? drug.id)
-                  : (drug.nameEn ?? drug.nameAr ?? drug.id)}
-              </span>
-              <Button
-                variant="secondary"
-                onClick={() => controller.addItem(drug)}
-              >
-                {rxT(locale, "add")}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
 
       <div className="grid gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">
-            {rxT(locale, "drug")}
-          </h2>
+          <h3 className="font-semibold">{rxT(locale, "drug")}</h3>
           <Button
             variant="secondary"
             disabled={snap.draft.items.length >= MAX_ITEMS}
@@ -731,16 +729,16 @@ function PrescriptionForm({
           const selectedDrugName = itemDrugDisplay(locale, item)
           const rowBorder =
             blockedKey !== undefined
-              ? "border-red-500 bg-red-50/40"
-              : "border-slate-200"
+              ? "border-danger bg-danger-soft"
+              : "border-line"
           return (
             <div
               key={item.key}
               aria-invalid={blockedKey !== undefined ? true : undefined}
-              className={`grid gap-3 rounded-md border p-4 ${rowBorder}`}
+              className={`grid gap-3 rounded-lg border p-3 ${rowBorder}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-slate-900">
+                <span className="text-sm font-medium text-ink">
                   <span dir="ltr">#{index + 1}</span>{" "}
                   {selectedDrugName ?? rxT(locale, "freeText")}
                 </span>
@@ -753,7 +751,7 @@ function PrescriptionForm({
               </div>
 
               {blockedKey !== undefined && (
-                <p role="alert" className="text-sm font-medium text-red-700">
+                <p role="alert" className="text-sm font-medium text-danger">
                   {rxT(locale, blockedKey)}
                 </p>
               )}
@@ -774,7 +772,7 @@ function PrescriptionForm({
                 />
               )}
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 wide:grid-cols-4">
                 <Input
                   label={rxT(locale, "dose")}
                   dir="auto"
@@ -837,19 +835,15 @@ function PrescriptionForm({
       </div>
 
       <div className="grid gap-3">
-        <label className="grid gap-1">
-          <span className="text-sm font-medium text-slate-900">
-            {rxT(locale, "advice")}
-          </span>
-          <textarea
-            className="min-h-20 w-full rounded-md border border-slate-300 bg-white p-3 text-sm text-slate-900"
-            value={snap.draft.advice}
-            onChange={(event) => {
-              const value = event.currentTarget.value
-              controller.updateDraft((d) => ({ ...d, advice: value }))
-            }}
-          />
-        </label>
+        <TextArea
+          label={rxT(locale, "advice")}
+          rows={2}
+          value={snap.draft.advice}
+          onChange={(event) => {
+            const value = event.currentTarget.value
+            controller.updateDraft((d) => ({ ...d, advice: value }))
+          }}
+        />
         <Input
           label={rxT(locale, "nextVisitDate")}
           type="date"
