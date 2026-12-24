@@ -201,6 +201,9 @@ export function BookingPicker({
   if (!clinic)
     return (
       <Frame locale={locale}>
+        {catalog.isPending ? null : (
+          <h1 className="text-2xl">{translate(locale, "app.booking")}</h1>
+        )}
         <p role={catalog.isPending ? "status" : "alert"}>
           {catalog.isPending
             ? translate(locale, "services.loading")

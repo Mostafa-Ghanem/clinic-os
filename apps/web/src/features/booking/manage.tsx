@@ -110,6 +110,10 @@ export function BookingManage({
   // The booking was just made: the code is what to read next.
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
+  // Cancelling removes the button that held focus.
+  useEffect(() => {
+    if (receipt.status === "cancelled") heading.current?.focus()
+  }, [receipt.status])
 
   async function runAction(input: booking.PublicManageRequest, okNotice: Key) {
     if (locked.current) return
