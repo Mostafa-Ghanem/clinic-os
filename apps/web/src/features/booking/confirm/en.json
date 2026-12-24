@@ -13,7 +13,7 @@
   "codeExpires": "Code expires in {seconds} seconds",
   "pendingApproval": "Your appointment request is waiting for clinic approval",
   "depositPending": "The deposit has not been paid yet",
-  "depositPaid": "Fake deposit recorded",
+  "depositPaid": "Deposit recorded",
   "confirmed": "Your appointment is confirmed",
   "bookingCode": "Booking code",
   "phoneError": "Enter a valid Egyptian mobile number",

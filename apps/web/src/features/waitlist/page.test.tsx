@@ -61,7 +61,7 @@ describe("waiting list page", () => {
     expect(routeExists(PATH)).toBe(true)
     const markup = await renderApp(PATH, clientWith("secretary", []))
     expect(markup.match(/<h1[ >]/g)).toHaveLength(1)
-    expect(markup).toContain(">طلبات موعد أقرب</h1>")
+    expect(markup).toContain(">طلبات التبكير</h1>")
     expect(markup).toContain("لا أحد في القائمة")
     const link = laneNav("ar", { clinicId: APP_CLINIC, role: "secretary" })
     expect(link.find((entry) => entry.href === PATH)).toMatchObject({

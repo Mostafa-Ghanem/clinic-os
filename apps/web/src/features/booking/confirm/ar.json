@@ -13,7 +13,7 @@
   "codeExpires": "تنتهي صلاحية الرمز خلال {seconds} ثانية",
   "pendingApproval": "تم استلام طلب الموعد وينتظر موافقة العيادة",
   "depositPending": "العربون لم يُدفع بعد",
-  "depositPaid": "تم تسجيل العربون التجريبي",
+  "depositPaid": "تم تسجيل العربون",
   "confirmed": "تم تأكيد موعدك",
   "bookingCode": "رمز الحجز",
   "phoneError": "أدخل رقم موبايل مصري صحيح",
