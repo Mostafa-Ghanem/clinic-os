@@ -34,15 +34,6 @@ export function focusHere(node: HTMLElement | null): void {
   node?.focus()
 }
 
-// Inside a Dialog, whose own close button comes last and is the safe answer.
-// It waits a moment: a closing card menu still holds focus when the dialog
-// mounts, and the dialog then picks its first button.
-export function focusDialogClose(node: HTMLElement | null): void {
-  const buttons = node?.closest('[role="dialog"]')?.querySelectorAll("button")
-  const close = buttons?.[buttons.length - 1]
-  if (close !== undefined) setTimeout(() => close.focus(), 50)
-}
-
 // A form that opens below its button takes the keyboard to where typing starts.
 export function focusFirstField(node: HTMLElement | null): void {
   node?.querySelector("input")?.focus()

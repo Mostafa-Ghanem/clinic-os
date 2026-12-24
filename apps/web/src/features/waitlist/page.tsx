@@ -12,10 +12,7 @@ import { ApiError } from "../../lib/client.ts"
 import { Code, LocalDate } from "../../lib/text.tsx"
 import { getPatient } from "../patients/api.ts"
 import { getAppointmentOptions } from "../scheduling/api.ts"
-import {
-  focusAfterClose,
-  focusDialogClose,
-} from "../scheduling/reception/focus.ts"
+import { focusAfterClose } from "../scheduling/reception/focus.ts"
 import { AddForm } from "./add-form.tsx"
 import {
   getWaitlist,
@@ -333,8 +330,8 @@ function WaitlistScreen({ locale, clinicId, role, now }: ScreenProps) {
           title={t("removeTitle")}
           description={`${removing.patientName} · ${t("removeWarning")}`}
           closeLabel={t("keep")}
+          focusClose
         >
-          <span hidden ref={focusDialogClose} />
           <Button
             variant="danger"
             disabled={remove.isPending}

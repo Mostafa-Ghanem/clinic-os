@@ -24,7 +24,7 @@ import calendarEn from "../calendar/en.json" with { type: "json" }
 import { NotesDialog, RescheduleDialog, rescheduleT } from "../reschedule.tsx"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
-import { focusCard, focusDialogClose } from "./focus.ts"
+import { focusCard } from "./focus.ts"
 import {
   BOARD_COLUMNS,
   type BoardColumnKey,
@@ -534,8 +534,8 @@ export function DayBoard({
           title={t("cancelTitle")}
           description={`${open.appointment.patientName} · ${formatCairoTime(open.appointment.startsAt, locale)} · ${t("cancelWarning")}`}
           closeLabel={t("cancelNo")}
+          focusClose
         >
-          <span hidden ref={focusDialogClose} />
           <Button
             variant="danger"
             onClick={() => void cancel(open.appointment)}

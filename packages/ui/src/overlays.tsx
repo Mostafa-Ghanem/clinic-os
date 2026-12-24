@@ -3,7 +3,7 @@ import {
   Dialog as RadixDialog,
   Toast as RadixToast,
 } from "radix-ui"
-import type { ReactElement, ReactNode } from "react"
+import { type ReactElement, type ReactNode, useRef } from "react"
 import { Button, cx } from "./controls.tsx"
 
 export type OverlayDirection = "rtl" | "ltr"
@@ -65,6 +65,7 @@ export function Dialog({
   children,
   focusClose = false,
 }: DialogProps) {
+  const closeButton = useRef<HTMLButtonElement>(null)
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger === undefined ? null : (
@@ -72,7 +73,16 @@ export function Dialog({
       )}
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
-        <RadixDialog.Content className="fixed inset-0 z-50 m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[min(35rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl bg-surface px-6 py-5 text-start text-ink shadow-lift focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-pri">
+        <RadixDialog.Content
+          // Radix picks the first control, and a menu that is still closing can
+          // take an autofocus back, so the safe button is focused here.
+          onOpenAutoFocus={(event) => {
+            if (!focusClose) return
+            event.preventDefault()
+            closeButton.current?.focus()
+          }}
+          className="fixed inset-0 z-50 m-auto h-fit max-h-[calc(100dvh-1.5rem)] w-[min(35rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl bg-surface px-6 py-5 text-start text-ink shadow-lift focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-pri"
+        >
           <RadixDialog.Title className="text-start text-xl font-semibold">
             {title}
           </RadixDialog.Title>
@@ -82,7 +92,7 @@ export function Dialog({
           <div className="mt-4 text-start">{children}</div>
           <div className="mt-5 flex justify-end border-t border-line pt-4">
             <RadixDialog.Close asChild>
-              <Button variant="secondary" autoFocus={focusClose}>
+              <Button ref={closeButton} variant="secondary">
                 {closeLabel}
               </Button>
             </RadixDialog.Close>
