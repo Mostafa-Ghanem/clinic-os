@@ -369,20 +369,35 @@ function useStaffDirectoryMap(clinicId: string, enabled: boolean) {
   return { entries, map }
 }
 
+// On a phone each entry reads as one block instead of a table wider than the
+// screen. The column names stay for screen readers.
+const ENTRIES =
+  "rounded-xl border border-line bg-surface p-3 max-wide:[&_table]:block max-wide:[&_thead]:sr-only max-wide:[&_tbody]:block max-wide:[&_tr]:flex max-wide:[&_tr]:flex-wrap max-wide:[&_tr]:py-2 max-wide:[&_td]:py-0.5 [&_td]:break-words"
+
+// The log is a page of its own. The access history sits inside the patient's
+// page, which already has its main heading.
 function AuditShell({
   locale,
   title,
+  embedded = false,
   children,
 }: {
   readonly locale: Locale
   readonly title: string
+  readonly embedded?: boolean | undefined
   readonly children: ReactNode
 }) {
+  const Heading = embedded ? "h2" : "h1"
   return (
-    <section dir={direction(locale)} className="space-y-4">
-      <h1 className="text-start text-xl font-semibold text-slate-900">
+    <section
+      dir={direction(locale)}
+      className={embedded ? "space-y-4" : "mx-auto max-w-5xl space-y-4"}
+    >
+      <Heading
+        className={`text-start font-semibold ${embedded ? "text-xl" : "text-2xl"}`}
+      >
         {title}
-      </h1>
+      </Heading>
       {children}
     </section>
   )
@@ -414,7 +429,7 @@ function PaginationBar({
       >
         {translate(locale, "services.previous")}
       </Button>
-      <span dir="ltr" className="text-sm text-slate-700">
+      <span className="text-sm text-muted">
         {auditT(locale, "pageOf")} {page} / {totalPages}
       </span>
       <Button
@@ -441,7 +456,7 @@ function QueryStatus({
 }) {
   if (isPending) {
     return (
-      <p role="status" className="text-sm text-slate-600">
+      <p role="status" className="text-sm text-muted">
         {translate(locale, "services.loading")}
       </p>
     )
@@ -449,7 +464,7 @@ function QueryStatus({
   if (error !== null && error !== undefined) {
     return (
       <div role="alert" className="space-y-2">
-        <p className="text-sm text-red-700">
+        <p className="text-sm text-danger">
           {translate(locale, errorMessageKey(error))}
         </p>
         <Button variant="secondary" onClick={onRetry}>
@@ -483,7 +498,7 @@ export function AuditHistory({ locale = "ar", membership }: AuditHistoryProps) {
   if (!allowed) {
     return (
       <AuditShell locale={locale} title={title}>
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {translate(locale, "errors.forbidden")}
         </p>
       </AuditShell>
@@ -591,13 +606,15 @@ export function AuditHistory({ locale = "ar", membership }: AuditHistoryProps) {
 
       {auditQuery.data !== undefined ? (
         <>
-          <DataTable
-            columns={columns}
-            rows={auditQuery.data.data}
-            getRowKey={(row) => row.id}
-            caption={title}
-            emptyLabel={translate(locale, "ui.noRows")}
-          />
+          <div className={ENTRIES}>
+            <DataTable
+              columns={columns}
+              rows={auditQuery.data.data}
+              getRowKey={(row) => row.id}
+              caption={title}
+              emptyLabel={translate(locale, "ui.noRows")}
+            />
+          </div>
           <PaginationBar
             locale={locale}
             page={auditQuery.data.page}
@@ -639,8 +656,8 @@ export function PatientAccessHistory({
   const title = auditT(locale, "access")
   if (!allowed) {
     return (
-      <AuditShell locale={locale} title={title}>
-        <p role="alert" className="text-sm text-red-700">
+      <AuditShell locale={locale} title={title} embedded>
+        <p role="alert" className="text-sm text-danger">
           {translate(locale, "errors.forbidden")}
         </p>
       </AuditShell>
@@ -668,7 +685,7 @@ export function PatientAccessHistory({
   ]
 
   return (
-    <AuditShell locale={locale} title={title}>
+    <AuditShell locale={locale} title={title} embedded>
       <QueryStatus
         locale={locale}
         isPending={accessQuery.isPending}
@@ -680,13 +697,15 @@ export function PatientAccessHistory({
 
       {accessQuery.data !== undefined ? (
         <>
-          <DataTable
-            columns={columns}
-            rows={accessQuery.data.data}
-            getRowKey={(row) => row.id}
-            caption={title}
-            emptyLabel={translate(locale, "ui.noRows")}
-          />
+          <div className={ENTRIES}>
+            <DataTable
+              columns={columns}
+              rows={accessQuery.data.data}
+              getRowKey={(row) => row.id}
+              caption={title}
+              emptyLabel={translate(locale, "ui.noRows")}
+            />
+          </div>
           <PaginationBar
             locale={locale}
             page={accessQuery.data.page}
