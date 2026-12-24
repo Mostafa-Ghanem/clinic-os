@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useState } from "react"
 import { ApiError, formatCairoTime } from "../../../lib/client.ts"
 import { Code } from "../../../lib/text.tsx"
+import { registerPendingSend } from "../../../lib/unsaved.ts"
 import previsitAr from "../../previsit-desk/ar.json" with { type: "json" }
 import previsitEn from "../../previsit-desk/en.json" with { type: "json" }
 import { PrevisitLinkDialog } from "../../previsit-desk/link-dialog.tsx"
@@ -167,6 +168,9 @@ export function DayBoard({
       },
     }),
   )
+
+  // Signing out sends the waiting step first, while the session still allows it.
+  useEffect(() => registerPendingSend(() => queue.drain()), [queue])
 
   // Closing or hiding the page must not lose the waiting step.
   useEffect(() => {

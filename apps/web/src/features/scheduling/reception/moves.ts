@@ -77,6 +77,9 @@ export type MoveQueue = {
   undo(): Move | null
   // Sends the waiting move now; resolves when the server has answered.
   flush(keepalive?: boolean): Promise<void>
+  // Sends the waiting move and waits for every other one still on its way.
+  // False when the server refused one of them.
+  drain(): Promise<boolean>
 }
 
 // At most one move waits. Another move, or leaving the page, sends it at once.
@@ -86,6 +89,7 @@ export function createMoveQueue(options: MoveQueueOptions): MoveQueue {
     readonly timer: ReturnType<typeof setTimeout>
   } | null = null
   const sending = new Map<string, Promise<void>>()
+  const unanswered = new Set<Promise<boolean>>()
 
   function take(): Move | null {
     if (waiting === null) return null
@@ -105,10 +109,20 @@ export function createMoveQueue(options: MoveQueueOptions): MoveQueue {
     // is leaving and there is no time to wait.
     const request =
       before === undefined || keepalive ? post() : before.then(post)
-    const done = request.then(
-      () => options.onSent(move),
-      (error: unknown) => options.onFailed(move, error),
+    const answer = request.then(
+      () => {
+        options.onSent(move)
+        return true
+      },
+      (error: unknown) => {
+        options.onFailed(move, error)
+        return false
+      },
     )
+    unanswered.add(answer)
+    const done = answer.then(() => {
+      unanswered.delete(answer)
+    })
     sending.set(move.id, done)
     return done
   }
@@ -124,6 +138,10 @@ export function createMoveQueue(options: MoveQueueOptions): MoveQueue {
     },
     undo: take,
     flush,
+    async drain() {
+      void flush()
+      return (await Promise.all(unanswered)).every(Boolean)
+    },
   }
 }
 
