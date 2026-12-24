@@ -13,6 +13,7 @@ import {
 } from "@clinic-os/shared/patient-records"
 import { hasPermission } from "@clinic-os/shared/permissions"
 import { Button, Select } from "@clinic-os/ui/controls"
+import { Loading } from "@clinic-os/ui/states"
 import {
   type QueryClient,
   useMutation,
@@ -266,13 +267,11 @@ export function PatientAttachments({
 
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-6">
-      <h2 className="text-xl font-semibold text-slate-900">
-        {attachmentsT(locale, "title")}
-      </h2>
+      <h2 className="text-xl font-semibold">{attachmentsT(locale, "title")}</h2>
 
       {canWrite && (
         <form
-          className="grid gap-3 rounded-md border border-slate-200 p-4 sm:grid-cols-3 sm:items-end"
+          className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-3 sm:items-end"
           onSubmit={handleUpload}
         >
           <Select
@@ -286,13 +285,13 @@ export function PatientAttachments({
               label: attachmentsT(locale, k),
             }))}
           />
-          <label className="grid gap-1 text-sm font-medium text-slate-900">
+          <label className="grid gap-1 text-sm font-medium text-ink">
             <span>{attachmentsT(locale, "selectFile")}</span>
             <input
               ref={fileInputRef}
               type="file"
               accept={ATTACHMENT_MIMES.join(",")}
-              className="block w-full text-sm text-slate-900"
+              className="block min-h-11 w-full py-2 text-sm text-ink"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0] ?? null
                 setSelectedFile(file)
@@ -307,13 +306,13 @@ export function PatientAttachments({
       )}
 
       {validationError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {attachmentsT(locale, "invalidFile")}
         </p>
       )}
 
       {uploadMutation.isError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {translate(
             locale,
             uploadMutation.error instanceof ApiError
@@ -324,9 +323,9 @@ export function PatientAttachments({
       )}
 
       {listQuery.isLoading ? (
-        <p role="status">{translate(locale, "services.loading")}</p>
+        <Loading label={translate(locale, "services.loading")} />
       ) : listQuery.isError ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {translate(
             locale,
             listQuery.error instanceof ApiError
@@ -335,31 +334,29 @@ export function PatientAttachments({
           )}
         </p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-slate-600">
-          {translate(locale, "ui.noRows")}
-        </p>
+        <p className="text-sm text-muted">{translate(locale, "ui.noRows")}</p>
       ) : (
         <ul className="grid gap-2">
           {rows.map((item) => (
             <li
               key={item.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 p-3 text-sm"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface p-3 text-sm"
             >
               <div className="flex flex-wrap items-center gap-3">
-                <span className="font-medium text-slate-900">
+                <span className="font-medium text-ink">
                   {attachmentsT(locale, item.kind)}
                 </span>
-                <span dir="ltr" className="text-slate-600">
+                <span dir="ltr" className="text-muted">
                   {item.size}
                 </span>
-                <span dir="auto" className="text-slate-600">
+                <span dir="auto" className="text-muted">
                   {formatCairoDateTime(item.createdAt, locale)}
                 </span>
               </div>
               <a
                 href={attachmentContentPath(clinicId, patientId, item.id)}
                 download
-                className="font-medium text-sky-700 underline hover:text-sky-800"
+                className="inline-flex min-h-11 items-center font-semibold underline"
               >
                 {attachmentsT(locale, "download")}
               </a>

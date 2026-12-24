@@ -322,7 +322,7 @@ export function FailureNotice({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-2 text-sm text-red-700"
+      className="flex flex-wrap items-center justify-between gap-2 text-sm text-danger"
     >
       <p>{translate(locale, messageKey)}</p>
       <Button variant="secondary" onClick={onRetry}>
@@ -475,7 +475,7 @@ export function PatientForm({
           error={fieldError("bloodGroup")}
         />
         <fieldset className="m-0 space-y-4 border-0 p-0">
-          <legend className="text-start text-sm font-medium text-slate-900">
+          <legend className="text-start text-sm font-medium text-ink">
             {t("emergencyContact")}
           </legend>
           <Input
@@ -497,11 +497,9 @@ export function PatientForm({
         </fieldset>
 
         {duplicates === null ? null : (
-          <section className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3">
-            <h2 className="text-sm font-medium text-slate-900">
-              {t("duplicates")}
-            </h2>
-            <ul className="list-disc ps-5 text-sm text-slate-900">
+          <section className="space-y-2 rounded-lg bg-warn-soft p-3">
+            <h2 className="text-sm font-medium text-ink">{t("duplicates")}</h2>
+            <ul className="list-disc ps-5 text-sm text-ink">
               {duplicates.matches.map((match) => (
                 <li key={match.id}>{match.fullName}</li>
               ))}

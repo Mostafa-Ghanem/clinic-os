@@ -4,6 +4,7 @@ import type { Patient } from "@clinic-os/shared/patients"
 import { hasPermission, type Permission } from "@clinic-os/shared/permissions"
 import { Button } from "@clinic-os/ui/controls"
 import { Dialog } from "@clinic-os/ui/overlays"
+import { Loading } from "@clinic-os/ui/states"
 import {
   type QueryClient,
   useMutation,
@@ -223,7 +224,7 @@ export function PatientFileLayout({
   if (detailQuery.isPending) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
-        <p role="status">{base("services.loading")}</p>
+        <Loading label={base("services.loading")} />
       </div>
     )
   }
@@ -408,7 +409,7 @@ export function PatientSummary({
   }
 
   if (detailQuery.isPending) {
-    return <p role="status">{base("services.loading")}</p>
+    return <Loading label={base("services.loading")} />
   }
 
   if (detailQuery.isError) {

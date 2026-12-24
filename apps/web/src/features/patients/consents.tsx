@@ -15,6 +15,7 @@ import {
 } from "@clinic-os/shared/patient-records"
 import { hasPermission } from "@clinic-os/shared/permissions"
 import { Button, Input } from "@clinic-os/ui/controls"
+import { Loading } from "@clinic-os/ui/states"
 import {
   type QueryClient,
   useMutation,
@@ -367,7 +368,7 @@ export function ConsentPage({
   if (patientQuery.isPending || listQuery.isPending) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
-        <p role="status">{base("services.loading")}</p>
+        <Loading label={base("services.loading")} />
       </div>
     )
   }
@@ -414,32 +415,32 @@ export function ConsentPage({
 
   return (
     <div className="space-y-6 text-start" lang={locale} dir={direction(locale)}>
-      <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-950">
+      <div className="rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
         {t("synthetic")}
       </div>
 
-      <h2 className="text-lg font-semibold text-slate-900">{t("title")}</h2>
+      <h2 className="text-lg font-semibold text-ink">{t("title")}</h2>
 
       {canWrite ? (
         guardianReq === "unknown" ? (
-          <p role="alert" className="text-sm font-medium text-red-700">
+          <p role="alert" className="text-sm font-medium text-danger">
             {t("birthRequired")}
           </p>
         ) : (
           <form
             onSubmit={submit}
-            className="space-y-4 rounded-md border border-slate-200 p-4"
+            className="space-y-4 rounded-xl border border-line bg-surface p-4"
           >
-            <p className="text-sm text-slate-700">
+            <p className="text-sm text-muted">
               {t("version")}: <span dir="ltr">1</span>
             </p>
             {CONSENT_ITEM_KEYS.map((itemKey) => (
               <fieldset key={itemKey} className="space-y-2 border-0 p-0">
-                <legend className="text-sm font-medium text-slate-900">
+                <legend className="text-sm font-medium text-ink">
                   {t(itemKey)}
                 </legend>
                 <div className="flex gap-4">
-                  <label className="inline-flex items-center gap-2 text-sm">
+                  <label className="inline-flex min-h-11 items-center gap-2 px-2">
                     <input
                       type="radio"
                       name={`consent-${itemKey}`}
@@ -451,7 +452,7 @@ export function ConsentPage({
                     />
                     {t("yes")}
                   </label>
-                  <label className="inline-flex items-center gap-2 text-sm">
+                  <label className="inline-flex min-h-11 items-center gap-2 px-2">
                     <input
                       type="radio"
                       name={`consent-${itemKey}`}
@@ -477,19 +478,19 @@ export function ConsentPage({
             ) : null}
 
             {validationError ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-danger">
                 {base("errors.validation")}
               </p>
             ) : null}
             {create.isError ? (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-danger">
                 {base(errorKey(create.error))}
               </p>
             ) : null}
             {savedConsentId !== null ? (
               <p role="status" className="text-sm">
                 <a
-                  className="underline"
+                  className="inline-flex min-h-11 items-center font-semibold underline"
                   href={consentPrintHref(shell, patientId, savedConsentId)}
                 >
                   {t("print")}
@@ -511,7 +512,7 @@ export function ConsentPage({
           {records.map((record) => (
             <li
               key={record.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 p-3 text-sm"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 text-sm"
             >
               <div className="space-y-1">
                 <p>
@@ -531,7 +532,7 @@ export function ConsentPage({
                 </p>
               </div>
               <a
-                className="underline"
+                className="inline-flex min-h-11 items-center font-semibold underline"
                 href={consentPrintHref(shell, patientId, record.id)}
               >
                 {t("print")}
@@ -617,7 +618,7 @@ export function ConsentPrint({
   ) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
-        <p role="status">{base("services.loading")}</p>
+        <Loading label={base("services.loading")} />
       </div>
     )
   }
@@ -660,7 +661,7 @@ export function ConsentPrint({
     >
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <a
-          className="underline"
+          className="inline-flex min-h-11 items-center font-semibold underline"
           href={`/${shell}/patients/${encodeURIComponent(patientId)}/consents`}
         >
           {t("title")}
@@ -668,20 +669,16 @@ export function ConsentPrint({
         <Button onClick={triggerPrint}>{t("print")}</Button>
       </div>
 
-      <article className="space-y-4 rounded-md border border-slate-200 p-6">
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-950">
+      <article className="space-y-4 rounded-xl border border-line bg-surface p-6">
+        <div className="rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
           {t("synthetic")}
         </div>
 
-        <header className="space-y-1 border-b border-slate-200 pb-4">
-          <p className="text-sm text-slate-600">{profile.clinic.name}</p>
-          <h1 className="text-2xl font-semibold text-slate-900">
-            {t("title")}
-          </h1>
-          <p className="text-base font-medium text-slate-900">
-            {patient.fullName}
-          </p>
-          <p className="text-sm text-slate-700">
+        <header className="space-y-1 border-b border-line pb-4">
+          <p className="text-sm text-muted">{profile.clinic.name}</p>
+          <h1 className="text-2xl font-semibold text-ink">{t("title")}</h1>
+          <p className="text-base font-medium text-ink">{patient.fullName}</p>
+          <p className="text-sm text-muted">
             {t("version")}: <span dir="ltr">{consent.version}</span>
           </p>
         </header>
@@ -690,17 +687,15 @@ export function ConsentPrint({
           {consent.items.map((item) => (
             <div
               key={item.key}
-              className="flex justify-between gap-4 border-b border-slate-100 py-2 text-sm"
+              className="flex justify-between gap-4 border-b border-line py-2 text-sm"
             >
-              <dt className="font-medium text-slate-900">{t(item.key)}</dt>
-              <dd className="text-slate-800">
-                {item.accepted ? t("yes") : t("no")}
-              </dd>
+              <dt className="font-medium text-ink">{t(item.key)}</dt>
+              <dd className="text-ink">{item.accepted ? t("yes") : t("no")}</dd>
             </div>
           ))}
         </dl>
 
-        <footer className="space-y-1 pt-4 text-sm text-slate-800">
+        <footer className="space-y-1 pt-4 text-sm text-ink">
           <p>
             {t("signedBy")}: {consent.signedBy}
           </p>

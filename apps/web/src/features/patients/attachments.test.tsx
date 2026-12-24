@@ -76,7 +76,7 @@ describe("patient attachments SSR & permissions", () => {
     expect(markup).toContain(
       `href="${attachmentContentPath(CLINIC, PATIENT_ID, ATT_ID)}"`,
     )
-    expect(markup).toContain('<span dir="ltr" class="text-slate-600">3</span>')
+    expect(markup).toContain('<span dir="ltr" class="text-muted">3</span>')
     expect(markup).toContain(arMessages.upload)
   })
 

@@ -17,6 +17,7 @@ import {
 } from "@clinic-os/shared/patient-records"
 import { hasPermission } from "@clinic-os/shared/permissions"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
+import { Loading } from "@clinic-os/ui/states"
 import { AllergyAlert, type AllergyAlertProps } from "@clinic-os/ui/tag"
 import {
   type QueryClient,
@@ -394,7 +395,7 @@ export function PatientHealth({
   if (query.isPending) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
-        <p role="status">{base("services.loading")}</p>
+        <Loading label={base("services.loading")} />
       </div>
     )
   }
@@ -445,17 +446,17 @@ export function PatientHealth({
 
   return (
     <div className="space-y-6 text-start" lang={locale} dir={direction(locale)}>
-      <h2 className="text-xl font-semibold text-slate-900">{t("title")}</h2>
+      <h2 className="text-xl font-semibold">{t("title")}</h2>
 
       {formError === null ? null : (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {base(formError)}
         </p>
       )}
 
-      <section className="space-y-4">
+      <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-medium text-slate-900">
+          <h3 className="text-lg font-medium text-ink">
             {t("allergies")} — {t(statusLabelKey(health.allergyStatus))}
           </h3>
           {canWrite && allergies.length === 0 ? (
@@ -476,14 +477,14 @@ export function PatientHealth({
             {allergies.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 p-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 text-sm"
               >
                 <div>
-                  <p className="font-medium text-slate-900">
+                  <p className="font-medium text-ink">
                     {item.substanceText} ({t(severityLabelKey(item.severity))})
                   </p>
                   {item.reaction === null ? null : (
-                    <p className="text-slate-700">
+                    <p className="text-muted">
                       {t("reaction")}: {item.reaction}
                     </p>
                   )}
@@ -525,7 +526,7 @@ export function PatientHealth({
         {canWrite ? (
           <form
             onSubmit={submitAllergy}
-            className="grid gap-3 rounded-md border border-slate-200 p-4 sm:grid-cols-3"
+            className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-3"
           >
             <Input
               name="substance"
@@ -560,10 +561,8 @@ export function PatientHealth({
         ) : null}
       </section>
 
-      <section className="space-y-4">
-        <h3 className="text-lg font-medium text-slate-900">
-          {t("conditions")}
-        </h3>
+      <section className="space-y-3">
+        <h3 className="text-lg font-medium text-ink">{t("conditions")}</h3>
 
         {health.conditions.length === 0 ? (
           <p role="status">{base("ui.noRows")}</p>
@@ -572,14 +571,14 @@ export function PatientHealth({
             {health.conditions.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 p-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3 text-sm"
               >
                 <div>
-                  <p className="font-medium text-slate-900">
+                  <p className="font-medium text-ink">
                     {item.text} ({t(item.status)})
                   </p>
                   {item.onsetDate === null ? null : (
-                    <p className="text-slate-700">
+                    <p className="text-muted">
                       {t("onset")}: {formatCalendarDate(item.onsetDate, locale)}
                     </p>
                   )}
@@ -632,7 +631,7 @@ export function PatientHealth({
         {canWrite ? (
           <form
             onSubmit={submitCondition}
-            className="grid gap-3 rounded-md border border-slate-200 p-4 sm:grid-cols-2"
+            className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2"
           >
             <Input
               name="condition"

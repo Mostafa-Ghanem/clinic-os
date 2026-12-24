@@ -8,6 +8,7 @@ import { hasPermission } from "@clinic-os/shared/permissions"
 import { Button, Input } from "@clinic-os/ui/controls"
 import { DataTable } from "@clinic-os/ui/data"
 import { Dialog } from "@clinic-os/ui/overlays"
+import { Loading } from "@clinic-os/ui/states"
 import {
   type QueryClient,
   useMutation,
@@ -171,13 +172,11 @@ export function PatientList({
   const total = data?.total ?? 0
 
   return (
-    <div
-      className="mx-auto max-w-4xl space-y-6 p-6 text-start"
-      lang={locale}
-      dir={direction(locale)}
-    >
+    <div className="space-y-5 text-start" lang={locale} dir={direction(locale)}>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-slate-900">{t("title")}</h1>
+        <h1 className="text-2xl font-semibold wide:text-[1.75rem]">
+          {t("title")}
+        </h1>
         {canCreate ? (
           <Dialog
             open={dialogOpen}
@@ -199,7 +198,10 @@ export function PatientList({
         ) : null}
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" onSubmit={submitSearch}>
+      <form
+        className="flex flex-wrap items-end gap-3 wide:max-w-xl"
+        onSubmit={submitSearch}
+      >
         <div className="min-w-56 flex-1">
           <Input
             type="search"
@@ -215,7 +217,7 @@ export function PatientList({
       </form>
 
       {listQuery.isPending ? (
-        <p role="status">{base("services.loading")}</p>
+        <Loading label={base("services.loading")} />
       ) : listQuery.isError ? (
         <FailureNotice
           locale={locale}
