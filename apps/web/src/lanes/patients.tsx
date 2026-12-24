@@ -179,7 +179,10 @@ function shellRoutes(
           clinicId={membership.clinicId}
           membership={membership}
           renderPatientName={(patient) => (
-            <a href={patientSectionHref(shell, patient.id)}>
+            <a
+              className="inline-flex min-h-11 items-center underline"
+              href={patientSectionHref(shell, patient.id)}
+            >
               {patient.fullName}
             </a>
           )}

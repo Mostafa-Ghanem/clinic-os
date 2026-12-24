@@ -90,7 +90,9 @@ export function PatientHistory(props: PatientHistoryProps) {
       {history.loading ? (
         <Loading label={translate(locale, "services.loading")} />
       ) : items.length > 0 ? (
-        <Timeline label={t("title")} items={items} />
+        <div className="pt-2">
+          <Timeline label={t("title")} items={items} />
+        </div>
       ) : history.failed.length > 0 ? null : (
         <EmptyState title={t(filter === "all" ? "empty" : "emptyKind")} />
       )}
