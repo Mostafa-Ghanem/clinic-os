@@ -245,13 +245,13 @@ export function QuickPay({
 
   return (
     <div
-      className="mx-auto max-w-4xl space-y-6 p-6 text-start"
+      className="mx-auto max-w-2xl space-y-4 text-start"
       lang={locale}
       dir={direction(locale)}
     >
-      <h1 className="text-2xl font-semibold text-slate-900">{t("title")}</h1>
+      <h1 className="text-[1.75rem] font-semibold">{t("title")}</h1>
       {picked === null ? (
-        <section className="space-y-4">
+        <section className="space-y-4 rounded-xl border border-line bg-surface p-4">
           <h2 className="text-lg font-semibold">{t("choosePatient")}</h2>
           <form onSubmit={search} className="flex flex-wrap items-end gap-2">
             <Input
@@ -443,12 +443,12 @@ export function QuickPayPatient({
 
       <form
         onSubmit={submit}
-        className="grid gap-4 border-t border-slate-200 pt-6 sm:grid-cols-2"
+        className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2"
         lang={locale}
         dir={direction(locale)}
       >
         <h3 className="text-lg font-semibold sm:col-span-2">{b("payment")}</h3>
-        <p className="text-sm text-slate-600 sm:col-span-2">{t("onAccount")}</p>
+        <p className="text-sm text-muted sm:col-span-2">{t("onAccount")}</p>
         <Select
           label={b("branch")}
           chooseLabel={base("ui.choose")}
@@ -518,12 +518,12 @@ export function QuickPayPatient({
           </p>
         ) : null}
         {amountInvalid ? (
-          <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+          <p role="alert" className="text-sm text-danger sm:col-span-2">
             {b("invalidAmount")}
           </p>
         ) : null}
         {failure === null ? null : (
-          <p role="alert" className="text-sm text-red-700 sm:col-span-2">
+          <p role="alert" className="text-sm text-danger sm:col-span-2">
             {billingErrorText(failure, locale)}
           </p>
         )}

@@ -39,7 +39,7 @@ function ShellPage({
   const { clinicId } = useParams({ strict: false })
   const id = clinicId ?? ""
   return (
-    <Shell locale={locale} section={section}>
+    <Shell locale={locale} section={section} layout="page">
       <ClinicSession
         locale={locale}
         renderSelectedClinic={(membership) => {
