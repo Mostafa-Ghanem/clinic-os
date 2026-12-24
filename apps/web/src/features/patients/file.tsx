@@ -15,6 +15,7 @@ import type { ReactNode } from "react"
 import { useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCalendarDate } from "../../lib/client.ts"
+import { StaleNotice } from "../../lib/stale-notice.tsx"
 import { Code } from "../../lib/text.tsx"
 import { getPatient, patchPatient } from "./api.ts"
 import patientAr from "./ar.json" with { type: "json" }
@@ -229,7 +230,7 @@ export function PatientFileLayout({
     )
   }
 
-  if (detailQuery.isError) {
+  if (detailQuery.isError && detailQuery.data === undefined) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
         <FailureNotice
@@ -247,6 +248,12 @@ export function PatientFileLayout({
   const birthDate = patient.birthDate
   return (
     <div className="space-y-5 text-start" lang={locale} dir={direction(locale)}>
+      {detailQuery.isError ? (
+        <StaleNotice
+          locale={locale}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      ) : null}
       <header className="space-y-4 rounded-xl border border-line bg-surface p-4 wide:px-6 wide:py-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -412,7 +419,7 @@ export function PatientSummary({
     return <Loading label={base("services.loading")} />
   }
 
-  if (detailQuery.isError) {
+  if (detailQuery.isError && detailQuery.data === undefined) {
     return (
       <FailureNotice
         locale={locale}
@@ -431,6 +438,12 @@ export function PatientSummary({
       lang={locale}
       dir={direction(locale)}
     >
+      {detailQuery.isError ? (
+        <StaleNotice
+          locale={locale}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      ) : null}
       <h2 className="text-xl font-semibold">{fileT(locale, "details")}</h2>
       <dl className="grid gap-x-6 gap-y-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2 wide:grid-cols-3">
         {rows.map((row) => (

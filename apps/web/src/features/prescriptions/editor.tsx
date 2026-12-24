@@ -19,6 +19,8 @@ import { useBlocker, useRouter } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCairoDateTime } from "../../lib/client.ts"
+import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { isLeaving, registerUnsaved } from "../../lib/unsaved.ts"
 import {
   type DrugOption,
   getPrescription,
@@ -321,17 +323,20 @@ export function createPrescriptionController(deps: PrescriptionControllerDeps) {
     errorKey = null
     blockedItems = new Map()
     notify()
+    const sent = draft
 
     try {
       const saved = await deps.onSave(built.body)
       saving = false
       serverPrescription = saved
       savedStamp = saved.updatedAt
-      draft = draftFromPrescription(saved)
+      // Anything typed since the save started stays, still unsaved.
+      const untouched = draft === sent
+      if (untouched) draft = draftFromPrescription(saved)
       checks = saved.checks
       inConflict = false
       conflictLatest = null
-      savedSuccess = true
+      savedSuccess = untouched
       deps.onSuccess?.(saved)
       notify()
     } catch (error: unknown) {
@@ -471,7 +476,7 @@ export function PrescriptionEditor({
     )
   }
 
-  if (rxQuery.isError) {
+  if (rxQuery.isError && rxQuery.data === undefined) {
     const key: TranslationKey =
       rxQuery.error instanceof ApiError
         ? rxQuery.error.messageKey
@@ -484,18 +489,23 @@ export function PrescriptionEditor({
   }
 
   return (
-    <PrescriptionForm
-      key={scopeKey}
-      locale={locale}
-      clinicId={clinicId}
-      patientId={patientId}
-      visitId={visitId}
-      initialPrescription={rxQuery.data ?? null}
-      queryClient={queryClient}
-      printHref={printHref}
-      onUnsavedChange={onUnsavedChange}
-      warnOnLeave={warnOnLeave}
-    />
+    <>
+      {rxQuery.isError ? (
+        <StaleNotice locale={locale} onRetry={() => void rxQuery.refetch()} />
+      ) : null}
+      <PrescriptionForm
+        key={scopeKey}
+        locale={locale}
+        clinicId={clinicId}
+        patientId={patientId}
+        visitId={visitId}
+        initialPrescription={rxQuery.data ?? null}
+        queryClient={queryClient}
+        printHref={printHref}
+        onUnsavedChange={onUnsavedChange}
+        warnOnLeave={warnOnLeave}
+      />
+    </>
   )
 }
 
@@ -512,6 +522,7 @@ function LeaveWarning({ locale }: { readonly locale: Locale }) {
   const router = useRouter({ warn: false }) as unknown
   useEffect(() => {
     const ask = (event: BeforeUnloadEvent) => {
+      if (isLeaving()) return
       event.preventDefault()
       event.returnValue = ""
     }
@@ -576,6 +587,11 @@ function PrescriptionForm({
 
   const unsaved = hasUnsavedPrescription(snap)
   useEffect(() => onUnsavedChange?.(unsaved), [unsaved, onUnsavedChange])
+  useEffect(
+    () =>
+      registerUnsaved(() => hasUnsavedPrescription(controller.getSnapshot())),
+    [controller],
+  )
 
   function pickDrug(id: string) {
     const drug = drugResults.find((found) => found.id === id)

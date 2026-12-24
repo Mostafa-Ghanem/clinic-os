@@ -27,6 +27,8 @@ import {
   formatCalendarDate,
   toAsciiDigits,
 } from "../../lib/client.ts"
+import { StaleNotice } from "../../lib/stale-notice.tsx"
+import { isLeaving, registerUnsaved } from "../../lib/unsaved.ts"
 import { PrevisitAnswers } from "../patients/previsit.tsx"
 import {
   getVisit,
@@ -833,7 +835,7 @@ export function VisitEditor({
     )
   }
 
-  if (visitQuery.isError) {
+  if (visitQuery.isError && visitQuery.data === undefined) {
     const key: TranslationKey =
       visitQuery.error instanceof ApiError
         ? visitQuery.error.messageKey
@@ -865,6 +867,12 @@ export function VisitEditor({
   ]
   return (
     <div className="space-y-6 rounded-xl border border-line bg-surface p-4 wide:p-6">
+      {visitQuery.isError ? (
+        <StaleNotice
+          locale={locale}
+          onRetry={() => void visitQuery.refetch()}
+        />
+      ) : null}
       {visit.appointmentId === null || membership === null ? null : (
         <PrevisitAnswers
           locale={locale}
@@ -1023,7 +1031,11 @@ function FullVisitForm({
 
   useEffect(() => {
     const controller = controllerRef.current
+    const release = registerUnsaved(
+      () => controller?.hasUnsavedEdits() ?? false,
+    )
     return () => {
+      release()
       controller?.dispose()
     }
   }, [])
@@ -1034,6 +1046,7 @@ function FullVisitForm({
   useEffect(() => {
     if (typeof window === "undefined") return
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isLeaving()) return
       if (controllerRef.current?.hasUnsavedEdits() || alsoUnsavedRef.current) {
         event.preventDefault()
         event.returnValue = ""

@@ -11,6 +11,7 @@ import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useEffect, useReducer, useState } from "react"
 import { formatEgp } from "../../lib/client.ts"
+import { StaleNotice } from "../../lib/stale-notice.tsx"
 import {
   createPayment,
   getLedger,
@@ -372,7 +373,7 @@ export function QuickPayPatient({
   if (ledgerQuery.isPending || profileQuery.isPending) {
     return <p role="status">{base("services.loading")}</p>
   }
-  if (ledgerQuery.isError || profileQuery.isError) {
+  if (ledgerQuery.data === undefined || profileQuery.data === undefined) {
     return (
       <p role="alert">
         {base(billingErrorKey(ledgerQuery.error ?? profileQuery.error))}
@@ -412,6 +413,15 @@ export function QuickPayPatient({
 
   return (
     <section className="space-y-6">
+      {ledgerQuery.isError || profileQuery.isError ? (
+        <StaleNotice
+          locale={locale}
+          onRetry={() => {
+            void ledgerQuery.refetch()
+            void profileQuery.refetch()
+          }}
+        />
+      ) : null}
       <p className="text-lg font-semibold">
         {t("balance")}:{" "}
         <span dir="ltr">{formatEgp(ledger.balancePiastres, locale)}</span>

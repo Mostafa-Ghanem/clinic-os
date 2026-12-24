@@ -33,6 +33,7 @@ import {
   formatCalendarDate,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { StaleNotice } from "../../lib/stale-notice.tsx"
 import { FailureNotice } from "./form.tsx"
 import arMessages from "./health/ar.json" with { type: "json" }
 import enMessages from "./health/en.json" with { type: "json" }
@@ -400,7 +401,7 @@ export function PatientHealth({
     )
   }
 
-  if (query.isError) {
+  if (query.isError && query.data === undefined) {
     return (
       <div dir={direction(locale)} lang={locale} className="p-6 text-start">
         <FailureNotice
@@ -447,6 +448,9 @@ export function PatientHealth({
   return (
     <div className="space-y-6 text-start" lang={locale} dir={direction(locale)}>
       <h2 className="text-xl font-semibold">{t("title")}</h2>
+      {query.isError ? (
+        <StaleNotice locale={locale} onRetry={() => void query.refetch()} />
+      ) : null}
 
       {formError === null ? null : (
         <p role="alert" className="text-sm text-danger">

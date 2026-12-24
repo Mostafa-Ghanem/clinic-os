@@ -3,7 +3,7 @@ import { Button, cx } from "@clinic-os/ui/controls"
 import { Icon } from "@clinic-os/ui/icons"
 import { Menu, type MenuItem } from "@clinic-os/ui/overlays"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { useContext } from "react"
+import { useContext, useState } from "react"
 import {
   chooseClinic,
   selectedMembership,
@@ -18,6 +18,8 @@ import {
 } from "./clinic-session.tsx"
 import { Search } from "./features/search/dialog.tsx"
 import { ApiError } from "./lib/client.ts"
+import { noticeT } from "./lib/stale-notice.tsx"
+import { confirmLeaving, signOutIfSafe } from "./lib/unsaved.ts"
 import {
   isCurrent,
   NavigationContext,
@@ -105,6 +107,8 @@ function SignedInMenu({
   const signOut = useMutation({
     mutationFn: () => signOutStaff(queryClient),
   })
+  const [unsent, setUnsent] = useState(false)
+  const askToDiscard = () => window.confirm(noticeT(locale, "discard"))
   const others =
     selected === null
       ? []
@@ -114,6 +118,7 @@ function SignedInMenu({
       key: item.clinicId,
       label: `${translate(locale, "account.switchTo")} ${item.clinicName}`,
       onSelect: () => {
+        if (!confirmLeaving(askToDiscard)) return
         restoreSessionAfterClinicSwitch(queryClient, session)
         chooseClinic(item.clinicId)
         // The open page may show a patient of the clinic being left.
@@ -129,7 +134,14 @@ function SignedInMenu({
       key: "sign-out",
       label: translate(locale, "app.signOut"),
       disabled: signOut.isPending,
-      onSelect: () => signOut.mutate(),
+      onSelect: () => {
+        setUnsent(false)
+        void signOutIfSafe({
+          confirm: askToDiscard,
+          sendFailed: () => setUnsent(true),
+          signOut: () => signOut.mutate(),
+        })
+      },
     },
   ]
   return (
@@ -157,17 +169,19 @@ function SignedInMenu({
         }
         items={items}
       />
-      {signOut.isError ? (
+      {signOut.isError || unsent ? (
         <p
           role="alert"
           className="fixed inset-x-3 top-16 z-30 mx-auto max-w-md rounded-lg border border-danger bg-danger-soft px-4 py-3 text-danger shadow-lift"
         >
-          {translate(
-            locale,
-            signOut.error instanceof ApiError
-              ? signOut.error.messageKey
-              : "errors.internal",
-          )}
+          {unsent
+            ? noticeT(locale, "sendFailed")
+            : translate(
+                locale,
+                signOut.error instanceof ApiError
+                  ? signOut.error.messageKey
+                  : "errors.internal",
+              )}
         </p>
       ) : null}
     </>

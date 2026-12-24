@@ -25,6 +25,7 @@ import {
 import type { FormEvent, ReactNode } from "react"
 import { useState } from "react"
 import { ApiError, apiRequest, type ResponseSchema } from "../../lib/client.ts"
+import { StaleNotice } from "../../lib/stale-notice.tsx"
 import { createService, updateService } from "../services/api.ts"
 import { ServiceForm } from "../services/form.tsx"
 import ar from "./ar.json" with { type: "json" }
@@ -1103,7 +1104,7 @@ export function AdministrationSettings({
   if (query.isPending) {
     return frame(<p role="status">{t(locale, "settings.loading")}</p>)
   }
-  if (query.isError) {
+  if (query.isError && query.data === undefined) {
     const messageKey = loadErrorKey(query.error)
     return frame(
       <>
@@ -1170,6 +1171,9 @@ export function AdministrationSettings({
   return frame(
     <>
       <h1 className="text-2xl">{t(locale, "settings.title")}</h1>
+      {query.isError ? (
+        <StaleNotice locale={locale} onRetry={() => void query.refetch()} />
+      ) : null}
       {notice === null ? null : (
         <p
           role={notice.tone === "error" ? "alert" : "status"}

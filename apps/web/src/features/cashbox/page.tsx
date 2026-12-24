@@ -31,6 +31,7 @@ import {
   parseEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
+import { StaleNotice } from "../../lib/stale-notice.tsx"
 import { focusAfterClose, focusHere } from "../scheduling/reception/focus.ts"
 import arMessages from "./ar.json" with { type: "json" }
 import enMessages from "./en.json" with { type: "json" }
@@ -508,7 +509,7 @@ function CashboxScreen({
 
       {profileQuery.isPending ? (
         <p role="status">{base("services.loading")}</p>
-      ) : profileQuery.isError ? (
+      ) : profileQuery.data === undefined ? (
         <div role="alert" className="space-y-2">
           <p>{base(cashboxErrorKey(profileQuery.error))}</p>
           <Button
@@ -550,9 +551,15 @@ function CashboxScreen({
             <h2 id="own-drawer" className="text-lg font-semibold">
               {t("title")}
             </h2>
+            {openQuery.isError ? (
+              <StaleNotice
+                locale={locale}
+                onRetry={() => void openQuery.refetch()}
+              />
+            ) : null}
             {openQuery.isPending ? (
               <p role="status">{base("services.loading")}</p>
-            ) : openQuery.isError ? (
+            ) : openQuery.isError && openQuery.data === undefined ? (
               <div role="alert" className="space-y-2">
                 <p>{base(cashboxErrorKey(openQuery.error))}</p>
                 <Button
