@@ -81,7 +81,7 @@ export function buildAnswers(
   }
 }
 
-const CARD = "space-y-4 rounded-xl border border-line bg-surface p-4"
+const CARD = "flex flex-col gap-4 rounded-xl border border-line bg-surface p-4"
 
 export function PrevisitFormPage({
   locale,
@@ -226,7 +226,7 @@ export function PrevisitFormPage({
             ref={form}
             noValidate
             onSubmit={(event) => void submit(event)}
-            className="space-y-4"
+            className="flex flex-col gap-4"
           >
             <fieldset disabled={busy} className={`m-0 ${CARD}`}>
               <legend className="sr-only">{t(locale, "details")}</legend>
