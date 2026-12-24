@@ -27,5 +27,6 @@
   "saved": "Prescription saved",
   "saveBeforePrint": "Save your changes before printing",
   "drugHint": "Type a medicine name",
-  "noDrug": "No medicine by that name"
+  "noDrug": "No medicine by that name",
+  "leaveConfirm": "You have unsaved changes. Leave anyway?"
 }

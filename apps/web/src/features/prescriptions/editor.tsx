@@ -15,6 +15,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
+import { useBlocker, useRouter } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import type { StaffMembership } from "../../clinic-session.tsx"
 import { ApiError, formatCairoDateTime } from "../../lib/client.ts"
@@ -413,6 +414,8 @@ export type PrescriptionEditorProps = {
   readonly printHref?: string | undefined
   // Told when the screen shows something the saved prescription does not.
   readonly onUnsavedChange?: ((unsaved: boolean) => void) | undefined
+  // Off where the page around it already asks before leaving.
+  readonly warnOnLeave?: boolean | undefined
 }
 
 function itemDrugDisplay(
@@ -435,6 +438,7 @@ export function PrescriptionEditor({
   membership,
   printHref,
   onUnsavedChange,
+  warnOnLeave = true,
 }: PrescriptionEditorProps) {
   const queryClient = useQueryClient()
   const allowed = canAccessPrescription(membership, clinicId)
@@ -490,8 +494,31 @@ export function PrescriptionEditor({
       queryClient={queryClient}
       printHref={printHref}
       onUnsavedChange={onUnsavedChange}
+      warnOnLeave={warnOnLeave}
     />
   )
+}
+
+function NavigationBlocker({ locale }: { readonly locale: Locale }) {
+  useBlocker({
+    shouldBlockFn: () => !window.confirm(rxT(locale, "leaveConfirm")),
+    enableBeforeUnload: false,
+  })
+  return null
+}
+
+// Asks before an unsaved draft is left behind, by a link or inside the app.
+function LeaveWarning({ locale }: { readonly locale: Locale }) {
+  const router = useRouter({ warn: false }) as unknown
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", ask)
+    return () => window.removeEventListener("beforeunload", ask)
+  }, [])
+  return router ? <NavigationBlocker locale={locale} /> : null
 }
 
 function PrescriptionForm({
@@ -503,7 +530,9 @@ function PrescriptionForm({
   queryClient,
   printHref,
   onUnsavedChange,
+  warnOnLeave,
 }: {
+  readonly warnOnLeave: boolean
   readonly onUnsavedChange: ((unsaved: boolean) => void) | undefined
   readonly printHref: string | undefined
   readonly locale: Locale
@@ -571,6 +600,7 @@ function PrescriptionForm({
 
   return (
     <section lang={locale} dir={direction(locale)} className="grid gap-4">
+      {warnOnLeave && unsaved ? <LeaveWarning locale={locale} /> : null}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold">{rxT(locale, "title")}</h2>

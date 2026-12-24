@@ -765,6 +765,22 @@ export function shouldBlockInAppNavigation(
   return !controller.confirmNavigation(confirmFn, locale)
 }
 
+// One question covers the notes and whatever else on the page is unsaved.
+export function shouldBlockLeaving(
+  controller: Pick<
+    ReturnType<typeof createVisitAutosaveController>,
+    "confirmNavigation" | "hasUnsavedEdits"
+  >,
+  alsoUnsaved: boolean,
+  confirmFn: (message: string) => boolean,
+  locale: Locale,
+): boolean {
+  if (alsoUnsaved && !controller.hasUnsavedEdits()) {
+    return !confirmFn(visitT(locale, "leaveConfirm"))
+  }
+  return shouldBlockInAppNavigation(controller, confirmFn, locale)
+}
+
 export function VisitEditor({
   locale,
   clinicId,
@@ -869,6 +885,7 @@ export function VisitEditor({
         onSignOut={onSignOut}
         onSwitchClinic={onSwitchClinic}
         onUnsavedChange={setNotesUnsaved}
+        alsoUnsaved={prescriptionUnsaved}
       />
       {children}
       {visit.appointmentId === null ? null : (
@@ -939,8 +956,10 @@ function FullVisitForm({
   onSignOut,
   onSwitchClinic,
   onUnsavedChange,
+  alsoUnsaved,
 }: {
   readonly onUnsavedChange: (unsaved: boolean) => void
+  readonly alsoUnsaved: boolean
   readonly locale: Locale
   readonly clinicId: string
   readonly patientId: string
@@ -1009,10 +1028,13 @@ function FullVisitForm({
     }
   }, [])
 
+  const alsoUnsavedRef = useRef(alsoUnsaved)
+  alsoUnsavedRef.current = alsoUnsaved
+
   useEffect(() => {
     if (typeof window === "undefined") return
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (controllerRef.current?.hasUnsavedEdits()) {
+      if (controllerRef.current?.hasUnsavedEdits() || alsoUnsavedRef.current) {
         event.preventDefault()
         event.returnValue = ""
       }
@@ -1080,7 +1102,12 @@ function FullVisitForm({
       {Boolean(router) && (
         <RouterNavigationBlocker
           shouldBlock={() =>
-            shouldBlockInAppNavigation(controller, resolveConfirmFn(), locale)
+            shouldBlockLeaving(
+              controller,
+              alsoUnsavedRef.current,
+              resolveConfirmFn(),
+              locale,
+            )
           }
         />
       )}

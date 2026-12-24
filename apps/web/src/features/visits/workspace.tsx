@@ -99,6 +99,7 @@ export function VisitWorkspace(props: WorkspaceProps) {
                   membership={membership}
                   printHref={`${base}/prescription/print`}
                   onUnsavedChange={setRxUnsaved}
+                  warnOnLeave={false}
                 />
               </div>
             ) : null}
