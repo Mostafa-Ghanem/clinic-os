@@ -3,11 +3,12 @@ import { Button, cx } from "./controls.tsx"
 import { Icon } from "./icons.tsx"
 
 export type TagTone =
-  "quiet" | "waiting" | "good" | "danger" | "brand" | "later"
+  "quiet" | "waiting" | "urgent" | "good" | "danger" | "brand" | "later"
 
 const TONES: Readonly<Record<TagTone, string>> = {
   quiet: "bg-sunken text-ink",
   waiting: "bg-warn-soft text-warn",
+  urgent: "border-2 border-warn bg-warn-soft text-warn",
   good: "bg-ok-soft text-ok",
   danger: "bg-danger-soft text-danger",
   brand: "bg-pri-soft text-ink",

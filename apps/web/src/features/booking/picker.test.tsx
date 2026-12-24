@@ -90,8 +90,9 @@ describe("public booking picker", () => {
       picker.pickerSlotsKey("other", selection),
     )
     expect(picker.noSlots(true, false, false, 0)).toBe(true)
-    expect(picker.slotLabel(START, "2026-01-07T07:30:00.000Z", "en")).toBe(
-      "09:00–09:30",
-    )
+    expect(picker.slotLabel(START, "en")).toBe("9:00 AM")
+    expect(picker.slotLabel("2026-01-07T12:30:00.000Z", "ar")).toBe("2:30 م")
+    // One branch and no service with two doctors: neither is asked.
+    expect(picker.bookingSteps(CLINIC)).toEqual(["service", "time", "details"])
   })
 })

@@ -26,6 +26,8 @@ export interface BoardItem {
   readonly next: string | null
   // Spoken name, usually the patient.
   readonly name: string
+  // Draws an amber edge, for a card that should not wait.
+  readonly urgent?: boolean | undefined
   readonly content: ReactNode
 }
 
@@ -381,8 +383,10 @@ export function Board({
                       <li
                         key={item.id}
                         data-board-card={item.id}
+                        data-board-movable={item.next === null ? undefined : ""}
                         className={cx(
-                          "relative rounded-[0.625rem] border border-line bg-surface p-3",
+                          "group/card relative rounded-[0.625rem] border border-line bg-surface p-3",
+                          item.urgent ? "border-s-6 border-s-warn" : undefined,
                           item.next === null ? undefined : "wide:cursor-grab",
                           isHeld && !dragging
                             ? "outline-3 outline-offset-2 outline-pri"
@@ -402,7 +406,8 @@ export function Board({
                             onBlur={() => {
                               if (isHeld && !dragging) setHeld(null)
                             }}
-                            className="absolute start-0 top-1 cursor-grab touch-none text-muted"
+                            // A phone shows one column, so there is nowhere to drag to.
+                            className="absolute end-12 top-1 cursor-grab touch-none text-muted max-wide:hidden"
                           >
                             <Icon name="drag" />
                           </Button>
@@ -446,8 +451,11 @@ export function BoardCard({
   return (
     <div className="text-start">
       <div className="flex items-start gap-1">
-        <div className="min-w-0 flex-1 ps-7">
-          <div className="font-semibold">{title}</div>
+        <div className="min-w-0 flex-1">
+          {/* Only the name shares its line with the handle. */}
+          <div className="font-semibold wide:group-data-board-movable/card:pe-12">
+            {title}
+          </div>
           <div className="text-sm text-muted">{facts}</div>
         </div>
         {menu === undefined ? null : <div className="-m-2">{menu}</div>}

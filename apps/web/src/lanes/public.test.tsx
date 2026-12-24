@@ -17,12 +17,13 @@ const clinic = publicClinicSchema.parse({
 })
 
 describe("public pages in the real app", () => {
-  it("shows the clinic name as the one main heading, with no staff frame", async () => {
+  it("names the clinic in the header and the task in the one heading", async () => {
     const client = new QueryClient()
     client.setQueryData(pickerCatalogKey(clinic.slug), clinic)
     const markup = await renderApp("/book/synthetic-clinic", client)
     expect(markup.match(/<h1/g)).toHaveLength(1)
-    expect(markup).toContain("Synthetic Public Clinic</h1>")
+    expect(markup).toContain("Synthetic Public Clinic</span>")
+    expect(markup).toContain("احجز موعدًا</h1>")
     expect(markup).not.toContain("old-layout")
     expect(markup).not.toContain("staff-tabs")
   })

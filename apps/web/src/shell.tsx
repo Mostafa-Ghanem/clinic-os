@@ -23,6 +23,8 @@ type ShellProps = {
   layout?: "panel" | "page" | undefined
   // For a page that can change language without reloading.
   onLocale?: ((next: Locale) => void) | undefined
+  // Patients see the clinic's own name in place of the product's.
+  brand?: ReactNode
   children?: ReactNode
 }
 
@@ -78,6 +80,7 @@ export function Shell({
   section,
   layout = "panel",
   onLocale,
+  brand,
   children,
 }: ShellProps) {
   const [activeLocale, setActiveLocale] = useState(locale)
@@ -106,7 +109,11 @@ export function Shell({
           {staff ? (
             <StaffBrand locale={activeLocale} />
           ) : (
-            <span className="brand">{translate(activeLocale, "app.name")}</span>
+            (brand ?? (
+              <span className="brand">
+                {translate(activeLocale, "app.name")}
+              </span>
+            ))
           )}
           {staff ? <StaffTabs locale={activeLocale} /> : null}
           {staff ? <StaffSearch locale={activeLocale} /> : null}

@@ -93,7 +93,7 @@ describe("public booking confirmation", () => {
     const en = render("en")
     expect(en).toContain('lang="en" dir="ltr"')
     expect(en).toContain("Synthetic Clinic")
-    expect(en).toContain("09:00")
+    expect(en).toContain("9:00")
   })
 
   it("allows booking without reminder consent and detects expiry", () => {

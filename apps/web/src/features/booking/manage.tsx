@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react"
 import {
   ApiError,
   apiRequest,
-  formatCairoDateTime,
+  formatCairoDateTime12,
   type ResponseSchema,
 } from "../../lib/client.ts"
 import { Code } from "../../lib/text.tsx"
@@ -162,7 +162,9 @@ export function BookingManage({
         </p>
         <p>
           {t(locale, "date")}:{" "}
-          <bdi dir="auto">{formatCairoDateTime(receipt.startsAt, locale)}</bdi>
+          <bdi dir="auto">
+            {formatCairoDateTime12(receipt.startsAt, locale)}
+          </bdi>
         </p>
         {receipt.depositStatus === "pending" ? (
           <p>{t(locale, "depositPending")}</p>
@@ -252,9 +254,7 @@ export function BookingManage({
                         aria-pressed={startsAt === row.startsAt}
                         onClick={() => setStartsAt(row.startsAt)}
                       >
-                        <bdi dir="ltr">
-                          {slotLabel(row.startsAt, row.endsAt, locale)}
-                        </bdi>
+                        <bdi>{slotLabel(row.startsAt, locale)}</bdi>
                       </Button>
                     ))}
                   </div>

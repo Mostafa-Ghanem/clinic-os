@@ -160,6 +160,8 @@ function ReceptionScreen({
   const [booking, setBooking] = useState<Booking>(() => initialBooking(now))
   const [bookingOpen, setBookingOpen] = useState(false)
   const [saved, setSaved] = useState<Appointment | null>(null)
+  // A phone keeps the filters folded so patients start higher.
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   const payments = useVisitPayments(locale, clinicId, role)
 
@@ -211,6 +213,12 @@ function ReceptionScreen({
         row.providerId === listQuery.providerId,
     )
     .toSorted(byStartsAt)
+  // Said on the folded button, so a narrowed list is never a surprise.
+  const narrowed = [
+    listChoice.providerId,
+    listChoice.branchId,
+    listChoice.date,
+  ].filter((value) => value !== null).length
   return (
     <div className="space-y-4 text-start" lang={locale} dir={direction(locale)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -232,31 +240,47 @@ function ReceptionScreen({
             </p>
           ) : null}
         </div>
-        {canBook && options !== undefined ? (
-          <Dialog
-            open={bookingOpen}
-            onOpenChange={setBookingOpen}
-            title={t("newBooking")}
-            description={t("bookingHint")}
-            closeLabel={base("ui.close")}
-            trigger={
-              <Button onClick={() => setSaved(null)}>{t("newBooking")}</Button>
-            }
-          >
-            <BookingForm
-              locale={locale}
-              clinicId={clinicId}
-              staffRole={role}
-              options={options}
-              booking={booking}
-              onChange={setBooking}
-              onBooked={(appointment) => {
-                setSaved(appointment)
-                setBookingOpen(false)
-              }}
-            />
-          </Dialog>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {canRead && options !== undefined ? (
+            <Button
+              variant={narrowed > 0 ? "tonal" : "secondary"}
+              className="wide:hidden"
+              aria-expanded={filtersOpen}
+              aria-controls="reception-filters"
+              onClick={() => setFiltersOpen((shown) => !shown)}
+            >
+              {t("filters")}
+              {narrowed > 0 ? <span>({narrowed})</span> : null}
+            </Button>
+          ) : null}
+          {canBook && options !== undefined ? (
+            <Dialog
+              open={bookingOpen}
+              onOpenChange={setBookingOpen}
+              title={t("newBooking")}
+              description={t("bookingHint")}
+              closeLabel={base("ui.close")}
+              trigger={
+                <Button onClick={() => setSaved(null)}>
+                  {t("newBooking")}
+                </Button>
+              }
+            >
+              <BookingForm
+                locale={locale}
+                clinicId={clinicId}
+                staffRole={role}
+                options={options}
+                booking={booking}
+                onChange={setBooking}
+                onBooked={(appointment) => {
+                  setSaved(appointment)
+                  setBookingOpen(false)
+                }}
+              />
+            </Dialog>
+          ) : null}
+        </div>
       </header>
 
       {canRead && work.behind && listChoice.date === null ? (
@@ -268,7 +292,10 @@ function ReceptionScreen({
       ) : (
         <>
           {options === undefined ? null : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child]:col-span-2 sm:[&>:last-child]:col-span-1">
+            <div
+              id="reception-filters"
+              className={`${filtersOpen ? "grid" : "hidden wide:grid"} grid-cols-2 gap-3 sm:grid-cols-3 [&>:last-child]:col-span-2 sm:[&>:last-child]:col-span-1`}
+            >
               <Select
                 label={t("doctorFilter")}
                 chooseLabel={t("allProviders")}

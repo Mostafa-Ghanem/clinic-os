@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react"
 import {
   ApiError,
   apiRequest,
-  formatCairoDateTime,
+  formatCairoDateTime12,
   formatEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
@@ -230,7 +230,7 @@ export function BookingConfirmation({
     ? Math.max(0, Math.ceil((Date.parse(challenge.expiresAt) - now) / 1000))
     : 0
   const time = (instant: string) => (
-    <bdi dir="auto">{formatCairoDateTime(instant, locale)}</bdi>
+    <bdi dir="auto">{formatCairoDateTime12(instant, locale)}</bdi>
   )
   const shell = "mx-auto w-full max-w-xl space-y-4"
   const card = "space-y-4 rounded-xl border border-line bg-surface p-4"

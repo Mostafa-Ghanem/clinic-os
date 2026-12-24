@@ -3,8 +3,10 @@ import {
   type ComponentPropsWithRef,
   useId,
 } from "react"
+import { Icon } from "./icons.tsx"
 
-export type ButtonVariant = "default" | "secondary" | "danger" | "ghost"
+export type ButtonVariant =
+  "default" | "secondary" | "tonal" | "danger" | "ghost"
 export type ButtonSize = "md" | "big" | "icon"
 
 export interface ButtonProps extends ComponentPropsWithRef<"button"> {
@@ -56,6 +58,7 @@ const BUTTON_SIZES: Readonly<Record<ButtonSize, string>> = {
 const BUTTON_VARIANTS: Readonly<Record<ButtonVariant, string>> = {
   default: "border-pri bg-pri text-on-pri enabled:hover:opacity-90",
   secondary: "border-field bg-surface text-ink enabled:hover:bg-pri-soft",
+  tonal: "border-pri bg-pri-soft text-ink enabled:hover:border-2",
   danger:
     "border-danger-solid bg-danger-solid text-on-danger enabled:hover:opacity-90",
   ghost: "border-transparent bg-transparent text-ink enabled:hover:bg-pri-soft",
@@ -217,34 +220,42 @@ export function Select({
       <label htmlFor={selectId} className={LABEL_CLASS}>
         {label}
       </label>
-      <select
-        {...props}
-        ref={ref}
-        id={selectId}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        aria-invalid={hasError ? true : ariaInvalid}
-        aria-describedby={describedBy.length > 0 ? describedBy : undefined}
-        className={cx(
-          FIELD_CLASS,
-          hasError ? FIELD_BORDER_ERROR : FIELD_BORDER_NORMAL,
-          className,
-        )}
-      >
-        {chooseLabel !== undefined ? (
-          <option value="">{chooseLabel}</option>
-        ) : null}
-        {options.map((option) => (
-          <option
-            key={option.value}
-            value={option.value}
-            disabled={option.disabled}
-          >
-            {option.label}
-          </option>
-        ))}
-      </select>
+      {/* The browser's own arrow sits on the border in RTL, so it is drawn here. */}
+      <div className="relative">
+        <select
+          {...props}
+          ref={ref}
+          id={selectId}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          aria-invalid={hasError ? true : ariaInvalid}
+          aria-describedby={describedBy.length > 0 ? describedBy : undefined}
+          className={cx(
+            FIELD_CLASS,
+            "appearance-none pe-10",
+            hasError ? FIELD_BORDER_ERROR : FIELD_BORDER_NORMAL,
+            className,
+          )}
+        >
+          {chooseLabel !== undefined ? (
+            <option value="">{chooseLabel}</option>
+          ) : null}
+          {options.map((option) => (
+            <option
+              key={option.value}
+              value={option.value}
+              disabled={option.disabled}
+            >
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <Icon
+          name="down"
+          className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-muted"
+        />
+      </div>
       {hasError ? (
         <p id={errorId} role="alert" className={ERROR_TEXT}>
           {error}

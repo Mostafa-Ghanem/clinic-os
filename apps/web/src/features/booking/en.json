@@ -1,4 +1,7 @@
 {
+  "heading": "Book an appointment",
+  "step": "Step {current} of {total}",
+  "detailsNext": "You will enter your details in the next step",
   "unavailable": "Online booking is unavailable for this clinic",
   "retry": "Try again",
   "noSlots": "No times are available on this day",

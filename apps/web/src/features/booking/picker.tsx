@@ -3,12 +3,13 @@ import { direction, featureTranslator, translate } from "@clinic-os/i18n"
 import * as booking from "@clinic-os/shared/booking"
 import { cairoDate } from "@clinic-os/shared/free-slots"
 import { Button, Input } from "@clinic-os/ui/controls"
+import { Icon } from "@clinic-os/ui/icons"
 import { useQuery } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { createElement, useEffect, useRef, useState } from "react"
 import {
   apiRequest,
-  formatCairoTime,
+  formatCairoTime12,
   formatEgp,
   type ResponseSchema,
 } from "../../lib/client.ts"
@@ -62,8 +63,48 @@ export const noSlots = (
   failed: boolean,
   count: number,
 ) => selected && !loading && !failed && count === 0
-export const slotLabel = (a: string, b: string, locale: Locale) =>
-  `${formatCairoTime(a, locale)}–${formatCairoTime(b, locale)}`
+// The start is what a patient comes for; the service already says how long.
+export const slotLabel = (startsAt: string, locale: Locale) =>
+  formatCairoTime12(startsAt, locale)
+
+// The questions this clinic asks, then the patient's own details.
+export function bookingSteps(clinic: booking.PublicClinic) {
+  const steps: (Step | "details")[] = ["service", "time", "details"]
+  if (clinic.branches.length > 1) steps.unshift("branch")
+  const choosesDoctor = clinic.services.some(
+    (row) => eligibleProviders(clinic, row.id).length > 1,
+  )
+  if (choosesDoctor) steps.splice(steps.indexOf("time"), 0, "provider")
+  return steps
+}
+
+export function StepProgress({
+  locale,
+  current,
+  total,
+}: {
+  readonly locale: Locale
+  readonly current: number
+  readonly total: number
+}) {
+  return (
+    <div className="mx-auto w-full max-w-xl space-y-1.5">
+      <p className="text-sm font-semibold text-pri">
+        {t(locale, "step")
+          .replace("{current}", String(current))
+          .replace("{total}", String(total))}
+      </p>
+      <div aria-hidden="true" className="flex gap-1">
+        {Array.from({ length: total }, (_, index) => index + 1).map((part) => (
+          <span
+            key={part}
+            className={`h-1.5 flex-1 rounded-full ${part <= current ? "bg-pri" : "bg-line"}`}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function envelope<T>(schema: ResponseSchema<T>): ResponseSchema<T> {
   return {
@@ -101,7 +142,8 @@ function Frame({ locale, children }: { locale: Locale; children: ReactNode }) {
 
 const CARD = "rounded-xl border border-line bg-surface p-4"
 // A full-width answer: the whole row is the button.
-const ANSWER = "w-full justify-between py-3 text-start"
+const ANSWER =
+  "w-full justify-between! py-3 text-start! enabled:hover:border-pri"
 
 function Choices({
   items,
@@ -119,8 +161,12 @@ function Choices({
             className={ANSWER}
             onClick={() => onPick(item.id)}
           >
-            <span>{item.label}</span>
+            <span className="min-w-0 flex-1">{item.label}</span>
             {item.detail}
+            <Icon
+              name="down"
+              className="text-pri ltr:-rotate-90 rtl:rotate-90"
+            />
           </Button>
         </li>
       ))}
@@ -227,6 +273,7 @@ export function BookingPicker({
   const done: {
     key: Key
     value: string
+    detail?: ReactNode
     clear: Partial<Selection> | null
   }[] = []
   if (step !== "branch" && branch)
@@ -242,6 +289,7 @@ export function BookingPicker({
     done.push({
       key: "service",
       value: serviceName(service),
+      detail: price(service.pricePiastres),
       clear: { serviceId: "", providerId: "" },
     })
   if (step === "time" && provider)
@@ -274,8 +322,17 @@ export function BookingPicker({
     })
   }
 
+  const steps = bookingSteps(clinic)
+
   return (
     <Frame locale={locale}>
+      {clinic.branches.length && clinic.services.length ? (
+        <StepProgress
+          locale={locale}
+          current={steps.indexOf(step) + 1}
+          total={steps.length}
+        />
+      ) : null}
       {(!clinic.branches.length || !clinic.services.length) && (
         <p role="status">{translate(locale, "services.empty")}</p>
       )}
@@ -291,15 +348,22 @@ export function BookingPicker({
         <dl className={`${CARD} divide-y divide-line py-1`}>
           {done.map((row) => (
             <div key={row.key} className="flex items-center gap-3 py-1">
-              <dt className="text-sm text-muted">{t(locale, row.key)}</dt>
-              <dd className="m-0 min-h-11 flex-1 content-center font-semibold">
+              <dt className="w-14 flex-none text-sm text-muted">
+                {t(locale, row.key)}
+              </dt>
+              <dd className="m-0 min-h-11 flex-1 content-center text-start font-semibold">
                 {row.value}
+                {row.detail === undefined ? null : (
+                  <span className="ms-2 text-sm font-normal text-muted">
+                    {row.detail}
+                  </span>
+                )}
               </dd>
               {row.clear === null ? null : (
                 <dd className="m-0">
                   <Button
                     variant="ghost"
-                    className="underline"
+                    className="text-pri! text-sm"
                     onClick={() => answer(row.clear ?? {})}
                   >
                     {t(locale, "change")}
@@ -355,6 +419,7 @@ export function BookingPicker({
           ) : null}
           {step === "time" ? (
             <>
+              <p className="text-sm text-muted">{t(locale, "detailsNext")}</p>
               <Input
                 type="date"
                 dir="ltr"
@@ -385,12 +450,10 @@ export function BookingPicker({
                       <Button
                         key={row.startsAt}
                         variant="secondary"
-                        className="px-2"
+                        className="px-2 enabled:hover:border-pri"
                         onClick={() => pickTime(row.startsAt)}
                       >
-                        <bdi dir="ltr">
-                          {slotLabel(row.startsAt, row.endsAt, locale)}
-                        </bdi>
+                        <bdi>{slotLabel(row.startsAt, locale)}</bdi>
                       </Button>
                     ))}
                   </div>

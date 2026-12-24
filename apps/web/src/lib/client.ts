@@ -248,6 +248,18 @@ export function formatCairoTime(
   })
 }
 
+// Patients read the clock as 2:30 م, not 14:30.
+export function formatCairoTime12(
+  instant: string | Date,
+  locale: Locale,
+): string {
+  return formatCairo(instant, locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: "h12",
+  })
+}
+
 export function formatCairoDate(
   instant: string | Date,
   locale: Locale,
@@ -297,4 +309,19 @@ export function formatCalendarDate(date: string, locale: Locale): string {
     month: "long",
     day: "numeric",
   }).format(utcDate)
+}
+
+// The same, for the patient's own booking pages.
+export function formatCairoDateTime12(
+  instant: string | Date,
+  locale: Locale,
+): string {
+  return formatCairo(instant, locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: "h12",
+  })
 }

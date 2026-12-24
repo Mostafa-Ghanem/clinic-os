@@ -39,8 +39,10 @@ import {
   waitingMinutes,
 } from "./moves.ts"
 
+// From here a waiting card is marked as urgent.
+const URGENT_WAIT_MINUTES = 30
 // Beyond this the stored time says little, so no number is shown.
-const LONG_WAIT_MINUTES = 180
+const LONG_WAIT_MINUTES = 720
 
 const receptionT = featureTranslator(arMessages, enMessages)
 const calendarT = featureTranslator(calendarAr, calendarEn)
@@ -344,7 +346,8 @@ export function DayBoard({
   function patientName(appointment: Appointment) {
     return canLinkPatient ? (
       <a
-        className="inline-flex min-h-11 items-center underline decoration-field underline-offset-4"
+        // A resting underline would cut through the dots under Arabic letters.
+        className="inline-flex min-h-11 items-center decoration-field underline-offset-8 hover:underline"
         href={`/reception/patients/${appointment.patientId}`}
       >
         {appointment.patientName}
@@ -357,7 +360,9 @@ export function DayBoard({
   function facts(appointment: Appointment) {
     return (
       <>
-        <Code>{formatCairoTime(appointment.startsAt, locale)}</Code>
+        <span className="text-base font-semibold text-ink">
+          <Code>{formatCairoTime(appointment.startsAt, locale)}</Code>
+        </span>
         {" · "}
         {nameOf.service.get(appointment.serviceId) ?? t("noServiceName")}
         {" · "}
@@ -382,12 +387,20 @@ export function DayBoard({
     if (status === "confirmed") {
       tags.push(<Tag key="confirmed">{t("confirmedTag")}</Tag>)
     }
-    if (column === "arrived" && appointment.status === "arrived") {
+    const waits = column === "arrived" && appointment.status === "arrived"
+    const urgent = waits && waited >= URGENT_WAIT_MINUTES
+    if (waits) {
       tags.push(
-        <Tag key="waits" tone="waiting">
+        <Tag key="waits" tone={urgent ? "urgent" : "waiting"}>
+          {urgent ? <Icon name="waiting" /> : null}
           {waited > LONG_WAIT_MINUTES
             ? t("waitsLong")
-            : fill("waits", { minutes: String(waited) })}
+            : waited < 60
+              ? fill("waits", { minutes: String(waited) })
+              : fill("waitsHours", {
+                  hours: String(Math.floor(waited / 60)),
+                  minutes: String(waited % 60),
+                })}
         </Tag>,
       )
     }
@@ -396,16 +409,31 @@ export function DayBoard({
     }
     const nextButton =
       next === null ? null : (
-        <Button variant="secondary" onClick={() => step(appointment, next)}>
+        <Button
+          variant={next === "in_room" ? "tonal" : "secondary"}
+          onClick={() => step(appointment, next)}
+        >
           {next === "arrived" ? t("arrivedAction") : c("enterRoom")}
         </Button>
       )
+    // Ending a visit for the doctor always asks first.
+    const endButton =
+      canWrite && status === "in_room" ? (
+        <Button
+          variant="secondary"
+          onClick={() => void openDialog("end", appointment)}
+        >
+          {t("endForDoctor")}
+        </Button>
+      ) : null
     const action =
       nextButton === null &&
+      endButton === null &&
       !isWaiting &&
       extra?.action === undefined ? undefined : (
         <div className="grid gap-2">
           {nextButton}
+          {endButton}
           {extra?.action}
           {isWaiting ? (
             <Button variant="ghost" onClick={undo}>
@@ -420,6 +448,7 @@ export function DayBoard({
       // A card in the room can be moved to done, which asks first.
       next: canWrite && status === "in_room" ? "done" : next,
       name: appointment.patientName,
+      urgent,
       content: (
         <BoardCard
           title={patientName(appointment)}
