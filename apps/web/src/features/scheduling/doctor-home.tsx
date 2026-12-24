@@ -165,7 +165,10 @@ export function DoctorHomeView({
 
   const name = (row: Appointment) =>
     showPatientLink ? (
-      <a className="underline" href={`/app/patients/${row.patientId}`}>
+      <a
+        className="inline-flex min-h-11 items-center underline"
+        href={`/app/patients/${row.patientId}`}
+      >
         {row.patientName}
       </a>
     ) : (
@@ -240,7 +243,8 @@ export function DoctorHomeView({
           <dl className="flex flex-wrap gap-x-5 gap-y-1 text-muted">
             {(["upcoming", "waiting", "completed"] as const).map((key) => (
               <div key={key} className="flex gap-1.5">
-                <dt>{t(key)}</dt>
+                {/* The waiting count includes the patient in the room. */}
+                <dt>{t(key === "waiting" ? "here" : key)}</dt>
                 <dd className="font-semibold text-ink" dir="ltr">
                   {counts[key]}
                 </dd>

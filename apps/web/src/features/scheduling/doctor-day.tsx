@@ -322,7 +322,7 @@ export function DoctorDay({ locale, membership, now }: DoctorDayProps) {
                   <td className="px-3 py-2">
                     {canShowPatientLink(role) ? (
                       <a
-                        className="underline"
+                        className="inline-flex min-h-11 items-center underline"
                         href={`/app/patients/${appointment.patientId}`}
                       >
                         {appointment.patientName}

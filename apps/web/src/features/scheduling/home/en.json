@@ -11,5 +11,6 @@
   "note": "Note from reception",
   "back": "Back to the visit",
   "noNextDetail": "A patient shows here once reception marks them as arrived.",
-  "noDayDetail": "No appointments on this day."
+  "noDayDetail": "No appointments on this day.",
+  "here": "At the clinic now"
 }

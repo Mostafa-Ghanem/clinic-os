@@ -150,7 +150,7 @@ describe("doctor home rendering", () => {
     expect(markup).toContain('lang="ar" dir="rtl"')
     expect(markup).toContain(">يومي</h1>")
     expect(markup).toContain("قادمون")
-    expect(markup).toContain("في الانتظار")
+    expect(markup).toContain("في العيادة الآن")
     expect(markup).toContain("انتهوا")
     expect(markup).toContain(`dir="ltr">${CODE}<`)
   })
