@@ -1,0 +1,17 @@
+{
+  "title": "Pre-visit answers",
+  "writtenByPatient": "Written by the patient. Not added to the medical record",
+  "complaint": "Complaint",
+  "allergies": "Allergies",
+  "chronicConditions": "Chronic conditions",
+  "medications": "Medicines they take",
+  "leftBlank": "The patient wrote nothing",
+  "restricted": "You do not have permission to see the medical answers",
+  "issued": "The link was sent and the patient has not filled it in",
+  "revoked": "The pre-visit link was cancelled",
+  "submitted": "Waiting for reception to review",
+  "accepted": "Reviewed and accepted by reception",
+  "rejected": "Reviewed and rejected by reception",
+  "failed": "Could not load the pre-visit answers",
+  "retry": "Try again"
+}

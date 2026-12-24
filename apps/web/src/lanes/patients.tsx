@@ -26,6 +26,7 @@ import {
 } from "../features/patients/file.tsx"
 import { canReadHealth, PatientHealth } from "../features/patients/health.tsx"
 import { canReadPatients, PatientList } from "../features/patients/page.tsx"
+import { TodayPrevisit } from "../features/patients/previsit.tsx"
 import { documentLocale } from "../locale.ts"
 import type { LaneLink, LaneMembership } from "../navigation.ts"
 import { type Section, Shell } from "../shell.tsx"
@@ -194,6 +195,12 @@ function shellRoutes(
         "summary",
         canReadPatients(membership, membership.clinicId) ? (
           <div className="space-y-6">
+            <TodayPrevisit
+              locale={screenLocale}
+              clinicId={membership.clinicId}
+              patientId={params.patientId}
+              membership={membership}
+            />
             <PatientHistory
               key={healthScopeKey(membership.clinicId, params.patientId)}
               locale={screenLocale}

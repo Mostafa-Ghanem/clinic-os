@@ -27,6 +27,7 @@ import {
   formatCalendarDate,
   toAsciiDigits,
 } from "../../lib/client.ts"
+import { PrevisitAnswers } from "../patients/previsit.tsx"
 import {
   getVisit,
   getVisitProviderOptions,
@@ -848,6 +849,14 @@ export function VisitEditor({
   ]
   return (
     <div className="space-y-6 rounded-xl border border-line bg-surface p-4 wide:p-6">
+      {visit.appointmentId === null || membership === null ? null : (
+        <PrevisitAnswers
+          locale={locale}
+          clinicId={clinicId}
+          appointmentId={visit.appointmentId}
+          membership={membership}
+        />
+      )}
       <FullVisitForm
         key={currentScope}
         locale={locale}
