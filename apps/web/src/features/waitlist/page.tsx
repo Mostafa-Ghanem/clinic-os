@@ -120,11 +120,12 @@ function WaitlistScreen({ locale, clinicId, role, now }: ScreenProps) {
   const remove = useMutation({
     mutationFn: (entry: WaitlistEntry) =>
       removeFromWaitlist(clinicId, entry.id),
-    onSettled: () => {
+    onMutate: () => setAdded(null),
+    onSettled: async (_data, _error, entry) => {
       setRemoving(null)
-      return queryClient.invalidateQueries({
-        queryKey: waitlistKey(clinicId),
-      })
+      await queryClient.invalidateQueries({ queryKey: waitlistKey(clinicId) })
+      // The entry's button is gone once it is removed.
+      focusAfterClose(`[data-remove="${entry.id}"]`, "main header button")
     },
   })
 
