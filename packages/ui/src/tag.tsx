@@ -104,7 +104,7 @@ export function AllergyAlert(props: AllergyAlertProps) {
         className={cx(ALERT_BASE, "bg-warn-soft font-semibold text-warn")}
       >
         <Icon name="warning" />
-        {props.text}
+        <span className="flex-1">{props.text}</span>
       </div>
     )
   }
