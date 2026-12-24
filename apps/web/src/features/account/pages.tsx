@@ -15,6 +15,7 @@ import {
   type SignInCredentials,
   STAFF_SESSION_QUERY_KEY,
   StaffSignInForm,
+  signInErrorKey,
   signInStaff,
   signOutStaff,
   useStaffSession,
@@ -364,10 +365,7 @@ export function AcceptInvitePage({
             busy={signIn.isPending}
             {...(signIn.isError
               ? {
-                  statusKey:
-                    signIn.error instanceof ApiError
-                      ? signIn.error.messageKey
-                      : ("errors.internal" as const),
+                  statusKey: signInErrorKey(signIn.error),
                 }
               : {})}
             onSubmit={(credentials) => signIn.mutate(credentials)}

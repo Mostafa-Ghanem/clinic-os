@@ -10,9 +10,11 @@ import {
   restoreSessionAfterClinicSwitch,
   STAFF_SESSION_QUERY_KEY,
   StaffSignInForm,
+  signInErrorKey,
   signInStaff,
   signOutStaff,
 } from "./clinic-session.tsx"
+import { ApiError } from "./lib/client.ts"
 import { Shell } from "./shell.tsx"
 
 const USER = "22222222-2222-7222-8222-222222222222"
@@ -171,6 +173,18 @@ describe("staff clinic session", () => {
     })
     expect(client.getQueryData(STAFF_SESSION_QUERY_KEY)).toBeNull()
     expect(client.getQueryData(["clinic-data", A])).toBeUndefined()
+  })
+
+  it("says a refused sign-in is wrong, and names other errors as they are", () => {
+    const refused = new ApiError(
+      401,
+      "UNAUTHENTICATED",
+      "errors.unauthenticated",
+    )
+    const limited = new ApiError(429, "RATE_LIMITED", "errors.rateLimited")
+    expect(signInErrorKey(refused)).toBe("session.wrong")
+    expect(signInErrorKey(limited)).toBe("errors.rateLimited")
+    expect(signInErrorKey(new Error("x"))).toBe("errors.internal")
   })
 
   it("server-renders localized sign-in fields and status", () => {

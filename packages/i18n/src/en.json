@@ -34,6 +34,7 @@
   "account.dark": "Use dark mode",
   "account.light": "Use light mode",
   "session.failed": "Could not check your sign-in",
+  "session.wrong": "The email or password is not correct",
   "session.retry": "Try again",
   "session.otherClinic": "This page belongs to a clinic you do not work in with this account.",
   "session.noClinic": "Your account is not linked to any clinic. Ask the clinic owner for a new invitation.",

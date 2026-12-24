@@ -3,7 +3,12 @@ import { direction, translate } from "@clinic-os/i18n"
 import { Button, Input, Select } from "@clinic-os/ui/controls"
 import { DataTable, DatePicker } from "@clinic-os/ui/data"
 import { Dialog, Toast } from "@clinic-os/ui/overlays"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
+
+// Its own file, so staff never download the gallery.
+const UiGallery = lazy(async () => ({
+  default: (await import("./ui-gallery.tsx")).UiGallery,
+}))
 
 export const UI_DEMO_MIN_YEAR = 2020
 export const UI_DEMO_MAX_YEAR = 2030
@@ -65,7 +70,7 @@ export function UiDemo({ locale }: UiDemoProps) {
 
   return (
     <div
-      className="mx-auto max-w-3xl space-y-8 p-6 text-start"
+      className="mx-auto max-w-[85rem] space-y-8 p-4 wide:p-6 text-start"
       lang={locale}
       dir={direction(locale)}
     >
@@ -143,6 +148,10 @@ export function UiDemo({ locale }: UiDemoProps) {
           direction={direction(locale)}
         />
       </div>
+
+      <Suspense>
+        <UiGallery locale={locale} />
+      </Suspense>
     </div>
   )
 }

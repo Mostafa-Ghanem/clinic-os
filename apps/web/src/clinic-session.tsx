@@ -177,6 +177,13 @@ function messageKey(error: unknown): TranslationKey {
   return error instanceof ApiError ? error.messageKey : "errors.internal"
 }
 
+// The server answers a wrong password as "not signed in".
+export function signInErrorKey(error: unknown): TranslationKey {
+  return error instanceof ApiError && error.status === 401
+    ? "session.wrong"
+    : messageKey(error)
+}
+
 export function StaffSignInForm({
   locale,
   busy,
@@ -301,7 +308,7 @@ export function ClinicSession({
   if (session === null) {
     const busy = sessionQuery.isFetching || signIn.isPending
     const statusKey = signIn.isError
-      ? messageKey(signIn.error)
+      ? signInErrorKey(signIn.error)
       : busy
         ? "services.loading"
         : undefined
