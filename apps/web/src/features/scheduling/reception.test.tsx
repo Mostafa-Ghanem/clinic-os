@@ -14,6 +14,7 @@ import {
   nextColumn,
   sendStatus,
 } from "./reception/moves.ts"
+import { BookingForm } from "./reception/new-booking.tsx"
 import {
   afterBooked,
   afterSlotConflict,
@@ -163,12 +164,32 @@ describe("reception appointments SSR", () => {
     expect(markup).toContain(`dir="ltr">${SYNTHETIC_CODE}<`)
   })
 
-  it("shows phone booking to a secretary with status actions", () => {
-    const markup = render("secretary")
+  it("opens new booking from the header for a secretary only", () => {
+    expect(render("secretary")).toMatch(/aria-haspopup="dialog"[^>]*>حجز جديد</)
+    expect(render("doctor")).not.toContain("حجز جديد")
+  })
+
+  it("offers phone and walk-in booking in the dialog's form", () => {
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <BookingForm
+          locale="ar"
+          clinicId={CLINIC}
+          staffRole="secretary"
+          options={options().data}
+          booking={initialBooking(NOW)}
+          onChange={() => undefined}
+          onBooked={() => undefined}
+        />
+      </QueryClientProvider>,
+    )
 
     expect(markup).toContain(">حجز هاتفي<")
     expect(markup).toContain(">حضور مباشر<")
+    expect(markup).toContain('role="combobox"')
     expect(markup).toContain('type="submit"')
+    // Nothing can be booked before a patient, service, doctor and time.
+    expect(markup).toMatch(/type="submit" disabled=""/)
   })
 
   it("shows four columns with the booked card and its next step", () => {
@@ -184,7 +205,6 @@ describe("reception appointments SSR", () => {
     const markup = render("doctor")
 
     expect(markup).toContain(">مواعيد الاستقبال</h1>")
-    expect(markup).not.toContain(">حجز هاتفي<")
     expect(markup).not.toContain('type="submit"')
     expect(markup).not.toContain(">سجّل الوصول</button>")
     expect(markup).not.toContain('aria-haspopup="menu"')
