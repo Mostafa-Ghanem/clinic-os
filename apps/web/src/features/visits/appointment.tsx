@@ -83,6 +83,8 @@ export async function startVisit(
   })
 }
 
+const takeFocus = (node: HTMLElement | null) => node?.focus()
+
 // States the visit's appointment and ends it, which takes the patient off the
 // waiting list.
 export function VisitAppointment({
@@ -119,7 +121,8 @@ export function VisitAppointment({
       className="flex flex-wrap items-center justify-between gap-3"
     >
       {appointment === undefined ? null : (
-        <span>
+        // Takes the focus once the finish button it replaces has gone.
+        <span ref={finish.isSuccess ? takeFocus : undefined} tabIndex={-1}>
           {visitT(locale, "appointment")}{" "}
           <span dir="auto">
             {formatCairoTime(appointment.startsAt, locale)}
