@@ -1017,7 +1017,12 @@ function PatientBillingScreen({
 
   return (
     <div
-      className="mx-auto max-w-4xl space-y-4 text-start"
+      // Inside the patient file it is as wide as the header above it.
+      className={
+        inFile
+          ? "space-y-4 text-start"
+          : "mx-auto max-w-4xl space-y-4 text-start"
+      }
       lang={locale}
       dir={direction(locale)}
     >
