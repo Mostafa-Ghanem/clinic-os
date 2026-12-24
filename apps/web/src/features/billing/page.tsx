@@ -296,6 +296,25 @@ function FailureNotice({
   )
 }
 
+// The button says what it will record, and how much once that is known.
+export function ChargeLabel({
+  locale,
+  piastres,
+}: {
+  readonly locale: Locale
+  readonly piastres: number | null
+}) {
+  if (piastres === null || piastres <= 0) {
+    return billingT(locale, "recordCharge")
+  }
+  return (
+    <>
+      {billingT(locale, "recordChargeOf")}
+      <bdi dir="ltr">{formatEgp(piastres, locale)}</bdi>
+    </>
+  )
+}
+
 export function ChargeForm({
   locale,
   clinicId,
@@ -421,7 +440,7 @@ export function ChargeForm({
       ) : null}
       <div className="sm:col-span-2">
         <Button type="submit" disabled={save.isPending || net === null}>
-          {t("charge")}
+          <ChargeLabel locale={locale} piastres={net} />
         </Button>
       </div>
     </form>

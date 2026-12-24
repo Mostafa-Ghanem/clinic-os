@@ -49,5 +49,7 @@
   "noFee": "Visit fee not recorded",
   "seeLedger": "Check the patient's account",
   "collect": "Collect payment",
-  "collectHint": "Record the visit fee if it is missing, then collect the money"
+  "collectHint": "Record the visit fee if it is missing, then collect the money",
+  "recordCharge": "Record charge",
+  "recordChargeOf": "Record charge of"
 }

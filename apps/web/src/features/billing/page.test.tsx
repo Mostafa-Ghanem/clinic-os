@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError, formatEgp, parseEgp } from "../../lib/client.ts"
 import {
   billingErrorText,
+  ChargeLabel,
   canCorrectBilling,
   canReadBilling,
   netOf,
@@ -202,6 +203,18 @@ describe("outstanding and request keys", () => {
 })
 
 describe("payment button", () => {
+  it.each([
+    ["ar", "تسجيل رسوم بمبلغ", "تسجيل الرسوم"],
+    ["en", "Record charge of", "Record charge"],
+  ] as const)("names the fee action and amount in %s", (locale, of, bare) => {
+    expect(
+      renderToStaticMarkup(<ChargeLabel locale={locale} piastres={15_000} />),
+    ).toBe(`${of}<bdi dir="ltr">${formatEgp(15_000, locale)}</bdi>`)
+    expect(
+      renderToStaticMarkup(<ChargeLabel locale={locale} piastres={null} />),
+    ).toBe(bare)
+  })
+
   it.each([
     ["ar", "تسجيل دفعة بمبلغ", "تسجيل دفعة"],
     ["en", "Record payment of", "Record payment"],
