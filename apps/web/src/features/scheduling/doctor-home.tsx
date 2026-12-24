@@ -15,6 +15,8 @@ import { type ReactNode, useState } from "react"
 import { Code, LocalDate } from "../../lib/text.tsx"
 import {
   NewDayNotice,
+  someoneHere,
+  useCarryOver,
   useFollowToday,
   useWorkDay,
 } from "../../lib/work-day.tsx"
@@ -365,8 +367,10 @@ export function DoctorHome({
   const date = chosenDate ?? work.day
   const ready = access && providerId !== null && isPlanningDate(date)
 
+  const dayKey = (day: string) =>
+    ["appointments", clinicId, "home", day, providerId] as const
   const dayQuery = useQuery({
-    queryKey: ["appointments", clinicId, "home", date, providerId],
+    queryKey: dayKey(date),
     queryFn: ({ signal }) => {
       if (providerId === null) throw new Error("No provider")
       return loadProviderDay(clinicId, date, providerId, signal)
@@ -380,8 +384,15 @@ export function DoctorHome({
     work,
     now,
     // A list not read yet may hold someone.
-    dayQuery.data?.some((row) => WAITING_STATUSES.includes(row.status)) ?? true,
+    dayQuery.data === undefined || someoneHere(dayQuery.data),
   )
+  const checkingYesterday = useCarryOver(work, {
+    enabled: access && providerId !== null && chosenDate === null,
+    queryKey: dayKey,
+    load: (day, signal) =>
+      loadProviderDay(clinicId, day, providerId ?? "", signal),
+    here: someoneHere,
+  })
 
   const c = (key: CalendarKey) => calendarT(locale, key)
 
@@ -393,7 +404,7 @@ export function DoctorHome({
     (dayQuery.isError && dayQuery.data === undefined)
   )
     phase = "error"
-  else if (!ready || dayQuery.isPending) phase = "loading"
+  else if (!ready || dayQuery.isPending || checkingYesterday) phase = "loading"
   else phase = "ready"
 
   const queryClient = useQueryClient()

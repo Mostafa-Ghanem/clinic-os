@@ -4,6 +4,7 @@ import { schedules } from "@clinic-os/db/schema/scheduling"
 import { services } from "@clinic-os/db/schema/services"
 import { memberships, providers } from "@clinic-os/db/schema/staff"
 import { createTestDatabase, type TestDatabase } from "@clinic-os/db/test"
+import { patientVisitsSchema } from "@clinic-os/shared/appointments"
 import { requestIdSchema } from "@clinic-os/shared/base"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../../app.ts"
@@ -605,5 +606,46 @@ describe("appointments HTTP routes", () => {
       { cookie: ownerBCookie },
     )
     expect(other.status).toBe(404)
+  })
+
+  it("returns one patient's coming visits and missed ids, within the clinic only", async () => {
+    // Copies of the visit above on other days and in other states.
+    const copy = async (n: number, days: number, status: string) => {
+      const copyId = `018f0f0f-0000-7000-8000-00000000770${n}`
+      await testDb.admin.query(
+        `INSERT INTO public.appointments
+           (id, clinic_id, patient_id, provider_id, branch_id, service_id,
+            starts_at, ends_at, status, source, booking_code, created_at, updated_at)
+         SELECT $2, clinic_id, patient_id, provider_id, branch_id, service_id,
+            $3::timestamptz + make_interval(days => $4),
+            $3::timestamptz + make_interval(days => $4, mins => 30),
+            $5, source, $6, created_at, updated_at
+         FROM public.appointments WHERE id = $1`,
+        [createdId, copyId, nowIso, days, status, `PATIENTVIS0${n}`],
+      )
+      return copyId
+    }
+    const tomorrow = await copy(1, 1, "booked")
+    const last = await copy(2, 30, "confirmed")
+    await copy(3, 31, "booked")
+    const cancelled = await copy(4, -40, "cancelled")
+    const missed = await copy(5, 2, "no_show")
+
+    const path = `/v1/clinics/${CLINIC_A}/patients/${PATIENT_A}/appointments`
+    const res = await send(path, { cookie: secACookie })
+    expect(res.status).toBe(200)
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    const body = patientVisitsSchema.parse(await res.json()).data
+    expect(body.coming.map((row) => row.id)).toEqual([tomorrow, missed, last])
+    expect([...body.closedIds].sort()).toEqual([cancelled, missed].sort())
+
+    expect((await send(path)).status).toBe(401)
+    expect((await send(path, { cookie: accACookie })).status).toBe(403)
+    expect((await send(path, { cookie: ownerBCookie })).status).toBe(403)
+    const other = await send(
+      `/v1/clinics/${CLINIC_B}/patients/${PATIENT_A}/appointments`,
+      { cookie: ownerBCookie },
+    )
+    expect(await other.json()).toEqual({ data: { coming: [], closedIds: [] } })
   })
 })

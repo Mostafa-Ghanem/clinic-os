@@ -9,13 +9,18 @@ import type {
   AppointmentPatch,
   AppointmentSlots,
   AppointmentSlotsQuery,
+  PatientVisits,
 } from "@clinic-os/shared/appointments"
 import {
   canReschedule,
   transitionDecision,
 } from "@clinic-os/shared/appointments"
 import type { Id, Instant } from "@clinic-os/shared/base"
-import { cairoDate, freeSlots } from "@clinic-os/shared/free-slots"
+import {
+  cairoDate,
+  cairoDayBounds,
+  freeSlots,
+} from "@clinic-os/shared/free-slots"
 import { hasPermission, roleSchema } from "@clinic-os/shared/permissions"
 import { eq } from "drizzle-orm"
 import { v7 as uuidv7 } from "uuid"
@@ -45,6 +50,7 @@ import {
   getAppointment,
   insertAppointment,
   listDay,
+  patientVisits,
   slotInputs,
 } from "./repo.ts"
 
@@ -52,6 +58,8 @@ const BOOKING_CODE_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 const BOOKING_CODE_LENGTH = 12
 const MIN_PLANNING_DATE = "2000-01-01"
 const MAX_PLANNING_DATE = "2099-12-31"
+// How far ahead a patient's account looks.
+const COMING_DAYS = 30
 
 const CONFLICT_23P01_CONSTRAINTS = new Set([
   "appointments_provider_time_excl",
@@ -228,6 +236,17 @@ export function createAppointmentsService(deps: AppointmentsServiceDeps = {}) {
       query: AppointmentCalendarQuery,
     ): Promise<AppointmentList> {
       return listDay(scope, query)
+    },
+
+    // Coming means from tomorrow on the clinic's calendar; today has its own read.
+    forPatient(scope: TenantContext, patientId: Id): Promise<PatientVisits> {
+      const noon = Date.parse(`${cairoDate(clock().toISOString())}T12:00:00Z`)
+      const day = (ahead: number) =>
+        new Date(noon + ahead * 86_400_000).toISOString().slice(0, 10)
+      return patientVisits(scope, patientId, {
+        startsAt: cairoDayBounds(day(1)).startsAt,
+        endsAt: cairoDayBounds(day(COMING_DAYS)).endsAt,
+      })
     },
 
     get(scope: TenantContext, id: Id): Promise<Appointment> {

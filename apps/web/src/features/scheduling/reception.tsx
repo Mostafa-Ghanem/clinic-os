@@ -15,6 +15,8 @@ import { useState } from "react"
 import { Code, LocalDate } from "../../lib/text.tsx"
 import {
   NewDayNotice,
+  someoneHere,
+  useCarryOver,
   useFollowToday,
   useWorkDay,
 } from "../../lib/work-day.tsx"
@@ -191,10 +193,16 @@ function ReceptionScreen({
     work,
     now,
     // A list not read yet may hold someone.
-    dayQuery.data?.some(
-      (row) => row.status === "arrived" || row.status === "in_room",
-    ) ?? true,
+    dayQuery.data === undefined || someoneHere(dayQuery.data),
   )
+  const checkingYesterday = useCarryOver(work, {
+    enabled: canRead && listChoice.date === null,
+    queryKey: (date) =>
+      receptionDayKey(clinicId, { date, branchId: listQuery.branchId }),
+    load: (date, signal) =>
+      getBranchDay(clinicId, listQuery.branchId, date, signal),
+    here: someoneHere,
+  })
 
   const rows = (dayQuery.data ?? [])
     .filter(
@@ -332,7 +340,7 @@ function ReceptionScreen({
 
           {!listValid ? (
             <p role="alert">{c("invalidDate")}</p>
-          ) : dayQuery.isPending ? (
+          ) : dayQuery.isPending || checkingYesterday ? (
             <Loading label={base("services.loading")} />
           ) : dayQuery.isError ? (
             <ErrorState

@@ -136,6 +136,16 @@ export const appointmentEndedSchema = z.strictObject({
 })
 export type AppointmentEnded = z.infer<typeof appointmentEndedSchema>["data"]
 
+// What one patient's account needs: the visits still to come, and the ids of
+// those that will never happen, so a fee on one of them is noticed.
+export const patientVisitsSchema = z.strictObject({
+  data: z.strictObject({
+    coming: z.array(appointmentSchema),
+    closedIds: z.array(idSchema),
+  }),
+})
+export type PatientVisits = z.infer<typeof patientVisitsSchema>["data"]
+
 export const appointmentListSchema = z.strictObject({
   data: z.array(appointmentSchema),
   page: z.int().min(1).max(1_000_000),

@@ -31,7 +31,12 @@ function form(charges: ChargeDto[]) {
         patientId={PATIENT}
         mintKey={() => "key"}
         onSaved={() => undefined}
-        ledger={{ charges, pageSize: 20 }}
+        ledger={{
+          charges,
+          payments: [],
+          pageSize: 20,
+          closedVisits: new Set<string>(),
+        }}
         visits={{ state: "ready", rows: [visit("early", "09")], coming: [] }}
       />
     </QueryClientProvider>,

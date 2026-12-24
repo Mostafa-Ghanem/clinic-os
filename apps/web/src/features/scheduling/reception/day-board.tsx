@@ -13,7 +13,7 @@ import { Dialog, Menu, type MenuItem, Toast } from "@clinic-os/ui/overlays"
 import { EmptyState } from "@clinic-os/ui/states"
 import { Tag } from "@clinic-os/ui/tag"
 import { useQueryClient } from "@tanstack/react-query"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { ApiError, formatCairoTime } from "../../../lib/client.ts"
 import { ReviewGuard } from "../../../lib/review-guard.tsx"
 import { Code } from "../../../lib/text.tsx"
@@ -142,6 +142,8 @@ export function DayBoard({
   const [selected, setSelected] = useState<BoardColumnKey>("arrived")
   const [showClosed, setShowClosed] = useState(false)
   const [open, setOpen] = useState<Open | null>(null)
+  const openNow = useRef(open)
+  openNow.current = open
 
   const forget = (move: Move) =>
     setAhead((current) => {
@@ -150,10 +152,15 @@ export function DayBoard({
       next.delete(move.id)
       return next
     })
-  const refresh = () =>
-    queryClient.invalidateQueries({
+  const refresh = () => {
+    // A cancelled or missed visit changes what a patient may be charged.
+    void queryClient.invalidateQueries({
+      queryKey: ["appointments", clinicId, "patient"],
+    })
+    return queryClient.invalidateQueries({
       queryKey: ["appointments", clinicId, "day"],
     })
+  }
 
   const [queue] = useState(() =>
     createMoveQueue({
@@ -218,35 +225,37 @@ export function DayBoard({
     setOpen({ kind, appointment })
   }
 
-  // The server records who did this; the board only asks first.
-  async function endVisit(appointment: Appointment) {
-    closeDialog(appointment)
-    await queue.flush()
-    try {
-      await sendStatus(clinicId, { id: appointment.id, to: "done" }, false)
-      setNotice(fill("ended", { name: appointment.patientName }))
-    } catch (error) {
-      setFailure({
-        name: appointment.patientName,
-        key: error instanceof ApiError ? error.messageKey : "errors.internal",
-      })
-    }
-    await refresh()
-  }
+  // The dialog stays, with its button off, until the server has answered. The
+  // server records who did this; the board only asks first.
+  const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
+  // Refuses a second press before the button has been drawn as off.
+  const inFlight = useRef(new Set<string>())
 
-  async function cancel(appointment: Appointment) {
-    closeDialog(appointment)
-    await queue.flush()
+  async function finish(
+    appointment: Appointment,
+    to: "done" | "cancelled",
+    done: Key,
+  ) {
+    const { id, patientName: name } = appointment
+    if (inFlight.current.has(id)) return
+    inFlight.current.add(id)
+    setSending(new Set(inFlight.current))
     try {
-      await sendStatus(clinicId, { id: appointment.id, to: "cancelled" }, false)
-      setNotice(fill("cancelled", { name: appointment.patientName }))
+      await queue.flush()
+      await sendStatus(clinicId, { id, to }, false)
+      setNotice(fill(done, { name }))
     } catch (error) {
       setFailure({
-        name: appointment.patientName,
+        name,
         key: error instanceof ApiError ? error.messageKey : "errors.internal",
       })
     }
+    // Closed once the board behind shows the answer.
     await refresh()
+    inFlight.current.delete(id)
+    setSending(new Set(inFlight.current))
+    // Staff may have closed it, and opened another, while waiting.
+    if (openNow.current?.appointment.id === id) closeDialog(appointment)
   }
 
   function moveTo(id: string, to: string) {
@@ -590,7 +599,8 @@ export function DayBoard({
           <ReviewGuard className="contents">
             <Button
               variant="danger"
-              onClick={() => void endVisit(open.appointment)}
+              disabled={sending.has(open.appointment.id)}
+              onClick={() => void finish(open.appointment, "done", "ended")}
             >
               {t("endYes")}
             </Button>
@@ -610,7 +620,10 @@ export function DayBoard({
           <ReviewGuard className="contents">
             <Button
               variant="danger"
-              onClick={() => void cancel(open.appointment)}
+              disabled={sending.has(open.appointment.id)}
+              onClick={() =>
+                void finish(open.appointment, "cancelled", "cancelled")
+              }
             >
               {t("cancelYes")}
             </Button>

@@ -19,8 +19,9 @@ function ledger(
   balancePiastres: number,
   outstanding: number | null,
   pageSize = 20,
-): Ledger {
+): Ledger & { closedVisits: ReadonlySet<string> } {
   return {
+    closedVisits: new Set(),
     balancePiastres,
     charges:
       outstanding === null
@@ -76,6 +77,14 @@ describe("what a finished visit still owes", () => {
       })),
     }
     expect(visitDue(unlinked, DAY)).toMatchObject({ state: "unlinked" })
+  })
+
+  it("asks for a check when the fee sits on a cancelled or missed visit", () => {
+    const moved = { ...DAY, id: "rebooked" }
+    expect(visitDue(ledger(0, 0), moved)).toEqual({ state: "noCharge" })
+    expect(
+      visitDue({ ...ledger(0, 0), closedVisits: new Set([VISIT]) }, moved),
+    ).toMatchObject({ state: "unlinked" })
   })
 
   it("says it is loading before the ledger answers", () => {

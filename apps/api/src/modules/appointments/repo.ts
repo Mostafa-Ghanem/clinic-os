@@ -16,6 +16,7 @@ import {
   type AppointmentStatus,
   appointmentSourceSchema,
   appointmentStatusSchema,
+  type PatientVisits,
 } from "@clinic-os/shared/appointments"
 import type { CalendarDate, Id, Instant } from "@clinic-os/shared/base"
 import {
@@ -230,11 +231,9 @@ export async function listDay(
   }
 }
 
-export async function getAppointment(
-  scope: TenantContext,
-  id: Id,
-): Promise<Appointment | undefined> {
-  const [row] = await scope.orm
+// Appointments with their patient's name, for one clinic.
+function selectAppointments(scope: TenantContext) {
+  return scope.orm
     .select({
       id: appointments.id,
       patientId: appointments.patientId,
@@ -261,6 +260,13 @@ export async function getAppointment(
         isNull(patients.deletedAt),
       ),
     )
+}
+
+export async function getAppointment(
+  scope: TenantContext,
+  id: Id,
+): Promise<Appointment | undefined> {
+  const [row] = await selectAppointments(scope)
     .where(
       and(
         eq(appointments.clinicId, scope.clinicId),
@@ -271,6 +277,39 @@ export async function getAppointment(
     .limit(1)
 
   return row === undefined ? undefined : mapAppointmentRow(row)
+}
+
+// One patient's visits starting inside the window, plus the id of every visit
+// of theirs that was cancelled or missed, whenever it was.
+export async function patientVisits(
+  scope: TenantContext,
+  patientId: Id,
+  window: { readonly startsAt: Instant; readonly endsAt: Instant },
+): Promise<PatientVisits> {
+  const theirs = [
+    eq(appointments.clinicId, scope.clinicId),
+    eq(appointments.patientId, patientId),
+    isNull(appointments.deletedAt),
+  ]
+  const coming = await selectAppointments(scope)
+    .where(
+      and(
+        ...theirs,
+        gte(appointments.startsAt, window.startsAt),
+        lt(appointments.startsAt, window.endsAt),
+      ),
+    )
+    .orderBy(asc(appointments.startsAt), asc(appointments.id))
+  const closed = await scope.orm
+    .select({ id: appointments.id })
+    .from(appointments)
+    .where(
+      and(...theirs, inArray(appointments.status, ["cancelled", "no_show"])),
+    )
+  return {
+    coming: coming.map(mapAppointmentRow),
+    closedIds: closed.map((row) => row.id),
+  }
 }
 
 export async function bookingOptions(

@@ -136,6 +136,18 @@ export function registerAppointmentRoutes(
   )
 
   app.get(
+    `${base}/patients/:patientId/appointments`,
+    guarded("appointments:read", false, async (context, scope) => {
+      const id = parseInput(
+        idSchema,
+        context.req.param("patientId"),
+        "path.patientId",
+      )
+      return context.json({ data: await appointments.forPatient(scope, id) })
+    }),
+  )
+
+  app.get(
     `${base}/appointment-options`,
     guarded("appointments:read", false, async (context, scope) => {
       return context.json({ data: await appointments.options(scope) })

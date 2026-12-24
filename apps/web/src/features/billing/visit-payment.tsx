@@ -13,8 +13,9 @@ import { formatEgp } from "../../lib/client.ts"
 import { focusCard } from "../scheduling/reception/focus.ts"
 import { createPayment, getLedger } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
+import { getPatientVisits, patientVisitsKey } from "./coming-visits.ts"
 import enMessages from "./en.json" with { type: "json" }
-import { checkFee, visitTarget } from "./fee-rule.ts"
+import { checkFee, type FeeLedger, visitTarget } from "./fee-rule.ts"
 import {
   billingErrorKey,
   ChargeForm,
@@ -72,7 +73,10 @@ export type VisitDue =
 
 type DueVisit = Pick<Appointment, "id" | "serviceId" | "startsAt">
 
-export function visitDue(ledger: Ledger, visit: DueVisit): VisitDue {
+export function visitDue(
+  ledger: Ledger & Pick<FeeLedger, "closedVisits">,
+  visit: DueVisit,
+): VisitDue {
   const check = checkFee(ledger, visitTarget(visit))
   if (check.state === "none") return { state: "noCharge" }
   if (check.state === "unknown") return { state: "unknown" }
@@ -96,13 +100,48 @@ export function visitDue(ledger: Ledger, visit: DueVisit): VisitDue {
   }
 }
 
-// The same cache entry as page 1 of the patient's billing page.
-function useLedger(clinicId: string, patientId: string) {
-  return useQuery({
+// The ledger is the same cache entry as page 1 of the patient's billing page.
+// The patient's visits are read only when a fee sits on another visit, which
+// may have been cancelled or missed.
+function useLedger(clinicId: string, patientId: string, visitId: string) {
+  const ledger = useQuery({
     queryKey: ["billing", clinicId, "ledger", patientId, 1],
     queryFn: ({ signal }) =>
       limit(() => getLedger(clinicId, patientId, 1, signal)),
   })
+  const elsewhere =
+    ledger.data?.charges.some(
+      (charge) =>
+        !charge.voided &&
+        charge.appointmentId !== null &&
+        charge.appointmentId !== visitId,
+    ) ?? false
+  const visits = useQuery({
+    queryKey: patientVisitsKey(clinicId, patientId),
+    queryFn: ({ signal }) =>
+      limit(() => getPatientVisits(clinicId, patientId, signal)),
+    enabled: elsewhere,
+  })
+  // A kept answer may miss a cancellation made since, so wait for a fresh one.
+  const waiting = elsewhere && !visits.isFetchedAfterMount
+  const error = ledger.error ?? (elsewhere ? visits.error : null)
+  const refetch = () => {
+    void ledger.refetch()
+    if (elsewhere) void visits.refetch()
+  }
+  if (error !== null && !waiting) {
+    return { state: "failed", error, refetch } as const
+  }
+  if (
+    ledger.data === undefined ||
+    waiting ||
+    (elsewhere && visits.data === undefined)
+  ) {
+    return { state: "loading", refetch } as const
+  }
+  const closedVisits = new Set(visits.data?.closedIds)
+  const data = { ...ledger.data, closedVisits }
+  return { state: "ready", data, refetch } as const
 }
 
 type CardProps = {
@@ -131,9 +170,10 @@ function AccountLink({
 // Never says "paid" until the ledger has answered.
 export function VisitDueTag({ locale, clinicId, appointment }: CardProps) {
   const t = (key: Key) => billingT(locale, key)
-  const ledger = useLedger(clinicId, appointment.patientId)
-  if (ledger.isPending) return <Tag>{t("loadingDue")}</Tag>
-  if (ledger.isError) return <Tag tone="danger">{t("dueFailed")}</Tag>
+  const ledger = useLedger(clinicId, appointment.patientId, appointment.id)
+  if (ledger.state === "loading") return <Tag>{t("loadingDue")}</Tag>
+  if (ledger.state === "failed")
+    return <Tag tone="danger">{t("dueFailed")}</Tag>
   const due = visitDue(ledger.data, appointment)
   if (due.state === "paid") return <Tag tone="good">{t("paid")}</Tag>
   if (due.state === "due") {
@@ -156,11 +196,11 @@ function VisitDueAction({
   onCollect,
 }: CardProps & { readonly onCollect: () => void }) {
   const t = (key: Key) => billingT(locale, key)
-  const ledger = useLedger(clinicId, appointment.patientId)
-  if (ledger.isPending) return null
-  if (ledger.isError) {
+  const ledger = useLedger(clinicId, appointment.patientId, appointment.id)
+  if (ledger.state === "loading") return null
+  if (ledger.state === "failed") {
     return (
-      <Button variant="secondary" onClick={() => void ledger.refetch()}>
+      <Button variant="secondary" onClick={ledger.refetch}>
         {t("retry")}
       </Button>
     )
@@ -183,12 +223,12 @@ function VisitPayment({
 }: CardProps & { readonly controller: QuickPayController }) {
   const t = (key: Key) => billingT(locale, key)
   const base = (key: TranslationKey) => translate(locale, key)
-  const ledger = useLedger(clinicId, appointment.patientId)
+  const ledger = useLedger(clinicId, appointment.patientId, appointment.id)
   const services = useServiceNames(clinicId)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const filled = useRef(false)
   const due =
-    ledger.data === undefined ? undefined : visitDue(ledger.data, appointment)
+    ledger.state === "ready" ? visitDue(ledger.data, appointment) : undefined
   const chargeId = due?.state === "due" ? due.chargeId : null
   const amount = due?.state === "due" ? due.chargePiastres : 0
 
@@ -201,16 +241,16 @@ function VisitPayment({
     rerender()
   }, [chargeId, amount, controller])
 
-  if (ledger.isPending) {
+  if (ledger.state === "loading") {
     return <Loading label={base("services.loading")} />
   }
-  if (ledger.isError) {
+  if (ledger.state === "failed") {
     return (
       <ErrorState
         title={t("dueFailed")}
         detail={base(billingErrorKey(ledger.error))}
         retryLabel={t("retry")}
-        onRetry={() => void ledger.refetch()}
+        onRetry={ledger.refetch}
       />
     )
   }

@@ -3,7 +3,7 @@ import {
   Dialog as RadixDialog,
   Toast as RadixToast,
 } from "radix-ui"
-import { type ReactElement, type ReactNode, useRef } from "react"
+import { type ReactElement, type ReactNode, useEffect, useRef } from "react"
 import { Button, cx } from "./controls.tsx"
 
 export type OverlayDirection = "rtl" | "ltr"
@@ -55,6 +55,21 @@ export interface MenuProps {
   readonly direction: OverlayDirection
 }
 
+// Long enough for the second click of a double click.
+export const SHIELD_MS = 500
+
+// Takes the clicks that follow a closing dialog, so none lands on what was
+// behind it.
+export function shieldClicks(page: Document = document) {
+  const shield = page.createElement("div")
+  shield.setAttribute("data-click-shield", "")
+  shield.setAttribute("aria-hidden", "true")
+  shield.style.cssText =
+    "position:fixed;inset:0;z-index:2147483647;pointer-events:auto"
+  page.body.append(shield)
+  setTimeout(() => shield.remove(), SHIELD_MS)
+}
+
 export function Dialog({
   open,
   onOpenChange,
@@ -66,6 +81,11 @@ export function Dialog({
   focusClose = false,
 }: DialogProps) {
   const closeButton = useRef<HTMLButtonElement>(null)
+  // Runs when the dialog closes, or leaves the screen while open.
+  useEffect(() => {
+    if (!open) return
+    return () => shieldClicks()
+  }, [open])
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger === undefined ? null : (

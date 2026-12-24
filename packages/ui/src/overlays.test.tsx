@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { Button } from "./controls.tsx"
-import { Dialog, Toast } from "./overlays.tsx"
+import { Dialog, SHIELD_MS, shieldClicks, Toast } from "./overlays.tsx"
 
 describe("Dialog and Toast overlays (SSR)", () => {
   it("renders a single caller button trigger for a closed dialog without exposing overlay content", () => {
@@ -62,5 +62,33 @@ describe("Dialog and Toast overlays (SSR)", () => {
 
     expect(ltrOpen).toContain('aria-label="Alerts"')
     expect(ltrOpen).toContain('dir="ltr"')
+  })
+})
+
+describe("the click shield after a dialog", () => {
+  it("covers the page for the length of a double click, then leaves", () => {
+    vi.useFakeTimers()
+    let covering = false
+    const shield = {
+      style: { cssText: "" },
+      setAttribute: () => {},
+      remove: () => {
+        covering = false
+      },
+    }
+    shieldClicks({
+      createElement: () => shield,
+      body: {
+        append: () => {
+          covering = true
+        },
+      },
+    } as unknown as Document)
+    expect(shield.style.cssText).toContain("pointer-events:auto")
+    vi.advanceTimersByTime(SHIELD_MS - 1)
+    expect(covering).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(covering).toBe(false)
+    vi.useRealTimers()
   })
 })

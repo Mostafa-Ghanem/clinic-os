@@ -57,7 +57,7 @@ import {
   voidCharge,
 } from "./api.ts"
 import arMessages from "./ar.json" with { type: "json" }
-import { comingVisitsKey, getComingVisits } from "./coming-visits.ts"
+import { getPatientVisits, patientVisitsKey } from "./coming-visits.ts"
 import enMessages from "./en.json" with { type: "json" }
 import {
   checkFee,
@@ -268,7 +268,15 @@ export function ReceiptPrint({
     <>
       <style>{`
         @media print {
-          body > :not(:has(.receipt)) { display: none !important; }
+          body *:not(:has(.receipt)):not(.receipt):not(.receipt *) {
+            display: none !important;
+          }
+          html, body, body *:has(.receipt) {
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
           body * { visibility: hidden !important; }
           .receipt, .receipt * { visibility: visible !important; }
           .receipt { position: fixed; inset: 0; margin: 0 auto; width: 100%; }
@@ -1270,10 +1278,9 @@ function PatientBillingScreen({
     enabled: canReadVisits,
   })
   const comingQuery = useQuery({
-    queryKey: comingVisitsKey(clinicId, patientId),
-    queryFn: ({ signal }) => getComingVisits(clinicId, patientId, signal),
+    queryKey: patientVisitsKey(clinicId, patientId),
+    queryFn: ({ signal }) => getPatientVisits(clinicId, patientId, signal),
     enabled: canReadVisits,
-    staleTime: 60_000,
   })
   // The fee rule reads the newest page, whichever page is shown.
   const newestQuery = useQuery({
@@ -1287,10 +1294,24 @@ function PatientBillingScreen({
       ? {
           state: "ready",
           rows: todayQuery.data,
-          coming: comingQuery.data ?? [],
+          coming: comingQuery.data?.coming ?? [],
           comingFailed: comingQuery.isError,
         }
       : { state: todayQuery.isError ? "failed" : "loading" }
+
+  // Nothing is recorded before the cancelled and missed visits are known, or
+  // known to be unreadable. Without that permission there is nothing to read.
+  const feeLedger =
+    newestQuery.data === undefined || (canReadVisits && comingQuery.isPending)
+      ? undefined
+      : {
+          ...newestQuery.data,
+          closedVisits: !canReadVisits
+            ? new Set<string>()
+            : comingQuery.data === undefined
+              ? null
+              : new Set(comingQuery.data.closedIds),
+        }
 
   if (!access) {
     return <p role="status">{base("errors.forbidden")}</p>
@@ -1567,7 +1588,7 @@ function PatientBillingScreen({
             patientId={patientId}
             mintKey={mint}
             visits={visits}
-            ledger={newestQuery.data}
+            ledger={feeLedger}
             onSaved={() => undefined}
           />
           <PaymentForm

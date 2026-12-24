@@ -16,13 +16,29 @@ export type FeeTarget = {
 export type FeeCheck =
   // A fee is linked to this visit.
   | { readonly state: "recorded"; readonly charges: readonly ChargeDto[] }
-  // A fee with no visit link may already cover it: a person has to look.
+  // A fee with no visit link, or left on a visit that was cancelled or missed,
+  // may already cover it: a person has to look.
   | { readonly state: "unlinked"; readonly charges: readonly ChargeDto[] }
   // Older fees are not on the newest page, so none cannot be claimed.
   | { readonly state: "unknown" }
   | { readonly state: "none" }
 
-export type FeeLedger = Pick<Ledger, "charges" | "pageSize">
+export type FeeLedger = Pick<Ledger, "charges" | "payments" | "pageSize"> & {
+  // Ids of this patient's cancelled and no-show visits. Null when they could
+  // not be read, so a fee on any other visit has to be looked at.
+  readonly closedVisits: ReadonlySet<string> | null
+}
+
+// Nothing is left paid on it and money was given back.
+function refunded(ledger: FeeLedger, charge: ChargeDto): boolean {
+  return (
+    charge.outstandingPiastres === charge.netPiastres &&
+    ledger.payments.some(
+      (payment) =>
+        payment.chargeId === charge.id && payment.refundedPiastres > 0,
+    )
+  )
+}
 
 export function checkFee(ledger: FeeLedger, target: FeeTarget): FeeCheck {
   // A voided fee is no fee; a refunded one is still recorded.
@@ -33,10 +49,15 @@ export function checkFee(ledger: FeeLedger, target: FeeTarget): FeeCheck {
     )
     if (linked.length > 0) return { state: "recorded", charges: linked }
   }
+  const stranded = (charge: ChargeDto) =>
+    charge.appointmentId !== null &&
+    charge.appointmentId !== target.appointmentId &&
+    (ledger.closedVisits?.has(charge.appointmentId) ?? true) &&
+    !refunded(ledger, charge)
   // Same service whatever the day, or any service on the visit's day.
   const unlinked = kept.filter(
     (charge) =>
-      charge.appointmentId === null &&
+      (charge.appointmentId === null || stranded(charge)) &&
       (charge.serviceId === target.serviceId ||
         cairoDate(charge.createdAt) === target.day),
   )

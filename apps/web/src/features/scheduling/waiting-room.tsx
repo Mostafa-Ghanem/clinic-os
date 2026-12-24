@@ -14,6 +14,8 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { ApiError } from "../../lib/client.ts"
 import {
   NewDayNotice,
+  someoneHere,
+  useCarryOver,
   useFollowToday,
   useWorkDay,
 } from "../../lib/work-day.tsx"
@@ -368,10 +370,26 @@ export function WaitingRoomPage({
   }, [live, names, namesFetching, queryClient, clinicId, branchId, date])
 
   const current = access && live !== null && live.key === scopeKey ? live : null
-  const phase: WaitingPhase = current?.phase ?? "connecting"
-  const rows = current === null ? [] : rowsWithNames(current.rows, names)
+  const heard: WaitingPhase = current?.phase ?? "connecting"
+  const listed = current === null ? [] : rowsWithNames(current.rows, names)
   // An unheard list may still hold someone, so it counts as busy.
-  useFollowToday(work, now, phase !== "live" || rows.length > 0)
+  useFollowToday(work, now, heard !== "live" || listed.length > 0)
+  const checkingYesterday = useCarryOver(work, {
+    enabled: access && branchId !== null && chosenDate === null,
+    queryKey: (day) => [
+      "appointments",
+      clinicId,
+      "day",
+      "waiting",
+      branchId,
+      day,
+    ],
+    load: (day, signal) => getBranchDay(clinicId, branchId ?? "", day, signal),
+    here: someoneHere,
+  })
+  // Today's queue is not shown before yesterday's has been looked at.
+  const phase: WaitingPhase = checkingYesterday ? "connecting" : heard
+  const rows = checkingYesterday ? [] : listed
 
   if (!access) {
     return (
