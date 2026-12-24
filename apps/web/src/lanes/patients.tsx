@@ -5,6 +5,7 @@ import { type AnyRoute, createRoute, useParams } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { ClinicSession, type StaffMembership } from "../clinic-session.tsx"
 import { canReadAudit, PatientAccessHistory } from "../features/audit/page.tsx"
+import { PatientHistory } from "../features/history/history.tsx"
 import arMessages from "../features/patients/ar.json" with { type: "json" }
 import {
   canReadAttachments,
@@ -192,12 +193,22 @@ function shellRoutes(
         params.patientId,
         "summary",
         canReadPatients(membership, membership.clinicId) ? (
-          <PatientSummary
-            locale={screenLocale}
-            clinicId={membership.clinicId}
-            patientId={params.patientId}
-            membership={membership}
-          />
+          <div className="space-y-6">
+            <PatientHistory
+              key={healthScopeKey(membership.clinicId, params.patientId)}
+              locale={screenLocale}
+              shell={shell}
+              clinicId={membership.clinicId}
+              patientId={params.patientId}
+              membership={membership}
+            />
+            <PatientSummary
+              locale={screenLocale}
+              clinicId={membership.clinicId}
+              patientId={params.patientId}
+              membership={membership}
+            />
+          </div>
         ) : null,
       ),
     ),
