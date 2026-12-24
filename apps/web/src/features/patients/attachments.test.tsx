@@ -12,6 +12,7 @@ import enMessages from "./attachments/en.json" with { type: "json" }
 import {
   attachmentContentPath,
   attachmentsListKey,
+  formatFileSize,
   isValidAttachmentFile,
   PatientAttachments,
   submitAttachmentUpload,
@@ -76,7 +77,7 @@ describe("patient attachments SSR & permissions", () => {
     expect(markup).toContain(
       `href="${attachmentContentPath(CLINIC, PATIENT_ID, ATT_ID)}"`,
     )
-    expect(markup).toContain('<span dir="ltr" class="text-muted">3</span>')
+    expect(markup).toContain('<bdi class="text-muted">3 بايت</bdi>')
     expect(markup).toContain(arMessages.upload)
   })
 
@@ -260,5 +261,14 @@ describe("patient attachments upload validation & cache invalidation", () => {
 
     expect(result).toEqual({ ok: false, reason: "errors.validation" })
     expect(invalidateSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe("attachment size", () => {
+  it("states a unit, with Western digits in Arabic", () => {
+    expect(formatFileSize(70, "en")).toBe("70 byte")
+    expect(formatFileSize(1536, "en")).toBe("1.5 kB")
+    expect(formatFileSize(2_097_152, "ar")).toContain("2")
+    expect(formatFileSize(2_097_152, "ar")).not.toMatch(/[\u0660-\u0669]/)
   })
 })

@@ -53,6 +53,21 @@ function dataEnvelope<T>(schema: ResponseSchema<T>): ResponseSchema<T> {
 
 const attachmentEnvelope = dataEnvelope<Attachment>(attachmentSchema)
 
+// Western digits in both languages, as everywhere else.
+export function formatFileSize(bytes: number, locale: Locale): string {
+  const [value, unit] =
+    bytes >= 1_048_576
+      ? [bytes / 1_048_576, "megabyte"]
+      : bytes >= 1024
+        ? [bytes / 1024, "kilobyte"]
+        : [bytes, "byte"]
+  return new Intl.NumberFormat(locale === "ar" ? "ar-EG-u-nu-latn" : "en", {
+    style: "unit",
+    unit,
+    maximumFractionDigits: 1,
+  }).format(value)
+}
+
 export function attachmentsListKey(
   clinicId: string,
   patientId: string,
@@ -346,9 +361,9 @@ export function PatientAttachments({
                 <span className="font-medium text-ink">
                   {attachmentsT(locale, item.kind)}
                 </span>
-                <span dir="ltr" className="text-muted">
-                  {item.size}
-                </span>
+                <bdi className="text-muted">
+                  {formatFileSize(item.size, locale)}
+                </bdi>
                 <span dir="auto" className="text-muted">
                   {formatCairoDateTime(item.createdAt, locale)}
                 </span>
