@@ -12,7 +12,7 @@ import {
 } from "../prescriptions/editor.tsx"
 import ar from "./ar.json" with { type: "json" }
 import en from "./en.json" with { type: "json" }
-import { VisitEditor } from "./page.tsx"
+import { VisitEditor, visitViewForMembership } from "./page.tsx"
 
 const visitT = featureTranslator(ar, en)
 
@@ -36,6 +36,18 @@ export function VisitWorkspace(props: WorkspaceProps) {
     patientId,
     `/visits/${encodeURIComponent(visitId)}`,
   )
+
+  // A role that cannot open visits gets the refusal alone, with nothing beside it.
+  if (visitViewForMembership(membership, clinicId) === null)
+    return (
+      <VisitEditor
+        locale={locale}
+        clinicId={clinicId}
+        patientId={patientId}
+        visitId={visitId}
+        membership={membership}
+      />
+    )
 
   return (
     <div className="space-y-4">
